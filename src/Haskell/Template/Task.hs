@@ -946,10 +946,8 @@ testPhases
   -> [StateT (E.Module E.SrcSpanInfo) m ()]
 testPhases reject inform template submissionFile modules config exts submission dirname =
   [
-    do
-    -- Reject if the submission does not parse
-    ast <- liftAction $ parse reject exts submission
-    put ast
+    -- Reject if the submission does not parse or otherwise commit ast
+    put =<< liftAction (parse reject exts submission)
   ,
     liftAction $
     do
@@ -975,10 +973,8 @@ testPhases reject inform template submissionFile modules config exts submission 
     -- Reject if HLint warnings configured as errors are triggered by submission.
     liftAction $ void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
   ,
-    do
-    submissionAST <- get
     -- Reject on task template violations according to settings (modifying, adding, deleting).
-    liftAction $ matchTemplate reject config 2 exts template submission submissionAST
+    get >>= liftAction . matchTemplate reject config 2 exts template submission
   ,
     liftAction $ do
     -- Reject if test suite fails for submission.
