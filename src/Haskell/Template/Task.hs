@@ -477,7 +477,7 @@ grade
   :: MonadIO m
   => (forall a. m a -> m a)
   -- ^ Evaluation function for the syntax phase
-  -> (forall a. m a -> m a)
+  -> (m () -> m ())
   -- ^ Evaluation function for the semantics phase
   -> (forall c. Doc -> m c)
   -- ^ display a message and fail
