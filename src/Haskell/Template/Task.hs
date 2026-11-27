@@ -952,7 +952,7 @@ testPhases reject inform template submissionFile modules config exts submission 
     put ast
   ]
   ++
-  map liftAction [
+  [ liftAction $
     do
     -- Reject if submission does not compile with provided hidden modules,
     -- but without Test module.
