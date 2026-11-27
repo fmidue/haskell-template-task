@@ -950,9 +950,8 @@ testPhases reject inform template submissionFile modules config exts submission 
     -- Reject if the submission does not parse
     ast <- liftAction $ parse reject exts submission
     put ast
-  ]
-  ++
-  [ liftAction $
+  ,
+    liftAction $
     do
     -- Reject if submission does not compile with provided hidden modules,
     -- but without Test module.
@@ -969,9 +968,7 @@ testPhases reject inform template submissionFile modules config exts submission 
       compilationWithTests <- liftIO $ runInterpreter $
         compiler dirname exts modules
       checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
-  ]
-  ++
-  [
+  ,
     -- Reject if GHC warnings configured as errors are triggered by submission.
     liftAction $ compileWithArgsAndCheck dirname reject rejectWithHint config noTest configGhcErrors
   ,
