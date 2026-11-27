@@ -45,7 +45,7 @@ import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, msum, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
-import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, runStateT)
+import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON)
 import Data.Char                        (isUpper)
 import Data.Functor.Identity            (Identity (..))
@@ -506,7 +506,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
     let
      (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
       $ testPhases reject inform template submissionFile modules config exts submission dirname
-    ((), submissionAST) <- withSyntax $ runStateT (sequence_ syntax) undefined
+    submissionAST <- withSyntax $ execStateT (sequence_ syntax) undefined
     if runIdentity disableSemantics
     then pure False
     else do
