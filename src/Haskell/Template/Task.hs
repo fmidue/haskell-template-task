@@ -46,6 +46,7 @@ import Control.Monad                    (forM, guard, msum, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
 import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
+import Control.Monad.Trans.Class (MonadTrans (..))
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON)
 import Data.Char                        (isUpper)
 import Data.Functor.Identity            (Identity (..))
@@ -947,9 +948,9 @@ testPhases
 testPhases reject inform template submissionFile modules config exts submission dirname =
   [
     -- Reject if the submission does not parse or otherwise commit ast
-    put =<< liftAction (parse reject exts submission)
+    put =<< lift (parse reject exts submission)
   ,
-    liftAction $
+    lift $
     do
     -- Reject if submission does not compile with provided hidden modules,
     -- but without Test module.
@@ -968,25 +969,25 @@ testPhases reject inform template submissionFile modules config exts submission 
       checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   ,
     -- Reject if GHC warnings configured as errors are triggered by submission.
-    liftAction $ compileWithArgsAndCheck dirname reject rejectWithHint config noTest configGhcErrors
+    lift $ compileWithArgsAndCheck dirname reject rejectWithHint config noTest configGhcErrors
   ,
     -- Reject if HLint warnings configured as errors are triggered by submission.
-    liftAction $ void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
+    lift $ void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
-    get >>= liftAction . matchTemplate reject config 2 exts template submission
+    get >>= lift . matchTemplate reject config 2 exts template submission
   ,
-    liftAction $ do
+    lift $ do
     -- Reject if test suite fails for submission.
     result <- liftIO $ runInterpreter (interpreter dirname exts modules)
     checkResult reject result reject Nothing $ handleCounts reject
   ,
     do
     -- Displays GHC warnings configured as non-errors triggered by submission.
-    liftAction $ compileWithArgsAndCheck dirname reject inform config noTest configGhcWarnings
+    lift $ compileWithArgsAndCheck dirname reject inform config noTest configGhcWarnings
 
     -- Displays HLint suggestions configured as non-errors triggered by submission.
-    liftAction $ void $ getHlintFeedback inform config dirname submissionFile configHlintSuggestions
+    lift $ void $ getHlintFeedback inform config dirname submissionFile configHlintSuggestions
   ]
   where
     noTest = delete "Test" modules
@@ -997,10 +998,6 @@ testPhases reject inform template submissionFile modules config exts submission 
       Your code is not compatible with the test suite.
       Please do adhere to type requirements expressed in the given code template.
       |]
-
-    liftAction action = StateT $ \state -> do
-      result <- action
-      pure (result, state)
 
 checkLineLength :: Applicative m => (forall a. Doc -> m a) -> String -> Natural -> m ()
 checkLineLength reject code maxLength = case hasLonger of
