@@ -1098,7 +1098,8 @@ testPhases reject inform template submissionFile modules config exts submission 
   ,
     -- Reject if GHC warnings configured as errors are triggered by submission.
     lift $ compileWithArgsAndCheck dirname reject rejectWithHint config noTest configGhcErrors
-  , do
+  ,
+    do
     -- Reject if HLint warnings configured as errors are triggered by submission.
     lift $ void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
 
