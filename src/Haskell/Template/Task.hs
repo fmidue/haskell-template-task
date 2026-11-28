@@ -49,6 +49,8 @@ import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, msum, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
+import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
+import Control.Monad.Trans.Class        (MonadTrans (..))
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON)
 import Data.Char                        (isUpper)
 import Data.Functor.Identity            (Identity (..))
@@ -144,11 +146,11 @@ defaultCode = BS.unpack (encode ( defaultSolutionConfig {
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
 \#                               possible values (and also the order of steps):
-\#                                 CodeWidth, Compilation, GhcErrors, HlintErrors, TemplateMatch, TestSuite
+\#                                 CodeWidth, Parsing, Compilation, GhcErrors, HlintErrors, TemplateMatch, TestSuite
 \#                               default on omission is TemplateMatch; steps after TestSuite are (in this order):
 \#                                 GhcWarnings, HlintSuggestions
-\#                               one subtlety of the Compilation phase is that there is a generic syntax error shown
-\#                               when haskell-src-exts is unable to parse a program, the GHC error will not surface
+\#                               the Parsing phase uses haskell-src-exts and shows a generic syntax error, not what
+\#                               GHC would produce as syntax error message in the Compilation phase
 \# disableSemantics            - will prevent the semantics phase (as determined by syntaxCutoff) from running;
 \#                               this means a submission will be accepted after passing the syntax phase;
 \#                               defaults to false
@@ -239,12 +241,13 @@ Also available are the following modules:
 
 data FeedbackPhase
   = CodeWidth
+  | Parsing
   | Compilation
   | GhcErrors
   | HlintErrors
   | TemplateMatch
   | TestSuite
-  deriving (Enum, Eq, Generic, Show, FromJSON, ToJSON)
+  deriving (Enum, Eq, Generic, Ord, Show, FromJSON, ToJSON)
 
 data Status = Ignore | Hint | Reject
   deriving (Eq, Generic, Show, FromJSON, ToJSON)
@@ -493,8 +496,9 @@ check reject inform path i = do
       let content = replace "SampleSolution" m sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ runIdentity maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
-      contentAST <- parse reject exts content
-      sequence_ $ testPhases reject inform s solutionFile modules stricterConfig exts content contentAST path
+      evalStateT
+        (sequence_ $ testPhases reject inform s solutionFile modules stricterConfig exts content path)
+        undefined
   where
     parseModule exts (m, s) = do
       inform $ string $ "Parsing module " <> m
@@ -581,9 +585,9 @@ after the grading is already completed, with `maybeSampleSolution`.
 -}
 grade
   :: MonadIO m
-  => (m () -> m ())
+  => (forall a. m a -> m a)
   -- ^ Evaluation function for the syntax phase
-  -> (m () -> m ())
+  -> (forall a. m a -> m a)
   -- ^ Evaluation function for the semantics phase
   -> (forall c. Doc -> m c)
   -- ^ display a message and fail
@@ -604,8 +608,8 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       (const $ pure ())
       task
     withSyntax $ mapM_ (checkLineLength reject submission) $ runIdentity maxLineLength
-    (modules, submissionFile) <- if runIdentity $ fmap (== CodeWidth) syntaxCutoff &&^ disableSemantics
-      -- Completely skip file writing if code length is the only syntax phase action
+    (modules, submissionFile) <- if runIdentity $ fmap (< Compilation) syntaxCutoff &&^ disableSemantics
+      -- Completely skip file writing if compilation is in semantics phase
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
       else writeModules (moduleName', submission) others dirname
@@ -614,12 +618,14 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       _ -> parse (fmap undefined . withSyntax . reject) exts submission
     let
      (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
-      $ testPhases reject inform template submissionFile modules config exts submission submissionAST dirname
-    withSyntax $ sequence_ syntax
+      $ testPhases reject inform template submissionFile modules config exts submission dirname
+    submissionAST <- withSyntax $ execStateT (sequence_ syntax) undefined
+    -- submissionAST could still be undefined here
     if runIdentity disableSemantics
     then pure False
     else do
-     withSemantics $ sequence_ semantics
+     submissionAST' <- withSemantics $ execStateT (sequence_ semantics) submissionAST
+     -- submissionAST' will be submissionAST if that was already defined
      case
       (,) <$> lookup "SampleSolution" others
           <*> runIdentity messageOnCloningSampleSolution
@@ -630,7 +636,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
           (inform $ string message)
           exts
           (replace "SampleSolution" moduleName' sampleSolution)
-          submissionAST
+          submissionAST'
 
 rejectHint :: Doc
 rejectHint = [SI.iii|
@@ -1070,9 +1076,13 @@ testPhases
   -> String
   -> E.Module E.SrcSpanInfo
   -> FilePath
-  -> [m ()]
-testPhases reject inform template submissionFile modules config exts submission submissionAST dirname =
+  -> [StateT (E.Module E.SrcSpanInfo) m ()]
+testPhases reject inform template submissionFile modules config exts submission dirname =
   [
+    -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
+    put =<< lift (parse reject exts submission)
+  ,
+    lift $
     do
     -- Reject if submission does not compile with provided hidden modules,
     -- but without Test module.
@@ -1091,33 +1101,33 @@ testPhases reject inform template submissionFile modules config exts submission 
       checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   ,
     -- Reject if GHC warnings configured as errors are triggered by submission.
-    compileWithArgsAndCheck dirname reject rejectWithHint config noTest configGhcErrors
+    lift $ compileWithArgsAndCheck dirname reject rejectWithHint config noTest configGhcErrors
   , do
     -- Reject if HLint warnings configured as errors are triggered by submission.
-    void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
+    lift $ void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
-    when (Reject == runIdentity (status maybeDetectionConfig)) $ do
-      void $ getMaybeFeedback rejectWithHint maybeDetectionConfig submissionAST
+    get >>= when (Reject == runIdentity (status maybeDetectionConfig)) .
+              lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
-    matchTemplate reject config 2 exts template submission submissionAST
+    get >>= lift . matchTemplate reject config 2 exts template submission
   ,
-    do
+    lift $ do
     -- Reject if test suite fails for submission.
     result <- liftIO $ runInterpreter (interpreter dirname exts modules)
     checkResult reject result reject Nothing $ handleCounts reject
   ,
     do
     -- Displays GHC warnings configured as non-errors triggered by submission.
-    compileWithArgsAndCheck dirname reject inform config noTest configGhcWarnings
+    lift $ compileWithArgsAndCheck dirname reject inform config noTest configGhcWarnings
 
     -- Displays HLint suggestions configured as non-errors triggered by submission.
-    void $ getHlintFeedback inform config dirname submissionFile configHlintSuggestions
+    lift $ void $ getHlintFeedback inform config dirname submissionFile configHlintSuggestions
 
     -- Display suggestions involving checks on maybe values if configured as hints.
-    when (Hint == runIdentity (status maybeDetectionConfig)) $ do
-      void $ getMaybeFeedback inform maybeDetectionConfig submissionAST
+    get >>= when (Hint == runIdentity (status maybeDetectionConfig)) .
+              lift . void . getMaybeFeedback inform maybeDetectionConfig
   ]
   where
     maybeDetectionConfig = runIdentity $ detectOpportunitiesToUseCaseOfWithMaybe config
