@@ -613,9 +613,6 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
       else writeModules (moduleName', submission) others dirname
-    submissionAST <- case runIdentity syntaxCutoff of
-      CodeWidth | runIdentity disableSemantics -> pure undefined
-      _ -> parse (fmap undefined . withSyntax . reject) exts submission
     let
      (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
       $ testPhases reject inform template submissionFile modules config exts submission dirname
@@ -1074,7 +1071,6 @@ testPhases
   -> SolutionConfig
   -> [E.Extension]
   -> String
-  -> E.Module E.SrcSpanInfo
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo) m ()]
 testPhases reject inform template submissionFile modules config exts submission dirname =
@@ -1107,8 +1103,8 @@ testPhases reject inform template submissionFile modules config exts submission 
     lift $ void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
-    get >>= when (Reject == runIdentity (status maybeDetectionConfig)) .
-              lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig
+    when (Reject == runIdentity (status maybeDetectionConfig)) $
+      get >>= lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
     get >>= lift . matchTemplate reject config 2 exts template submission
@@ -1126,8 +1122,8 @@ testPhases reject inform template submissionFile modules config exts submission 
     lift $ void $ getHlintFeedback inform config dirname submissionFile configHlintSuggestions
 
     -- Display suggestions involving checks on maybe values if configured as hints.
-    get >>= when (Hint == runIdentity (status maybeDetectionConfig)) .
-              lift . void . getMaybeFeedback inform maybeDetectionConfig
+    when (Hint == runIdentity (status maybeDetectionConfig)) $
+      get >>= lift . void . getMaybeFeedback inform maybeDetectionConfig
   ]
   where
     maybeDetectionConfig = runIdentity $ detectOpportunitiesToUseCaseOfWithMaybe config
