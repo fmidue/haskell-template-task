@@ -46,7 +46,7 @@ import Control.Monad                    (forM, guard, msum, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
 import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
-import Control.Monad.Trans.Class (MonadTrans (..))
+import Control.Monad.Trans.Class        (MonadTrans (..))
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON)
 import Data.Char                        (isUpper)
 import Data.Functor.Identity            (Identity (..))
@@ -123,6 +123,8 @@ defaultCode = BS.unpack (encode ( defaultSolutionConfig {
 \#                                 CodeWidth, Parsing, Compilation, GhcErrors, HlintErrors, TemplateMatch, TestSuite
 \#                               default on omission is TemplateMatch; steps after TestSuite are (in this order):
 \#                                 GhcWarnings, HlintSuggestions
+\#                               the Parsing phase uses haskell-src-exts and shows a generic syntax error, not what
+\#                               GHC would produce as syntax error message in the Compilation phase
 \# disableSemantics            - will prevent the semantics phase (as determined by syntaxCutoff) from running;
 \#                               this means a submission will be accepted after passing the syntax phase;
 \#                               defaults to false
@@ -626,8 +628,8 @@ catchSampleSolutionClone
   -> String
   -> E.Module E.SrcSpanInfo
   -> m Bool
-catchSampleSolutionClone reject displayMessage exts sample submissionAST =
-  runMatchTestOn reject exts sample submissionAST $ \case
+catchSampleSolutionClone reject displayMessage exts sample submission =
+  runMatchTestOn reject exts sample submission $ \case
     Fail loc | any missingOrDifferent loc
       -> pure False
     _ -> displayMessage >> pure True
@@ -643,9 +645,9 @@ runMatchTestOn
   -> E.Module E.SrcSpanInfo
   -> (Result () -> m b)
   -> m b
-runMatchTestOn reject exts rawTemplate submissionAST whatToDo = do
+runMatchTestOn reject exts rawTemplate submission whatToDo = do
   template  <- parse reject exts rawTemplate
-  case Match.test template submissionAST of
+  case Match.test template submission of
     Continue -> reject [SI.i|Haskell.Template.Central.matchTemplate:
 #{informTutorMessage}|]
     otherResult -> whatToDo otherResult
@@ -947,7 +949,7 @@ testPhases
   -> [StateT (E.Module E.SrcSpanInfo) m ()]
 testPhases reject inform template submissionFile modules config exts submission dirname =
   [
-    -- Reject if the submission does not parse or otherwise commit ast
+    -- Reject if the submission does not parse or otherwise commit the abstract syntax tree
     put =<< lift (parse reject exts submission)
   ,
     lift $
