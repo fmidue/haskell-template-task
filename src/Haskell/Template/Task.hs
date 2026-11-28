@@ -86,8 +86,8 @@ import Text.PrettyPrint.Leijen.Text
   (Doc, (<+>), empty, int, linebreak, nest, punctuate, text, vcat, indent, (<$$>), enclose)
 import Text.Read                        (readMaybe)
 import Text.Regex.PCRE.Heavy            (re, sub, (=~))
-import Language.Haskell.Names (loadBase, annotate)
-import Haskell.Template.Detection (collectIfsWithMaybeChecks)
+import Language.Haskell.Names           (loadBase, annotate)
+import Haskell.Template.Detection       (collectIfsWithMaybeChecks)
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
@@ -285,7 +285,6 @@ toMaybeCaseOfWithMaybeConfig CaseOfWithMaybeConfig{..} =
       <*> fmap Identity offerReplacement
       <*> fmap Identity additionalMessage
 
-
 combineCaseOfWithMaybeConfigs
   :: CaseOfWithMaybeConfigOpt
   -> CaseOfWithMaybeConfigOpt
@@ -468,11 +467,11 @@ check reject inform path i = do
       | runIdentity $ offerReplacement maybeDetectionConfig ->
           reject
             $ "Cannot set 'offerReplacement' to true when 'status' is 'Ignore'"
-            <>  " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
+            <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
       | isJust (runIdentity $ additionalMessage maybeDetectionConfig) ->
           reject
             $ "Cannot set an 'additionalMessage' when 'status' is 'Ignore'"
-            <>  " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
+            <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
     _ -> pure ()
 
   checkUniqueness (m : map fst ms)
