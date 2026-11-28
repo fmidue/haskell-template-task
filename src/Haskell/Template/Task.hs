@@ -510,10 +510,12 @@ grade withSyntax withSemantics reject inform dirname task submission = do
      (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
       $ testPhases reject inform template submissionFile modules config exts submission dirname
     submissionAST <- withSyntax $ execStateT (sequence_ syntax) undefined
+    -- submissionAST could still be undefined here
     if runIdentity disableSemantics
     then pure False
     else do
      submissionAST' <- withSemantics $ execStateT (sequence_ semantics) submissionAST
+     -- submissionAST' will be submissionAST if that was already defined
      case
       (,) <$> lookup "SampleSolution" others
           <*> runIdentity messageOnCloningSampleSolution
