@@ -480,7 +480,7 @@ grade
   :: MonadIO m
   => (forall a. m a -> m a)
   -- ^ Evaluation function for the syntax phase
-  -> (m () -> m ())
+  -> (forall a. m a -> m a)
   -- ^ Evaluation function for the semantics phase
   -> (forall c. Doc -> m c)
   -- ^ display a message and fail
@@ -513,7 +513,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
     if runIdentity disableSemantics
     then pure False
     else do
-     withSemantics $ evalStateT (sequence_ semantics) submissionAST
+     submissionAST' <- withSemantics $ execStateT (sequence_ semantics) submissionAST
      case
       (,) <$> lookup "SampleSolution" others
           <*> runIdentity messageOnCloningSampleSolution
@@ -524,7 +524,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
           (inform $ string message)
           exts
           (replace "SampleSolution" moduleName' sampleSolution)
-          submissionAST
+          submissionAST'
 
 rejectHint :: Doc
 rejectHint = [SI.iii|
