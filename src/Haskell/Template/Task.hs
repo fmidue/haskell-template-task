@@ -949,7 +949,7 @@ testPhases
   -> [StateT (E.Module E.SrcSpanInfo) m ()]
 testPhases reject inform template submissionFile modules config exts submission dirname =
   [
-    -- Reject if the submission does not parse or otherwise commit the abstract syntax tree
+    -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
     put =<< lift (parse reject exts submission)
   ,
     lift $
