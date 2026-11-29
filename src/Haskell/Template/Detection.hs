@@ -27,8 +27,8 @@ import Language.Haskell.Names (NameInfo (..), Scoped (..), symbolModule)
 collectIfsWithMaybeChecks :: Module (Scoped SrcSpanInfo) -> [(Exp (Scoped SrcSpanInfo), Exp ())]
 collectIfsWithMaybeChecks (Module _ _ _ _ decls) = concat $ mapMaybe process decls
   where
-    -- Imports are disregarded as none (to the students available) module exports a 'value'-named symbol.
-    -- This also assumes that the modules provided by lecturer don't expose such a symbol.
+    -- Imports are disregarded as no module (available to the students) exports a 'value'-named symbol.
+    -- This also assumes that the modules provided by the lecturer don't expose such a symbol.
     moduleNames =
       Set.fromList (mapMaybe declName decls)
         `Set.union` recordFieldNames decls
