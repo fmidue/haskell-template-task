@@ -701,7 +701,7 @@ getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts (E.Module l mHead p
         else empty
     , maybe empty (enclose linebreak linebreak . string) $ runIdentity additionalMessage
     ]
-getMaybeFeedback _ _ _ _ = pure []
+getMaybeFeedback _ _ _ _ = error "unexpected Module type at getMaybeFeedback"
 
 editFeedback :: String -> String
 editFeedback xs = case elemIndex ':' xs of
