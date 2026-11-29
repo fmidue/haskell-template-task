@@ -290,7 +290,7 @@ Perhaps:
   import Data.Maybe
 
   def :: a -> (a -> Maybe Int) -> Int
-  def val f = if isJust (f val) then fromMaybe (f val) else -3|]
+  def val f = if isJust (f val) then fromJust (f val) else -3|]
 
         length result `shouldBe` 0
     it "should not suggest replacing if with case-of when fromJust is used on shadowed maybe value" $ do
