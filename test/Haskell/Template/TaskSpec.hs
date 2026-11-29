@@ -357,7 +357,7 @@ Perhaps:
   import Data.Maybe
 
   def :: Maybe Int -> Int
-  def mVal = if isJust m then fromJust m + (let fromJust x = 99 in fromJust m) else 0|]
+  def m = if isJust m then fromJust m + (let fromJust x = 99 in fromJust m) else 0|]
 
         result `shouldBe` [
           [SI.i|Found:
