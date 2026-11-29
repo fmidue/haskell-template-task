@@ -86,7 +86,7 @@ spec = do
       hlintIO dilatedWithFixity useDilated errorP configHlintErrors
       `shouldReturn` [Left "Warning: Use dilated"]
   describe "maybe feedback" $ do
-    it "should suggest replacing if with case-of when applicable (isJust)" $ do
+    it "should suggest replacing if with case-of when applicable (isNothing)" $ do
         result <- maybeCheckIO False False (Just "Is there maybe a better way to express this?") [SI.i|
   module Main where
   import Data.Maybe
@@ -101,7 +101,7 @@ spec = do
 Is there maybe a better way to express this?
 |]
           ]
-    it "should suggest replacing if with case-of when applicable (isNothing)" $ do
+    it "should suggest replacing if with case-of when applicable (== Nothing)" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
   module Main where
   import Data.Maybe
@@ -110,7 +110,7 @@ Is there maybe a better way to express this?
   def mVal = if mVal == Nothing then -3 else fromJust mVal|]
 
         length result `shouldBe` 1
-    it "should suggest replacing if with case-of when applicable (== Nothing)" $ do
+    it "should suggest replacing if with case-of when applicable (/= Nothing)" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
   module Main where
   import Data.Maybe
@@ -119,7 +119,7 @@ Is there maybe a better way to express this?
   def mVal = if mVal /= Nothing then fromJust mVal else -3|]
 
         length result `shouldBe` 1
-    it "should suggest replacing if with case-of when applicable (/= Nothing)" $ do
+    it "should suggest replacing if with case-of when applicable (isJust)" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
   module Main where
   import Data.Maybe
