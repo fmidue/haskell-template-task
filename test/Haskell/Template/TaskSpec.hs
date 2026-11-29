@@ -247,7 +247,7 @@ Perhaps:
   import Data.Maybe
 
   def :: Maybe Int -> Maybe Int -> Int
-  def mVal1 mVal 2 = if isJust mVal1 then fromJust mVal1 + if isJust mVal2 then 2 * fromJust mVal2 else 0 else -1|]
+  def mVal1 mVal2 = if isJust mVal1 then fromJust mVal1 + if isJust mVal2 then 2 * fromJust mVal2 else 0 else -1|]
 
         result `shouldBe` [
           [SI.i|Found:
@@ -324,7 +324,7 @@ Perhaps:
   import Data.Maybe
 
   def :: Maybe Int -> Int
-  def mVal = if isJust m then fromJust m + (let m = Just 99 in fromJust m) else 0|]
+  def m = if isJust m then fromJust m + (let m = Just 99 in fromJust m) else 0|]
 
         result `shouldBe` [
           [SI.i|Found:
