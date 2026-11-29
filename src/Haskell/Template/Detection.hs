@@ -28,6 +28,7 @@ collectIfsWithMaybeChecks :: Module (Scoped SrcSpanInfo) -> [(Exp (Scoped SrcSpa
 collectIfsWithMaybeChecks (Module _ _ _ _ decls) = concat $ mapMaybe process decls
   where
     -- Imports are disregarded as none (to the students available) module exports a 'value'-named symbol.
+    -- This also assumes that the modules provided by lecturer don't expose such a symbol.
     moduleNames =
       Set.fromList (mapMaybe declName decls)
         `Set.union` recordFieldNames decls
