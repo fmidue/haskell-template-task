@@ -43,10 +43,67 @@ adjustedDefaultConfig =
     }
 
 encode :: ToJSON a => a -> Maybe String -> String
-encode doc override = encodedConfig ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
+encode doc override =
+  encodeConfig doc ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
   where
-    encodedConfig = unpack $ decodeUtf8Lenient $ encodePretty (setConfCompare compare defConfig) doc
     defaultCodeModules = unlines $ dropWhile (not . isPrefixOf "---") (lines defaultCode)
+
+encodeConfig :: ToJSON a => a -> String
+encodeConfig = unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
+
+maybeTaskConfig :: Status -> String
+maybeTaskConfig maybeStatus = encodeConfig (maybeConfig maybeStatus) ++[SI.i|
+---
+module Solution where
+
+import Prelude
+import Data.Maybe
+import Test.HUnit (Test (..), assertFailure)
+
+value :: Maybe Int -> Int
+value mVal = undefined
+
+test :: [Test]
+test = undefined
+---
+module SampleSolution where
+
+import Prelude
+import Data.Maybe
+import Test.HUnit (Test (..), assertFailure)
+
+value :: Maybe Int -> Int
+value mVal = if isJust mVal then fromJust mVal else 0
+
+test :: [Test]
+test = []
+|]
+
+maybeConfig :: Status -> SolutionConfigOpt
+maybeConfig maybeStatus =
+  adjustedDefaultConfig {
+    detectOpportunitiesToUseCaseOfWithMaybe =
+      Just $
+        CaseOfWithMaybeConfig {
+          status = Just maybeStatus
+          , offerReplacement = Just $ case maybeStatus of
+              Ignore -> False
+              _ -> True
+          , additionalMessage = Just Nothing
+          }
+    }
+
+maybeModule :: String -> String
+maybeModule testBody = [SI.i|module Solution where
+import Prelude
+import Data.Maybe
+import Test.HUnit (Test (..), assertFailure)
+
+value :: Maybe Int -> Int
+value mVal = if isJust mVal then fromJust mVal else 0
+
+test :: [Test]
+test = #{testBody}|]
 
 evaluateGrade :: String -> String -> IO (Either String Bool, [String])
 evaluateGrade configString submission = withSystemTempDirectory "haskell-template-task" $ \dir -> do
@@ -83,4 +140,38 @@ main ::
 
     result `shouldSatisfy` \(mResult, _) -> case mResult of
       Left err -> "your submission is no Haskell program" `isInfixOf` err
+      Right _ -> False
+  it "provides maybe suggestions when configured" $ do
+    let source = maybeModule "[]"
+    result <- evaluateGrade (maybeTaskConfig Hint) source
+
+    result `shouldSatisfy` \(mResult, infos) ->
+      isRight mResult
+        && any
+          (\info ->
+            "Perhaps:" `isInfixOf` info
+              && "case mVal of" `isInfixOf` info
+          )
+          infos
+  it "doesn't provide maybe suggestions when configured to Ignore" $ do
+    let source = maybeModule "[]"
+    result <- evaluateGrade (maybeTaskConfig Ignore) source
+
+    result `shouldSatisfy` \(mResult, infos) ->
+      isRight mResult
+        && not
+          (any
+            (\info ->
+              "Found:" `isInfixOf` info || "Perhaps:" `isInfixOf` info
+            )
+            infos
+          )
+  it "rejects maybe checks before running further checks when configured to Reject" $ do
+    let source = maybeModule "[TestCase (assertFailure \"later test ran\")]"
+    result <- evaluateGrade (maybeTaskConfig Reject) source
+
+    result `shouldSatisfy` \(mResult, _) -> case mResult of
+      Left err ->
+        "Found:" `isInfixOf` err
+          && not ("later test ran" `isInfixOf` err)
       Right _ -> False
