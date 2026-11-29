@@ -176,7 +176,8 @@ main ::
           && not ("later test ran" `isInfixOf` err)
       Right _ -> False
   it "respects default language extensions" $ do
-    let taskConfig = encodeConfig ((maybeConfig Hint) { configLanguageExtensions = Just ["NoImplicitPrelude"] }) ++[SI.i|
+    let settings = encodeConfig ((maybeConfig Hint) { configLanguageExtensions = Just ["NoImplicitPrelude"] })
+    let taskConfig = [SI.i|#{settings}
 ---
 module Solution where
 import Data.Maybe
