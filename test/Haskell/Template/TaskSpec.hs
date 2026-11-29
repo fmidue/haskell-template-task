@@ -241,6 +241,22 @@ Perhaps:
     Just value' -> do value <- xs
                       pure $ value' value|]
           ]
+    it "replacement should avoid record field names" $ do
+        result <- maybeCheckIO False True Nothing [SI.i|
+  module Main where
+  import Data.Maybe
+
+  data Record = Record { value :: Int }
+
+  def mVal = if isJust mVal then fromJust mVal else 0
+  |]
+
+        result `shouldBe` [[SI.i|Found:
+  if isJust mVal then fromJust mVal else 0
+Perhaps:
+  case mVal of
+    Nothing -> 0
+    Just value' -> value'|]]
     it "should suggest replacement even when nested" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
   module Main where

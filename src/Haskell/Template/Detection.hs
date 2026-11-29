@@ -11,6 +11,7 @@ import Language.Haskell.Exts (
   Alt (..),
   Decl (..),
   Exp (..),
+  FieldDecl (..),
   Match (..),
   Module (..),
   ModuleName (..),
@@ -26,9 +27,14 @@ import Language.Haskell.Names (NameInfo (..), Scoped (..), symbolModule)
 collectIfsWithMaybeChecks :: Module (Scoped SrcSpanInfo) -> [(Exp (Scoped SrcSpanInfo), Exp ())]
 collectIfsWithMaybeChecks (Module _ _ _ _ decls) = concat $ mapMaybe process decls
   where
+    -- Imports are disregarded as none (to the students available) module exports a 'value'-named symbol.
+    moduleNames =
+      Set.fromList (mapMaybe declName decls)
+        `Set.union` recordFieldNames decls
+
     process d = do
       let
-        allSymbols = Set.fromList (mapMaybe declName decls) `Set.union` allNames d
+        allSymbols = moduleNames `Set.union` allNames d
         freeName n
           | Set.member n allSymbols = freeName (n ++ "'")
           | otherwise = n
@@ -85,6 +91,15 @@ allNames = everything Set.union $ mkQ Set.empty extract
     extract :: Name (Scoped SrcSpanInfo) -> Set String
     extract (Ident _ n) = Set.singleton n
     extract (Symbol _ n) = Set.singleton n
+
+recordFieldNames :: Data a => a -> Set String
+recordFieldNames = everything Set.union $ mkQ Set.empty extract
+  where
+    extract :: FieldDecl (Scoped SrcSpanInfo) -> Set String
+    extract (FieldDecl _ names _) = Set.fromList $ map nameToString names
+
+    nameToString (Ident _ n) = n
+    nameToString (Symbol _ n) = n
 
 hasFromJust :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo) -> Bool
 hasFromJust mExpr expr = notNull $ listify isFromJustApp expr
