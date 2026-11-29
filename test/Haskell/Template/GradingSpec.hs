@@ -175,3 +175,46 @@ main ::
         "Found:" `isInfixOf` err
           && not ("later test ran" `isInfixOf` err)
       Right _ -> False
+  it "respects default language extensions" $ do
+    let taskConfig = encodeConfig ((maybeConfig Hint) { configLanguageExtensions = Just ["NoImplicitPrelude"] }) ++[SI.i|
+---
+module Solution where
+import Data.Maybe
+import Test.HUnit (Test (..), assertFailure)
+import Helper
+
+value mVal = undefined
+
+test :: [Test]
+test = undefined
+---
+module SampleSolution where
+import Data.Maybe
+import Test.HUnit (Test (..), assertFailure)
+import Helper
+
+value mVal = if isJust mVal then fromJust mVal else 0
+
+test :: [Test]
+test = []
+---
+module Helper where
+import Prelude (Bool (..))
+
+(/=) :: a -> a -> Bool
+_ /= _ = False
+|]
+
+    let source = [SI.i|module Solution where
+import Data.Maybe
+import Test.HUnit (Test (..), assertFailure)
+import Helper
+
+value mVal = if mVal /= Nothing then fromJust mVal else 0
+
+test :: [Test]
+test = []|]
+
+    result <- evaluateGrade taskConfig source
+
+    result `shouldSatisfy` \(mResult, infos) -> isRight mResult && null infos

@@ -568,7 +568,7 @@ maybeCheckIO asError offerReplacement additionalMessage code = do
       offerReplacement = Identity offerReplacement,
       additionalMessage = Identity additionalMessage
     }
-  getMaybeFeedback (pure . show) config codeAST
+  getMaybeFeedback (pure . show) config [] codeAST
 
 render :: PP.Doc -> String
 render = unpack . PP.displayT . PP.renderPretty 1.0 100

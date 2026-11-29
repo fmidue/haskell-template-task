@@ -686,10 +686,13 @@ getMaybeFeedback
   :: MonadIO m
   => (Doc -> m a)
   -> CaseOfWithMaybeConfig
+  -> [E.Extension]
   -> E.Module E.SrcSpanInfo
   -> m [a]
-getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast = do
+getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts (E.Module l mHead pragmas imports decls) = do
   env <- liftIO loadBase
+  let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
+  let ast = E.Module l mHead newPragmas imports decls
   sequence $ flip map (collectIfsWithMaybeChecks (annotate env ast)) $ \(foundIf,caseReplacement) ->
     documentInfo $ vcat
     [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
@@ -698,6 +701,7 @@ getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast = do
         else empty
     , maybe empty (enclose linebreak linebreak . string) $ runIdentity additionalMessage
     ]
+getMaybeFeedback _ _ _ _ = pure []
 
 editFeedback :: String -> String
 editFeedback xs = case elemIndex ':' xs of
@@ -1105,7 +1109,7 @@ testPhases reject inform template submissionFile modules config exts submission 
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == runIdentity (status maybeDetectionConfig)) $
-      get >>= lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig
+      get >>= lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
     get >>= lift . matchTemplate reject config 2 exts template submission
@@ -1124,7 +1128,7 @@ testPhases reject inform template submissionFile modules config exts submission 
 
     -- Display suggestions involving checks on maybe values if configured as hints.
     when (Hint == runIdentity (status maybeDetectionConfig)) $
-      get >>= lift . void . getMaybeFeedback inform maybeDetectionConfig
+      get >>= lift . void . getMaybeFeedback inform maybeDetectionConfig exts
   ]
   where
     maybeDetectionConfig = runIdentity $ detectOpportunitiesToUseCaseOfWithMaybe config
