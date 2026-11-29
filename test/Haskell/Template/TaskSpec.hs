@@ -335,6 +335,23 @@ Perhaps:
     Nothing -> 0
     Just value -> value + (let m = Just 99 in fromJust m)|]
           ]
+    it "replacement should not replace shadowed fromJust call" $ do
+        result <- maybeCheckIO False True Nothing [SI.i|
+  module Main where
+  import Data.Maybe
+
+  def :: Maybe Int -> Int
+  def mVal = if isJust m then fromJust m + (let fromJust x = 99 in fromJust m) else 0|]
+
+        result `shouldBe` [
+          [SI.i|Found:
+  if isJust m then fromJust m + (let fromJust x = 99 in fromJust m)
+  else 0
+Perhaps:
+  case m of
+    Nothing -> 0
+    Just value -> value + (let fromJust x = 99 in fromJust m)|]
+          ]
   describe "grade" $ do
     it "is running" $
       gradeIO completedDefaultCode useImport `shouldReturn` ""

@@ -117,8 +117,9 @@ replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
   where
     replace :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo)
     replace expr = case removeParens expr of
-      App l (Var _ (UnQual _ (Ident _ "fromJust"))) fnBody
-        | fmap void (removeParens fnBody) == fmap void maybeValue -> Var l (UnQual l (Ident l valueName))
+      App l (Var _ vn) fnBody
+        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens fnBody) == fmap void maybeValue
+          -> Var l (UnQual l (Ident l valueName))
       _ -> expr
 
 removeParens :: Exp a -> Exp a
