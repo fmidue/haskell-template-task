@@ -95,17 +95,17 @@ encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
 
 defaultCode :: String
-defaultCode = BS.unpack (encode ( defaultSolutionConfig {
+defaultCode = BS.unpack (encode ( emptySolutionConfig {
        addRunButton = Just False,
        configGhcErrors = Just [],
        configGhcWarnings = Just [],
        configHlintErrors = Just [],
        configHlintSuggestions = Just [],
-       detectOpportunitiesToUseCaseOfWithMaybe =
-         Just $
-         (fromJust $ detectOpportunitiesToUseCaseOfWithMaybe defaultSolutionConfig) {
-           status = Just Hint
-         },
+       detectOpportunitiesToUseCaseOfWithMaybe = Just $ CaseOfWithMaybeConfig {
+         status = Just Hint,
+         offerReplacement = Nothing,
+         additionalMessage = Nothing
+       },
        rigorousValidation = Just True } )) ++
   [SI.i|\#\#\#\#\# parameter description:
 \# allowAdding                 - allow adding program parts; defaults to true
@@ -335,6 +335,32 @@ instance FromJSON SolutionConfigOpt where
 type SolutionConfig  = FSolutionConfig Identity
 
 deriving instance Show SolutionConfig
+
+emptySolutionConfig :: SolutionConfigOpt
+emptySolutionConfig = SolutionConfig {
+    allowAdding                             = Nothing,
+    allowModifying                          = Nothing,
+    allowRemoving                           = Nothing,
+    addCodeWorldEditButton                  = Nothing,
+    addRunButton                            = Nothing,
+    addCodeWorldPartialRenderButton         = Nothing,
+    configGhcLimit                          = Nothing,
+    configGhcErrors                         = Nothing,
+    configGhcWarnings                       = Nothing,
+    configHlintSuggestionsLimit             = Nothing,
+    configHlintErrors                       = Nothing,
+    configHlintGroups                       = Nothing,
+    configHlintRules                        = Nothing,
+    configHlintSuggestions                  = Nothing,
+    configLanguageExtensions                = Nothing,
+    detectOpportunitiesToUseCaseOfWithMaybe = Nothing,
+    maxLineLength                           = Nothing,
+    provideSampleSolution                   = Nothing,
+    messageOnCloningSampleSolution          = Nothing,
+    disableSemantics                        = Nothing,
+    rigorousValidation                      = Nothing,
+    syntaxCutoff                            = Nothing
+  }
 
 defaultSolutionConfig :: SolutionConfigOpt
 defaultSolutionConfig = SolutionConfig {
