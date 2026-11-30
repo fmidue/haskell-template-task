@@ -368,6 +368,66 @@ Perhaps:
     Nothing -> 0
     Just value -> value + (let fromJust x = 99 in fromJust m)|]
           ]
+    it "doesn't get misled by qualified imports" $ do
+        result <- maybeCheckIO False True Nothing [SI.i|
+  module Main where
+  import qualified SomeModule as Data.Maybe
+
+  def :: Maybe Int -> Int
+  def m = if Data.Maybe.isJust m then Data.Maybe.fromJust m else 0|]
+
+        result `shouldBe` []
+    describe "edge cases" $ do
+      it "it suggests replacement even though Maybe constructors are not in scope" $ do
+        result <- maybeCheckIO False True Nothing [SI.i|
+  {-\# LANGUAGE NoImplicitPrelude \#-}
+  module Main where
+  import Data.Maybe (isJust, fromJust)
+
+  def m = if isJust m then fromJust m else 0|]
+
+        result `shouldBe` [
+          [SI.i|Found:
+  if isJust m then fromJust m else 0
+Perhaps:
+  case m of
+    Nothing -> 0
+    Just value -> value|]
+          ]
+      it "replacement doesn't use qualified constructor names" $ do
+        result <- maybeCheckIO False True Nothing [SI.i|
+  module Main where
+  import Prelude (Int)
+  import qualified Data.Maybe as M (Maybe (..), isJust, fromJust)
+
+  def :: M.Maybe Int -> Int
+  def m = if M.isJust m then M.fromJust m else 0|]
+
+        result `shouldBe` [
+          [SI.i|Found:
+  if M.isJust m then M.fromJust m else 0
+Perhaps:
+  case m of
+    Nothing -> 0
+    Just value -> value|]
+          ]
+      it "replacement doesn't take imports into account" $ do
+        result <- maybeCheckIO False True Nothing [SI.i|
+  module Main where
+  import Data.Maybe
+  import Helper (value)
+
+  def :: Maybe Int -> Int
+  def m = if isJust m then fromJust m else 0|]
+
+        result `shouldBe` [
+          [SI.i|Found:
+  if isJust m then fromJust m else 0
+Perhaps:
+  case m of
+    Nothing -> 0
+    Just value -> value|]
+          ]
   describe "grade" $ do
     it "is running" $
       gradeIO completedDefaultCode useImport `shouldReturn` ""
