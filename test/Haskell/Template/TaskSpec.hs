@@ -88,7 +88,7 @@ spec = do
   describe "maybe feedback" $ do
     it "should suggest replacing if with case-of when applicable (isNothing)" $ do
         result <- maybeCheckIO False False (Just "Is there maybe a better way to express this?") [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -103,7 +103,7 @@ Is there maybe a better way to express this?
           ]
     it "should suggest replacing if with case-of when applicable (== Nothing)" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -112,7 +112,7 @@ Is there maybe a better way to express this?
         length result `shouldBe` 1
     it "should suggest replacing if with case-of when applicable (/= Nothing)" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -121,7 +121,7 @@ Is there maybe a better way to express this?
         length result `shouldBe` 1
     it "should suggest replacing if with case-of when applicable (isJust)" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -130,7 +130,7 @@ Is there maybe a better way to express this?
         length result `shouldBe` 1
     it "should not suggest replacing if with case-of when condition is mixed" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -139,7 +139,7 @@ Is there maybe a better way to express this?
         length result `shouldBe` 0
     it "should not suggest replacing if with case-of when condition is comparison with Just value" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -148,7 +148,7 @@ Is there maybe a better way to express this?
         length result `shouldBe` 0
     it "should not suggest replacing if with case-of when value is not used" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -157,7 +157,7 @@ Is there maybe a better way to express this?
         length result `shouldBe` 0
     it "replacement should not introduce variable names that are already used or will be used later" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def mVal = let value = -3 in if isJust mVal then fromJust mVal else value
@@ -243,7 +243,7 @@ Perhaps:
           ]
     it "replacement should avoid record field names" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   data Record = Record { value :: Int }
@@ -259,7 +259,7 @@ Perhaps:
     Just value' -> value'|]]
     it "should suggest replacement even when nested" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Maybe Int -> Int
@@ -284,7 +284,7 @@ Perhaps:
           ]
     it "should not suggest replacing if with case-of when isJust, fromJust, etc. are not from Data.Maybe" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -302,7 +302,7 @@ Perhaps:
         length result `shouldBe` 0
     it "should not suggest replacing if with case-of when scrutinee is not a variable" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: a -> (a -> Maybe Int) -> Int
@@ -311,7 +311,7 @@ Perhaps:
         length result `shouldBe` 0
     it "should not suggest replacing if with case-of when fromJust is used on shadowed maybe value" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -320,7 +320,7 @@ Perhaps:
         length result `shouldBe` 0
     it "replacement should not use redundant brackets" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -336,7 +336,7 @@ Perhaps:
           ]
     it "replacement should not replace unrelated fromJust expressions" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -353,7 +353,7 @@ Perhaps:
           ]
     it "replacement should not replace shadowed fromJust call" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
 
   def :: Maybe Int -> Int
@@ -370,7 +370,7 @@ Perhaps:
           ]
     it "doesn't get misled by qualified imports" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import qualified SomeModule as Data.Maybe
 
   def :: Maybe Int -> Int
@@ -381,7 +381,7 @@ Perhaps:
       it "it suggests replacement even though Maybe constructors are not in scope" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
   {-\# LANGUAGE NoImplicitPrelude \#-}
-  module Main where
+  module Solution where
   import Data.Maybe (isJust, fromJust)
 
   def m = if isJust m then fromJust m else 0|]
@@ -396,7 +396,7 @@ Perhaps:
           ]
       it "replacement doesn't use qualified constructor names" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Prelude (Int)
   import qualified Data.Maybe as M (Maybe (..), isJust, fromJust)
 
@@ -413,7 +413,7 @@ Perhaps:
           ]
       it "replacement doesn't take imports into account" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
-  module Main where
+  module Solution where
   import Data.Maybe
   import Helper (value)
 
