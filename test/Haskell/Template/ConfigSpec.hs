@@ -31,7 +31,7 @@ import qualified Data.String.Interpolate as SI (i)
 adjustedDefaultConfig :: SolutionConfigOpt
 adjustedDefaultConfig =
   defaultSolutionConfig {
-    addCodeWorldRenderButton = Just False
+    addRunButton = Just False
     , configGhcErrors = Just []
     , configGhcWarnings = Just []
     , configHlintErrors = Just []

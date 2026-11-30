@@ -27,7 +27,7 @@ import Test.Hspec (Spec, describe, it, shouldSatisfy)
 adjustedDefaultConfig :: SolutionConfigOpt
 adjustedDefaultConfig =
   defaultSolutionConfig {
-    addCodeWorldRenderButton = Just False
+    addRunButton = Just False
     , configGhcErrors = Just []
     , configGhcWarnings = Just []
     , configHlintErrors = Just []
