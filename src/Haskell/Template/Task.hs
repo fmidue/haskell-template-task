@@ -102,7 +102,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
        configHlintErrors = Just [],
        configHlintSuggestions = Just [],
        detectOpportunitiesToUseCaseOfWithMaybe = Just $ CaseOfWithMaybeConfig {
-         status = Just Hint,
+         status = Just Ignore,
          offerReplacement = Nothing,
          additionalMessage = Nothing
        },
