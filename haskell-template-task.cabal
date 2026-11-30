@@ -28,6 +28,7 @@ source-repository head
 library
   exposed-modules:
       Haskell.Template.Detection.Guards
+      Haskell.Template.Detection.Maybe
       Haskell.Template.Match
       Haskell.Template.Task
   other-modules:
@@ -40,6 +41,7 @@ library
     , aeson
     , base >=4.7 && <5
     , bytestring
+    , containers
     , extra
     , file-embed
     , filepath
@@ -53,6 +55,7 @@ library
     , string-interpolate
     , syb
     , text
+    , transformers
     , witherable
     , wl-pprint-text
     , yaml
@@ -63,7 +66,9 @@ test-suite haskell-template-task-test
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   other-modules:
+      Haskell.Template.ConfigSpec
       Haskell.Template.Detection.GuardsSpec
+      Haskell.Template.GradingSpec
       Haskell.Template.MatchSpec
       Haskell.Template.TaskSpec
       Paths_haskell_template_task
@@ -77,6 +82,7 @@ test-suite haskell-template-task-test
     , aeson
     , base >=4.7 && <5
     , bytestring
+    , containers
     , deepseq
     , directory
     , exceptions

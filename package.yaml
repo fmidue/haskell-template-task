@@ -35,9 +35,11 @@ dependencies:
   - wl-pprint-text
   - yaml
   - aeson
+  - containers
   - haskell-names
-  - z3
   - witherable
+  - transformers
+  - z3
 
 ghc-options:
   - -Wall

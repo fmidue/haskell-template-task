@@ -4,6 +4,7 @@ Bifunctor
 bimap
 concat
 elems
+FCase
 finalise
 fmap
 fmidue
@@ -24,14 +25,17 @@ mplus
 msum
 Mul
 mzero
+PApp
 QCon
 QName
 QOp
 QVar
+scrutinee
 snd
 thd
 uncurry
 unlines
 Unsat
+Utf
 Witherable
 yml
