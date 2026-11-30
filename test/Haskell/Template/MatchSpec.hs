@@ -23,7 +23,7 @@ withAll = fromJust $ toMaybeSolutionConfig
 completedDefaultSolutionConfig :: SolutionConfigOpt
 completedDefaultSolutionConfig =
   defaultSolutionConfig {
-      addCodeWorldRenderButton = Just False,
+      addRunButton = Just False,
       configGhcErrors = Just [],
       configGhcWarnings = Just [],
       configHlintErrors = Just [],

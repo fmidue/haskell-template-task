@@ -15,8 +15,8 @@ module Haskell.Template.Task (
   check,
   defaultCode,
   defaultSolutionConfig,
-  getCodeWorldButtonOption,
-  getCodeWorldRenderButtonOption,
+  getCodeWorldEditButtonOption,
+  getRunButtonOption,
   getCodeWorldPartialRenderButtonOption,
   getHlintFeedback,
   grade,
@@ -96,7 +96,7 @@ encode = encodePretty $ setConfCompare compare defConfig
 
 defaultCode :: String
 defaultCode = BS.unpack (encode ( defaultSolutionConfig {
-       addCodeWorldRenderButton = Just False,
+       addRunButton = Just False,
        configGhcErrors = Just [],
        configGhcWarnings = Just [],
        configHlintErrors = Just [],
@@ -111,10 +111,10 @@ defaultCode = BS.unpack (encode ( defaultSolutionConfig {
 \# allowAdding                 - allow adding program parts; defaults to true
 \# allowModifying              - allow modifying program parts; defaults to false
 \# allowRemoving               - allow removing program parts; defaults to false
-\# addCodeWorldButton          - adds a button to transfer student visible code
-\#                               into the CodeWorld editor; defaults to false
-\# addCodeWorldRenderButton    - adds a button to transfer student visible code
-\#                               into the CodeWorld runner
+\# addCodeWorldEditButton      - adds a button to transfer student visible code
+\#                               into the editor on the CodeWorld server; defaults to false
+\# addRunButton                - adds a button to transfer student visible code
+\#                               into the runner on the CodeWorld server
 \# addCodeWorldPartialRenderButton - adds a button to transfer student visible
 \#                                   code into the CodeWorld runner with
 \#                                   preview for code containing 'undefined'; defaults to false
@@ -303,8 +303,8 @@ data FSolutionConfig m = SolutionConfig {
     allowAdding                 :: m Bool,
     allowModifying              :: m Bool,
     allowRemoving               :: m Bool,
-    addCodeWorldButton          :: m Bool,
-    addCodeWorldRenderButton    :: m Bool,
+    addCodeWorldEditButton      :: m Bool,
+    addRunButton                :: m Bool,
     addCodeWorldPartialRenderButton :: m Bool,
     configGhcLimit              :: m (Maybe Natural),
     configGhcErrors             :: m [String],
@@ -341,8 +341,8 @@ defaultSolutionConfig = SolutionConfig {
     allowAdding                 = Just True,
     allowModifying              = Just False,
     allowRemoving               = Just False,
-    addCodeWorldButton          = Just False,
-    addCodeWorldRenderButton    = Nothing,
+    addCodeWorldEditButton      = Just False,
+    addRunButton                = Nothing,
     addCodeWorldPartialRenderButton = Just False,
     configGhcLimit              = Just Nothing,
     configGhcErrors             = Nothing,
@@ -371,8 +371,8 @@ toSolutionConfigOpt SolutionConfig {..} = runIdentity $ SolutionConfig
   <$> fmap Just allowAdding
   <*> fmap Just allowModifying
   <*> fmap Just allowRemoving
-  <*> fmap Just addCodeWorldButton
-  <*> fmap Just addCodeWorldRenderButton
+  <*> fmap Just addCodeWorldEditButton
+  <*> fmap Just addRunButton
   <*> fmap Just addCodeWorldPartialRenderButton
   <*> fmap Just configGhcLimit
   <*> fmap Just configGhcErrors
@@ -396,8 +396,8 @@ toMaybeSolutionConfig SolutionConfig{..} = SolutionConfig
       <$> fmap Identity allowAdding
       <*> fmap Identity allowModifying
       <*> fmap Identity allowRemoving
-      <*> fmap Identity addCodeWorldButton
-      <*> fmap Identity addCodeWorldRenderButton
+      <*> fmap Identity addCodeWorldEditButton
+      <*> fmap Identity addRunButton
       <*> fmap Identity addCodeWorldPartialRenderButton
       <*> fmap Identity configGhcLimit
       <*> fmap Identity configGhcErrors
@@ -421,8 +421,8 @@ combineConfigs x y = SolutionConfig {
         allowAdding                 = allowAdding                 x <|> allowAdding                 y,
         allowModifying              = allowModifying              x <|> allowModifying              y,
         allowRemoving               = allowRemoving               x <|> allowRemoving               y,
-        addCodeWorldButton          = addCodeWorldButton          x <|> addCodeWorldButton          y,
-        addCodeWorldRenderButton    = addCodeWorldRenderButton    x <|> addCodeWorldRenderButton    y,
+        addCodeWorldEditButton      = addCodeWorldEditButton      x <|> addCodeWorldEditButton      y,
+        addRunButton                = addRunButton                x <|> addRunButton                y,
         addCodeWorldPartialRenderButton = addCodeWorldPartialRenderButton x <|> addCodeWorldPartialRenderButton y,
         configGhcLimit              = configGhcLimit              x <|> configGhcLimit              y,
         configGhcErrors             = configGhcErrors             x <|> configGhcErrors             y,
@@ -522,24 +522,24 @@ maybeSampleSolution task = do
     abort = const Nothing
 
 {-|
-Extract the value of the `addCodeWorldButton` option.
+Extract the value of the `addCodeWorldEditButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
 -}
-getCodeWorldButtonOption :: String -> Bool
-getCodeWorldButtonOption s = fromMaybe False mOption
+getCodeWorldEditButtonOption :: String -> Bool
+getCodeWorldEditButtonOption s = fromMaybe False mOption
   where
-    mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldButton . fst
+    mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldEditButton . fst
 
 {-|
-Extract the value of the `addCodeWorldRenderButton` option.
+Extract the value of the `addRunButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
 -}
-getCodeWorldRenderButtonOption :: String -> Bool
-getCodeWorldRenderButtonOption s = fromMaybe False mOption
+getRunButtonOption :: String -> Bool
+getRunButtonOption s = fromMaybe False mOption
   where
-    mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldRenderButton . fst
+    mOption = splitConfigAndModules (const Nothing) s >>= addRunButton . fst
 
 {-|
 Extract the value of the `addCodeWorldPartialRenderButton` option.

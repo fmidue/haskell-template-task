@@ -36,7 +36,7 @@ instance Exception CustomException
 defaultConfig :: SolutionConfig
 defaultConfig = fromJust $ toMaybeSolutionConfig
   ( defaultSolutionConfig {
-      addCodeWorldRenderButton = Just False,
+      addRunButton = Just False,
       configGhcErrors = Just [],
       configGhcWarnings = Just [],
       configHlintErrors = Just [],
