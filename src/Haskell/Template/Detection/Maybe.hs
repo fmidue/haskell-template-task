@@ -2,7 +2,7 @@ module Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks) where
 
 import Control.Monad (void)
 import Data.Data (Data)
-import Data.Generics (everything, listify, mkQ, mkT, everywhere')
+import Data.Generics (everything, everywhere', listify, mkQ, mkT)
 import Data.List.Extra (notNull)
 import Data.Maybe (listToMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
@@ -134,8 +134,8 @@ replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
     replace :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo)
     replace expr = case removeParens expr of
       App l (Var _ vn) fnBody
-        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens fnBody) == fmap void maybeValue
-          -> Var l (UnQual l (Ident l valueName))
+        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens fnBody) == fmap void maybeValue ->
+            Var l (UnQual l (Ident l valueName))
       _ -> expr
 
 removeParens :: Exp a -> Exp a

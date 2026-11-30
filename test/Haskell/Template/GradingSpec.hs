@@ -6,7 +6,7 @@ import Control.Exception (IOException, try)
 import Data.Aeson (ToJSON)
 import Data.Either.Extra (isRight, mapLeft)
 import Data.IORef (modifyIORef, newIORef, readIORef)
-import Data.List (isPrefixOf, isInfixOf)
+import Data.List (isInfixOf, isPrefixOf)
 import Data.Maybe (fromMaybe)
 import qualified Data.String.Interpolate as SI (i)
 import Data.Text (unpack)
@@ -52,7 +52,9 @@ encodeConfig :: ToJSON a => a -> String
 encodeConfig = unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
 
 maybeTaskConfig :: Status -> String
-maybeTaskConfig maybeStatus = encodeConfig (maybeConfig maybeStatus) ++[SI.i|
+maybeTaskConfig maybeStatus =
+  encodeConfig (maybeConfig maybeStatus)
+    ++ [SI.i|
 ---
 module Solution where
 
@@ -94,7 +96,8 @@ maybeConfig maybeStatus =
     }
 
 maybeModule :: String -> String
-maybeModule testBody = [SI.i|module Solution where
+maybeModule testBody =
+  [SI.i|module Solution where
 import Prelude
 import Data.Maybe
 import Test.HUnit (Test (..), assertFailure)
@@ -148,9 +151,9 @@ main ::
     result `shouldSatisfy` \(mResult, infos) ->
       isRight mResult
         && any
-          (\info ->
-            "Perhaps:" `isInfixOf` info
-              && "case mVal of" `isInfixOf` info
+          ( \info ->
+              "Perhaps:" `isInfixOf` info
+                && "case mVal of" `isInfixOf` info
           )
           infos
   it "doesn't provide maybe suggestions when configured to Ignore" $ do
@@ -160,11 +163,11 @@ main ::
     result `shouldSatisfy` \(mResult, infos) ->
       isRight mResult
         && not
-          (any
-            (\info ->
-              "Found:" `isInfixOf` info || "Perhaps:" `isInfixOf` info
-            )
-            infos
+          ( any
+              ( \info ->
+                  "Found:" `isInfixOf` info || "Perhaps:" `isInfixOf` info
+              )
+              infos
           )
   it "rejects maybe checks before running further checks when configured to Reject" $ do
     let source = maybeModule "[TestCase (assertFailure \"later test ran\")]"
@@ -176,8 +179,9 @@ main ::
           && not ("later test ran" `isInfixOf` err)
       Right _ -> False
   it "respects default language extensions" $ do
-    let settings = encodeConfig ((maybeConfig Hint) { configLanguageExtensions = Just ["NoImplicitPrelude"] })
-    let taskConfig = [SI.i|#{settings}
+    let settings = encodeConfig ((maybeConfig Hint) {configLanguageExtensions = Just ["NoImplicitPrelude"]})
+    let taskConfig =
+          [SI.i|#{settings}
 ---
 module Solution where
 import Data.Maybe
@@ -206,7 +210,8 @@ import Prelude (Bool (..))
 _ /= _ = False
 |]
 
-    let source = [SI.i|module Solution where
+    let source =
+          [SI.i|module Solution where
 import Data.Maybe
 import Test.HUnit (Test (..), assertFailure)
 import Helper
