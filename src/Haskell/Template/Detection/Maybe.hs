@@ -1,4 +1,4 @@
-module Haskell.Template.Detection (collectIfsWithMaybeChecks) where
+module Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks) where
 
 import Control.Monad (void)
 import Data.Data (Data)

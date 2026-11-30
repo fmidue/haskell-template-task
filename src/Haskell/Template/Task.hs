@@ -89,7 +89,7 @@ import Text.PrettyPrint.Leijen.Text
 import Text.Read                        (readMaybe)
 import Text.Regex.PCRE.Heavy            (re, sub, (=~))
 import Language.Haskell.Names           (loadBase, annotate)
-import Haskell.Template.Detection       (collectIfsWithMaybeChecks)
+import Haskell.Template.Detection.Maybe       (collectIfsWithMaybeChecks)
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
