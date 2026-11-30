@@ -377,7 +377,7 @@ Perhaps:
   def m = if Data.Maybe.isJust m then Data.Maybe.fromJust m else 0|]
 
         result `shouldBe` []
-    describe "edge cases" $ do
+    describe "documented edge cases where the current detection goes off track" $ do
       it "it suggests replacement even though Maybe constructors are not in scope" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
   {-\# LANGUAGE NoImplicitPrelude \#-}
