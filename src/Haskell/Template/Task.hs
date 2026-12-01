@@ -682,9 +682,9 @@ getHlintFeedback
   -> FilePath
   -- ^ directory where to write @additional.yaml@ for hints to check to
   -> String
-  -> (SolutionConfig -> Identity [String])
+  -> Identity [String]
   -> m [a]
-getHlintFeedback documentInfo config dir file selectHints = case hints of
+getHlintFeedback documentInfo config dir file selectedHints = case hints of
   [] -> return []
   _  -> do
     liftIO $ strictWriteFile additional $ hlintConfig rules
@@ -701,7 +701,7 @@ getHlintFeedback documentInfo config dir file selectHints = case hints of
       | otherwise  = (:) ("--hint=" ++ additional)
     additional = dir </> "additional.yaml"
     rules = runIdentity $ configHlintRules config
-    hints = runIdentity $ selectHints config
+    hints = runIdentity selectedHints
     hintLimit =
       maybe id genericTake $ runIdentity $ configHlintSuggestionsLimit config
     hlintFeedback feedbackIdeas =
@@ -745,14 +745,14 @@ compileWithArgsAndCheck
   -> (Doc -> m ())
   -> SolutionConfig
   -> [String]
-  -> (SolutionConfig -> Identity [String])
+  -> Identity [String]
   -> m ()
-compileWithArgsAndCheck dirname reject how config modules selectWarnings = unless (null warnings) $ do
+compileWithArgsAndCheck dirname reject how config modules selectedWarnings = unless (null warnings) $ do
   ghcErrors <-
     liftIO $ unsafeRunInterpreterWithArgs ghcOpts (compiler dirname extensions modules)
   checkResult reject ghcErrors how howMany $ const $ return ()
   where
-    warnings = runIdentity $ selectWarnings config
+    warnings = runIdentity selectedWarnings
     makeOpts xs = ("-w":) $ ("-Werror=" ++) <$> xs
     ghcOpts  = makeOpts warnings
     howMany = runIdentity $ configGhcLimit config
@@ -1102,7 +1102,7 @@ testPhases
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo) m ()]
-testPhases reject inform template submissionFile modules config exts submission dirname =
+testPhases reject inform template submissionFile modules config@SolutionConfig {..} exts submission dirname =
   [
     -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
     put =<< lift (parse reject exts submission)
@@ -1120,7 +1120,7 @@ testPhases reject inform template submissionFile modules config exts submission 
     -- Reject if submission does not compile with provided hidden modules.
     -- This only runs when allowModifying is set to True in the config
     -- and displays a custom message telling students not to change type signatures.
-    when (runIdentity $ allowModifying config) $ do
+    when (runIdentity allowModifying) $ do
       compilationWithTests <- liftIO $ runInterpreter $
         compiler dirname exts modules
       checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
@@ -1156,7 +1156,7 @@ testPhases reject inform template submissionFile modules config exts submission 
       get >>= lift . void . getMaybeFeedback inform maybeDetectionConfig exts
   ]
   where
-    maybeDetectionConfig = runIdentity $ detectOpportunitiesToUseCaseOfWithMaybe config
+    maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
     noTest = delete "Test" modules
 
     rejectWithHint = rejectWithMessage reject rejectHint
