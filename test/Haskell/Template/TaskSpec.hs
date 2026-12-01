@@ -1,5 +1,6 @@
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE RecordWildCards #-}
 module Haskell.Template.TaskSpec where
 
 import qualified Data.ByteString.Char8            as BS (unpack)
@@ -600,13 +601,21 @@ hlintIO :: SolutionConfig
            -> (PP.Doc -> IO (Either String String))
            -> (SolutionConfig -> Identity [String])
            -> IO [Either String String]
-hlintIO config content display selectHints = do
+hlintIO config@SolutionConfig{..} content display selectHints = do
   tmp <- liftIO getTemporaryDirectory
   withTempDirectory tmp "Template-test" $ \dir -> do
     setCurrentDirectory dir
     let file = dir </> "Main.hs"
     writeFile file content
-    feedback <- getHlintFeedback display config tmp file (selectHints config)
+    feedback <- getHlintFeedback
+      display
+      tmp
+      file
+      (runIdentity configLanguageExtensions)
+      (runIdentity configHlintGroups)
+      (runIdentity configHlintRules)
+      (runIdentity configHlintSuggestionsLimit)
+      (runIdentity $ selectHints config)
     return $ (repackStrings +++ repackStrings) <$> feedback
   where
     repackStrings x =

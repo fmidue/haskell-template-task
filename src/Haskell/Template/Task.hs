@@ -678,21 +678,24 @@ rejectHint = [SI.iii|
 getHlintFeedback
   :: MonadIO m
   => (Doc -> m a)
-  -> SolutionConfig
   -> FilePath
   -- ^ directory where to write @additional.yaml@ for hints to check to
   -> String
-  -> Identity [String]
+  -> [E.Extension]
+  -> [String]
+  -> [String]
+  -> Maybe Natural
+  -> [String]
   -> m [a]
-getHlintFeedback documentInfo config dir file selectedHints = case hints of
+getHlintFeedback documentInfo dir file exts groups rules limit selectedHints = case selectedHints of
   [] -> return []
   _  -> do
     liftIO $ strictWriteFile additional $ hlintConfig rules
     feedbackIdeas <- liftIO $ hlint $ addRules $
       file
-      :  fmap ("--only=" ++) hints
-      ++ ["--with-group=" ++ group | group <- runIdentity $ configHlintGroups config]
-      ++ ["--language=" ++ E.prettyExtension ext | ext <- runIdentity $ configLanguageExtensions config]
+      :  fmap ("--only=" ++) selectedHints
+      ++ ["--with-group=" ++ group | group <- groups]
+      ++ ["--language=" ++ E.prettyExtension ext | ext <- exts]
       ++ ["--quiet"]
     sequence $ hlintFeedback feedbackIdeas
   where
@@ -700,10 +703,8 @@ getHlintFeedback documentInfo config dir file selectedHints = case hints of
       | null rules = id
       | otherwise  = (:) ("--hint=" ++ additional)
     additional = dir </> "additional.yaml"
-    rules = runIdentity $ configHlintRules config
-    hints = runIdentity selectedHints
     hintLimit =
-      maybe id genericTake $ runIdentity $ configHlintSuggestionsLimit config
+      maybe id genericTake limit
     hlintFeedback feedbackIdeas =
       hintLimit [documentInfo $ string $ editFeedback $ show comment | comment <- feedbackIdeas]
 
@@ -743,20 +744,17 @@ compileWithArgsAndCheck
   => FilePath
   -> (forall b. Doc -> m b)
   -> (Doc -> m ())
-  -> SolutionConfig
   -> [String]
-  -> Identity [String]
+  -> Maybe Natural
+  -> [E.Extension]
+  -> [String]
   -> m ()
-compileWithArgsAndCheck dirname reject how config modules selectedWarnings = unless (null warnings) $ do
+compileWithArgsAndCheck dirname reject how modules ghcLimit exts selectedWarnings = unless (null selectedWarnings) $ do
   ghcErrors <-
-    liftIO $ unsafeRunInterpreterWithArgs ghcOpts (compiler dirname extensions modules)
-  checkResult reject ghcErrors how howMany $ const $ return ()
+    liftIO $ unsafeRunInterpreterWithArgs ghcOpts (compiler dirname exts modules)
+  checkResult reject ghcErrors how ghcLimit $ const $ return ()
   where
-    warnings = runIdentity selectedWarnings
-    makeOpts xs = ("-w":) $ ("-Werror=" ++) <$> xs
-    ghcOpts  = makeOpts warnings
-    howMany = runIdentity $ configGhcLimit config
-    extensions = runIdentity $ configLanguageExtensions config
+    ghcOpts = ("-w":) $ map ("-Werror=" ++) selectedWarnings
 
 matchTemplate
   :: Monad m
@@ -1126,11 +1124,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
       checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   ,
     -- Reject if GHC warnings configured as errors are triggered by submission.
-    lift $ compileWithArgsAndCheck dirname reject rejectWithHint config noTest configGhcErrors
+    lift $ compileAndCheck rejectWithHint (runIdentity configGhcErrors)
   ,
     do
     -- Reject if HLint warnings configured as errors are triggered by submission.
-    lift $ void $ getHlintFeedback rejectWithHint config dirname submissionFile configHlintErrors
+    lift $ void $ hlintFeedback rejectWithHint (runIdentity configHlintErrors)
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == runIdentity (status maybeDetectionConfig)) $
@@ -1146,10 +1144,10 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
   ,
     do
     -- Displays GHC warnings configured as non-errors triggered by submission.
-    lift $ compileWithArgsAndCheck dirname reject inform config noTest configGhcWarnings
+    lift $ compileAndCheck inform (runIdentity configGhcWarnings)
 
     -- Displays HLint suggestions configured as non-errors triggered by submission.
-    lift $ void $ getHlintFeedback inform config dirname submissionFile configHlintSuggestions
+    lift $ void $ hlintFeedback inform (runIdentity configHlintSuggestions)
 
     -- Display suggestions involving checks on maybe values if configured as hints.
     when (Hint == runIdentity (status maybeDetectionConfig)) $
@@ -1158,6 +1156,14 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
     noTest = delete "Test" modules
+
+    ghcLimit = runIdentity configGhcLimit
+    compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit exts
+
+    hlintLimit = runIdentity configHlintSuggestionsLimit
+    hlintGroups = runIdentity configHlintGroups
+    hlintRules = runIdentity configHlintRules
+    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups hlintRules hlintLimit
 
     rejectWithHint = rejectWithMessage reject rejectHint
 
