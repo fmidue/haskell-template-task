@@ -127,12 +127,12 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \# configHlintGroups           - hlint extra hint groups to use; defaults to none
 \# configHlintRules            - hlint extra hint rules to use; defaults to none
 \# configHlintSuggestions      - hlint hints to provide as suggestions
-\# configLanguageExtensions    - this sets LanguageExtensions for hlint as well;
+\# configLanguageExtensions    - this sets LanguageExtensions for linters as well;
 \#                               defaults to NPlusKPatterns + ScopedTypeVariables
 \#
 \# detectOpportunitiesToUseCaseOfWithMaybe - configuration for detection of opportunities to use
 \#                                           case-of expressions with Maybe values (instead of if-expressions);
-\#                                           this is part of the phase(s) including hlint checks
+\#                                           this is part of the phase(s) including linter checks
 \#    status            - status of the checker; can be one of:
 \#                          Ignore: disable the detection
 \#                          Hint: display the opportunities (directly after hlint suggestions) but don't reject
@@ -147,9 +147,9 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
 \#                               possible values (and also the order of steps):
-\#                                 TemplateMatch, Compilation, GhcErrors, LinterErrors, TestSuite
+\#                                 CodeWidth, Parsing, TemplateMatch, Compilation, GhcErrors, LinterErrors, TestSuite
 \#                               default on omission is TemplateMatch; steps after TestSuite are (in this order):
-\#                                 GhcWarnings, HlintSuggestions
+\#                                 GhcWarnings, LinterSuggestions
 \#                               the Parsing phase uses haskell-src-exts and shows a generic syntax error, not what
 \#                               GHC would produce as syntax error message in the Compilation phase
 \# disableSemantics            - will prevent the semantics phase (as determined by syntaxCutoff) from running;
