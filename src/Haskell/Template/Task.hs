@@ -495,7 +495,7 @@ check
   -> m ()
 check reject inform path i = do
   checkUnsafe reject i
-  (config@SolutionConfig{..}, exts, (m,s), ms) <- processConfig reject inform i
+  (config@SolutionConfig{..}, (m,s), ms) <- processConfig reject inform i
 
   let maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
   case runIdentity $ status maybeDetectionConfig of
@@ -510,6 +510,7 @@ check reject inform path i = do
             <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
     _ -> pure ()
 
+  let exts = runIdentity configLanguageExtensions
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
   void $ parse reject exts s
@@ -636,7 +637,7 @@ grade
   -- ^ whether the conditions outlined in the description apply or not
 grade withSyntax withSemantics reject inform dirname task submission = do
     withSyntax $ checkUnsafe reject submission
-    (config@SolutionConfig{..}, exts, (moduleName', template), others) <- processConfig
+    (config@SolutionConfig{..}, (moduleName', template), others) <- processConfig
       (rejectWithMessage reject $ string informTutorMessage)
       (const $ pure ())
       task
@@ -664,7 +665,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
         Just (sampleSolution,message) -> catchSampleSolutionClone
           reject
           (inform $ string message)
-          exts
+          (runIdentity configLanguageExtensions)
           (replace "SampleSolution" moduleName' sampleSolution)
           submissionAST'
 
@@ -1031,7 +1032,7 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (FSolutionConfig Identity, [E.Extension], (String,String), [(String,String)])
+  -> m (FSolutionConfig Identity, (String,String), [(String,String)])
 processConfig reject inform rawConfig = do
   (config, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Parsed the following setting options:\n" ++ show config
@@ -1039,7 +1040,7 @@ processConfig reject inform rawConfig = do
   inform $ string $ "Completed configuration to:\n" ++ show completedConfig
   let exts = runIdentity $ configLanguageExtensions completedConfig
   ((m,s), ms) <- nameModules (reject . string) exts modules
-  return (completedConfig, exts, (m,s), ms)
+  return (completedConfig, (m,s), ms)
 
 checkUnsafe :: Monad m => (forall a. Doc -> m a) -> String -> m ()
 checkUnsafe reject rawFile =  do
