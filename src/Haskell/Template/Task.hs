@@ -550,9 +550,6 @@ check reject inform path i = do
   unless (null (runIdentity configHlintErrors `intersect` runIdentity configHlintSuggestions)) $
     reject "You may not specify an HLint suggestions as an error at the same time"
 
-  when (runIdentity syntaxCutoff < TemplateMatch) $
-    reject "You may not cut off the syntax phase before TemplateMatch"
-
   let exts = runIdentity configLanguageExtensions
       usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
   unless (null usedForbiddenExtensions) $
