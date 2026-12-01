@@ -55,7 +55,7 @@ import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value 
 import Data.Functor.Identity            (Identity (..))
 import Data.List
   (delete, elemIndex, groupBy, intercalate, isInfixOf, isPrefixOf,
-   union,
+   union, intersect,
    )
 import Data.List.Extra
   (genericTake, nubOrd, replace, takeEnd, takeWhileEnd)
@@ -509,6 +509,12 @@ check reject inform path i = do
             $ "Cannot set an 'additionalMessage' when 'status' is 'Ignore'"
             <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
     _ -> pure ()
+
+  unless (null (runIdentity configGhcErrors `intersect` runIdentity configGhcWarnings)) $
+    reject "You may not specify a GHC warning as an error at the same time"
+  
+  unless (null (runIdentity configHlintErrors `intersect` runIdentity configHlintSuggestions)) $
+    reject "You may not specify a HLint suggestions as an error at the same time"
 
   let exts = runIdentity configLanguageExtensions
   checkUniqueness (m : map fst ms)
