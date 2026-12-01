@@ -127,7 +127,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \# configHlintGroups           - hlint extra hint groups to use; defaults to none
 \# configHlintRules            - hlint extra hint rules to use; defaults to none
 \# configHlintSuggestions      - hlint hints to provide as suggestions
-\# configLanguageExtensions    - this sets LanguageExtensions for linters as well;
+\# configLanguageExtensions    - this sets LanguageExtensions for the hlint linter as well;
 \#                               defaults to NPlusKPatterns + ScopedTypeVariables
 \#
 \# detectOpportunitiesToUseCaseOfWithMaybe - configuration for detection of opportunities to use
