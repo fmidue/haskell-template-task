@@ -501,7 +501,7 @@ rejectForbiddenLanguageExtensions
   -> E.Module E.SrcSpanInfo
   -> m ()
 rejectForbiddenLanguageExtensions reject ast = unless (null usedForbidden) $
-  reject $ text $ pack $ "Submission uses forbidden language extensions: "
+  reject $ text $ pack $ "Sample solution uses forbidden language extensions: "
     ++ intercalate ", " (map E.prettyExtension usedForbidden)
   where
     matchLanguagePragma :: E.ModulePragma E.SrcSpanInfo -> [E.Name E.SrcSpanInfo]
