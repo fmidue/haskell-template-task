@@ -49,7 +49,7 @@ import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
-import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
+import Control.Monad.State.Strict       (StateT (..), get, put, execStateT)
 import Control.Monad.Trans.Class        (MonadTrans (..))
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value (..))
 import Data.Functor.Identity            (Identity (..))
@@ -59,7 +59,7 @@ import Data.List
    )
 import Data.List.Extra
   (genericTake, nubOrd, replace, takeEnd, takeWhileEnd)
-import Data.Maybe                       (fromJust, fromMaybe, isJust)
+import Data.Maybe                       (fromJust, fromMaybe, isJust, mapMaybe)
 import qualified Data.Text as T         (pack, unpack)
 import Data.Text.Lazy                   (pack)
 import Data.Typeable                    (Typeable)
@@ -90,6 +90,7 @@ import Text.Read                        (readMaybe)
 import Text.Regex.PCRE.Heavy            (re, sub, (=~))
 import Language.Haskell.Names           (loadBase, annotate)
 import Haskell.Template.Detection.Maybe       (collectIfsWithMaybeChecks)
+import Data.Generics (everything, mkQ)
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
@@ -486,6 +487,39 @@ combineConfigs x y = SolutionConfig {
 string :: String -> Doc
 string = text . pack
 
+forbiddenLanguageExtensions :: [E.Extension]
+forbiddenLanguageExtensions =
+  [ E.EnableExtension E.TransformListComp
+  , E.EnableExtension E.RebindableSyntax
+  , E.EnableExtension E.TemplateHaskell
+  , E.EnableExtension E.CPP
+  ]
+
+rejectForbiddenLanguageExtensions
+  :: Monad m
+  => (forall a. Doc -> m a)
+  -> E.Module E.SrcSpanInfo
+  -> m ()
+rejectForbiddenLanguageExtensions reject ast = unless (null usedForbidden) $
+  reject $ text $ pack $ "Submission uses forbidden language extensions: "
+    ++ intercalate ", " (map E.prettyExtension usedForbidden)
+  where
+    matchLanguagePragma :: E.ModulePragma E.SrcSpanInfo -> [E.Name E.SrcSpanInfo]
+    matchLanguagePragma (E.LanguagePragma _ extNames) = extNames
+    matchLanguagePragma _ = []
+
+    progLanguagePragmaNames = everything
+      (++)
+      (mkQ [] matchLanguagePragma)
+      ast
+
+    exts = flip mapMaybe progLanguagePragmaNames $ \case
+      E.Ident _ name -> Just $ E.parseExtension name
+      _ -> Nothing
+
+    usedForbidden = exts `intersect` forbiddenLanguageExtensions
+
+
 check
   :: MonadIO m
   => (forall a. Doc -> m a)
@@ -520,6 +554,11 @@ check reject inform path i = do
     reject "You may not cut off the syntax phase before TemplateMatch"
 
   let exts = runIdentity configLanguageExtensions
+      usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
+  unless (null usedForbiddenExtensions) $
+    reject $ text $ pack $ "You may not enable these forbidden language extensions: "
+      ++ intercalate ", " (map E.prettyExtension usedForbiddenExtensions)
+
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
   void $ parse reject exts s
@@ -539,9 +578,10 @@ check reject inform path i = do
       let content = replace "SampleSolution" m sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ runIdentity maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
-      evalStateT
+      ast <- execStateT
         (sequence_ $ testPhases reject inform s solutionFile modules stricterConfig content path)
         undefined
+      rejectForbiddenLanguageExtensions reject ast
   where
     parseModule exts (m, s) = do
       inform $ string $ "Parsing module " <> m
