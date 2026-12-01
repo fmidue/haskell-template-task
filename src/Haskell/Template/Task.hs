@@ -530,7 +530,7 @@ check reject inform path i = do
       mapM_ (checkLineLength reject content . subtract 3) $ runIdentity maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
       evalStateT
-        (sequence_ $ testPhases reject inform s solutionFile modules stricterConfig exts content path)
+        (sequence_ $ testPhases reject inform s solutionFile modules stricterConfig content path)
         undefined
   where
     parseModule exts (m, s) = do
@@ -648,7 +648,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       else writeModules (moduleName', submission) others dirname
     let
      (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
-      $ testPhases reject inform template submissionFile modules config exts submission dirname
+      $ testPhases reject inform template submissionFile modules config submission dirname
     submissionAST <- withSyntax $ execStateT (sequence_ syntax) undefined
     -- submissionAST could still be undefined here
     if runIdentity disableSemantics
@@ -1096,11 +1096,10 @@ testPhases
   -> String
   -> [String]
   -> SolutionConfig
-  -> [E.Extension]
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo) m ()]
-testPhases reject inform template submissionFile modules config@SolutionConfig {..} exts submission dirname =
+testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
   [
     -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
     put =<< lift (parse reject exts submission)
@@ -1156,6 +1155,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
     noTest = delete "Test" modules
+    exts = runIdentity configLanguageExtensions
 
     ghcLimit = runIdentity configGhcLimit
     compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit exts
