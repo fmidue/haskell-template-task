@@ -688,13 +688,13 @@ getHlintFeedback
   -> Maybe Natural
   -> [String]
   -> m [a]
-getHlintFeedback documentInfo dir file exts groups rules limit selectedHints = case selectedHints of
+getHlintFeedback documentInfo dir file exts groups rules limit hints = case hints of
   [] -> return []
   _  -> do
     liftIO $ strictWriteFile additional $ hlintConfig rules
     feedbackIdeas <- liftIO $ hlint $ addRules $
       file
-      :  fmap ("--only=" ++) selectedHints
+      :  fmap ("--only=" ++) hints
       ++ ["--with-group=" ++ group | group <- groups]
       ++ ["--language=" ++ E.prettyExtension ext | ext <- exts]
       ++ ["--quiet"]
@@ -750,12 +750,12 @@ compileWithArgsAndCheck
   -> [E.Extension]
   -> [String]
   -> m ()
-compileWithArgsAndCheck dirname reject how modules ghcLimit exts selectedWarnings = unless (null selectedWarnings) $ do
+compileWithArgsAndCheck dirname reject how modules howMany extensions warnings = unless (null warnings) $ do
   ghcErrors <-
-    liftIO $ unsafeRunInterpreterWithArgs ghcOpts (compiler dirname exts modules)
-  checkResult reject ghcErrors how ghcLimit $ const $ return ()
+    liftIO $ unsafeRunInterpreterWithArgs ghcOpts (compiler dirname extensions modules)
+  checkResult reject ghcErrors how howMany $ const $ return ()
   where
-    ghcOpts = ("-w":) $ map ("-Werror=" ++) selectedWarnings
+    ghcOpts = ("-w":) $ map ("-Werror=" ++) warnings
 
 matchTemplate
   :: Monad m
