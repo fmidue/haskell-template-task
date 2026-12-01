@@ -546,7 +546,7 @@ check reject inform path i = do
 
   unless (null (runIdentity configGhcErrors `intersect` runIdentity configGhcWarnings)) $
     reject "You may not specify a GHC warning as an error at the same time"
-  
+
   unless (null (runIdentity configHlintErrors `intersect` runIdentity configHlintSuggestions)) $
     reject "You may not specify a HLint suggestions as an error at the same time"
 
