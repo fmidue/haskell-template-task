@@ -123,10 +123,20 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
 
 spec :: Spec
 spec = describe "Grading" $ do
-  it "always parses the submission" $ do
+  it "doesn't parse the submission when syntaxCutoff is set to 'CodeWidth' and disableSemantics is true" $ do
     result <-
       evaluateGrade
-        (encode adjustedDefaultConfig $ Just $ unlines ["syntaxCutoff: TemplateMatch", "disableSemantics: true"])
+        (encode adjustedDefaultConfig $ Just $ unlines ["syntaxCutoff: CodeWidth", "disableSemantics: true"])
+        [SI.i|module Main where
+
+main ::
+|]
+
+    result `shouldSatisfy` \(mResult, _) -> isRight mResult
+  it "parses the submission" $ do
+    result <-
+      evaluateGrade
+        (encode adjustedDefaultConfig Nothing)
         [SI.i|module Main where
 
 main ::
