@@ -46,7 +46,7 @@ import Haskell.Template.Match
 import qualified Haskell.Template.Match as Match (test)
 
 import Control.Applicative              ((<|>))
-import Control.Monad                    (forM, guard, msum, unless, void, when)
+import Control.Monad                    (forM, guard, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
 import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
@@ -60,7 +60,7 @@ import Data.List
 import Data.List.Extra
   (genericTake, nubOrd, replace, takeEnd, takeWhileEnd)
 import Data.Maybe                       (fromJust, fromMaybe, isJust)
-import qualified Data.Text as T          (pack, unpack)
+import qualified Data.Text as T         (pack, unpack)
 import Data.Text.Lazy                   (pack)
 import Data.Typeable                    (Typeable)
 import Data.Yaml
@@ -691,8 +691,8 @@ getHlintFeedback documentInfo config dir file selectHints = case hints of
     feedbackIdeas <- liftIO $ hlint $ addRules $
       file
       :  fmap ("--only=" ++) hints
-      ++ ["--with-group=" ++ group | group <- msum $ configHlintGroups config]
-      ++ ["--language=" ++ E.prettyExtension ext | ext <- msum $ configLanguageExtensions config]
+      ++ ["--with-group=" ++ group | group <- runIdentity $ configHlintGroups config]
+      ++ ["--language=" ++ E.prettyExtension ext | ext <- runIdentity $ configLanguageExtensions config]
       ++ ["--quiet"]
     sequence $ hlintFeedback feedbackIdeas
   where
@@ -752,7 +752,7 @@ compileWithArgsAndCheck dirname reject how config modules selectWarnings = unles
     liftIO $ unsafeRunInterpreterWithArgs ghcOpts (compiler dirname extensions modules)
   checkResult reject ghcErrors how howMany $ const $ return ()
   where
-    warnings = msum (selectWarnings config)
+    warnings = runIdentity $ selectWarnings config
     makeOpts xs = ("-w":) $ ("-Werror=" ++) <$> xs
     ghcOpts  = makeOpts warnings
     howMany = runIdentity $ configGhcLimit config
