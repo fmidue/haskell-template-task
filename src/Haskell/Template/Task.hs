@@ -551,7 +551,7 @@ check reject inform path i = do
     reject "You may not specify a GHC warning as an error at the same time"
 
   unless (null (runIdentity configHlintErrors `intersect` runIdentity configHlintSuggestions)) $
-    reject "You may not specify an HLint suggestions as an error at the same time"
+    reject "You may not specify an HLint suggestion as an error at the same time"
 
   let exts = runIdentity configLanguageExtensions
       usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
