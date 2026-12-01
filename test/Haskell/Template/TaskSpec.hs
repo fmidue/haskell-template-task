@@ -606,7 +606,7 @@ hlintIO config content display selectHints = do
     setCurrentDirectory dir
     let file = dir </> "Main.hs"
     writeFile file content
-    feedback <- getHlintFeedback display config tmp file selectHints
+    feedback <- getHlintFeedback display config tmp file (selectHints config)
     return $ (repackStrings +++ repackStrings) <$> feedback
   where
     repackStrings x =
