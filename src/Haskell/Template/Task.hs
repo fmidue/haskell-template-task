@@ -51,8 +51,7 @@ import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
 import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
 import Control.Monad.Trans.Class        (MonadTrans (..))
-import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON)
-import Data.Char                        (isUpper)
+import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value (..))
 import Data.Functor.Identity            (Identity (..))
 import Data.List
   (delete, elemIndex, groupBy, intercalate, isInfixOf, isPrefixOf,
@@ -61,10 +60,11 @@ import Data.List
 import Data.List.Extra
   (genericTake, nubOrd, replace, takeEnd, takeWhileEnd)
 import Data.Maybe                       (fromJust, fromMaybe, isJust)
+import qualified Data.Text as T          (pack, unpack)
 import Data.Text.Lazy                   (pack)
 import Data.Typeable                    (Typeable)
 import Data.Yaml
-  (FromJSON (..), ParseException, ToJSON, decodeEither')
+  (FromJSON (..), ParseException, ToJSON (..), decodeEither')
 import Data.Yaml.Pretty
   (defConfig, encodePretty, setConfCompare)
 import GHC.Generics                     (Generic (..))
@@ -314,7 +314,7 @@ data FSolutionConfig m = SolutionConfig {
     configHlintGroups           :: m [String],
     configHlintRules            :: m [String],
     configHlintSuggestions      :: m [String],
-    configLanguageExtensions    :: m [String],
+    configLanguageExtensions    :: m [E.Extension],
     detectOpportunitiesToUseCaseOfWithMaybe :: m (FCaseOfWithMaybeConfig m),
     maxLineLength               :: m (Maybe Natural),
     provideSampleSolution       :: m Bool,
@@ -325,6 +325,13 @@ data FSolutionConfig m = SolutionConfig {
   } deriving Generic
 
 type SolutionConfigOpt = FSolutionConfig Maybe
+
+instance FromJSON E.Extension where
+  parseJSON (String ext) = pure $ E.parseExtension $ T.unpack ext
+  parseJSON _ = fail "Expected extension to be a string"
+
+instance ToJSON E.Extension where
+  toJSON ext = String $ T.pack $ E.prettyExtension ext
 
 deriving instance Show SolutionConfigOpt
 deriving instance ToJSON SolutionConfigOpt
@@ -378,7 +385,7 @@ defaultSolutionConfig = SolutionConfig {
     configHlintGroups           = Just [],
     configHlintRules            = Just [],
     configHlintSuggestions      = Nothing,
-    configLanguageExtensions    = Just ["NPlusKPatterns","ScopedTypeVariables"],
+    configLanguageExtensions    = Just [E.EnableExtension E.NPlusKPatterns, E.EnableExtension E.ScopedTypeVariables],
     detectOpportunitiesToUseCaseOfWithMaybe = Just $ CaseOfWithMaybeConfig {
       status = Nothing,
       offerReplacement = Just True,
@@ -540,7 +547,7 @@ maybeSampleSolution task = do
   (config, modules) <- splitConfigAndModules abort task
   SolutionConfig {..} <- addDefaults abort config
   guard $ runIdentity $ (&&) <$> provideSampleSolution <*> fmap not disableSemantics
-  exts <- extensionsOf <$> addDefaults abort config
+  let exts = runIdentity configLanguageExtensions
   ((taskName,_), otherModules) <- nameModules abort exts modules
   sampleSolution <- lookup "SampleSolution" otherModules
   pure $ string $ replace "SampleSolution" taskName sampleSolution
@@ -668,14 +675,6 @@ rejectHint = [SI.iii|
   (e.g., no tests being run on it).
   |]
 
-extensionsOf :: SolutionConfig -> [E.Extension]
-extensionsOf = fmap readAll . msum . configLanguageExtensions
-  where
-    readAll ('N':'o':y:ys) | isUpper y = readExtension E.DisableExtension (y : ys)
-    readAll x                          = readExtension E.EnableExtension x
-    readExtension :: (E.KnownExtension -> E.Extension) -> String -> E.Extension
-    readExtension e x = maybe (E.UnknownExtension x) e $ readMaybe x
-
 getHlintFeedback
   :: MonadIO m
   => (Doc -> m a)
@@ -693,7 +692,7 @@ getHlintFeedback documentInfo config dir file selectHints = case hints of
       file
       :  fmap ("--only=" ++) hints
       ++ ["--with-group=" ++ group | group <- msum $ configHlintGroups config]
-      ++ ["--language=" ++ ext | ext <- msum $ configLanguageExtensions config]
+      ++ ["--language=" ++ E.prettyExtension ext | ext <- msum $ configLanguageExtensions config]
       ++ ["--quiet"]
     sequence $ hlintFeedback feedbackIdeas
   where
@@ -757,7 +756,7 @@ compileWithArgsAndCheck dirname reject how config modules selectWarnings = unles
     makeOpts xs = ("-w":) $ ("-Werror=" ++) <$> xs
     ghcOpts  = makeOpts warnings
     howMany = runIdentity $ configGhcLimit config
-    extensions = extensionsOf config
+    extensions = runIdentity $ configLanguageExtensions config
 
 matchTemplate
   :: Monad m
@@ -1001,7 +1000,7 @@ unsafeTemplateSegment :: String -> String
 unsafeTemplateSegment task = either id id $ do
   let (config, modules) = fromMaybe (defaultSolutionConfig, []) $
         splitConfigAndModules (const Nothing) task
-      exts = maybe [] extensionsOf $ addDefaults (const Nothing) config
+      exts = maybe [] (runIdentity . configLanguageExtensions) $ addDefaults (const Nothing) config
   snd . fst <$> nameModules Left exts modules
 
 nameModules
@@ -1040,7 +1039,7 @@ processConfig reject inform rawConfig = do
   inform $ string $ "Parsed the following setting options:\n" ++ show config
   completedConfig <- addDefaults reject config
   inform $ string $ "Completed configuration to:\n" ++ show completedConfig
-  let exts = extensionsOf completedConfig
+  let exts = runIdentity $ configLanguageExtensions completedConfig
   ((m,s), ms) <- nameModules (reject . string) exts modules
   return (completedConfig, exts, (m,s), ms)
 

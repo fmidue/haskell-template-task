@@ -21,6 +21,7 @@ import Haskell.Template.Task (
   defaultSolutionConfig,
   grade,
  )
+import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldSatisfy)
 
@@ -179,7 +180,8 @@ main ::
           && not ("later test ran" `isInfixOf` err)
       Right _ -> False
   it "respects default language extensions" $ do
-    let settings = encodeConfig ((maybeConfig Hint) {configLanguageExtensions = Just ["NoImplicitPrelude"]})
+    let settings =
+          encodeConfig ((maybeConfig Hint) {configLanguageExtensions = Just [DisableExtension ImplicitPrelude]})
     let taskConfig =
           [SI.i|#{settings}
 ---
