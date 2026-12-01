@@ -493,6 +493,9 @@ forbiddenLanguageExtensions =
   , E.EnableExtension E.RebindableSyntax
   , E.EnableExtension E.TemplateHaskell
   , E.EnableExtension E.CPP
+  , E.EnableExtension E.PatternSynonyms
+  , E.EnableExtension E.ForeignFunctionInterface
+  , E.EnableExtension E.MultiWayIf
   ]
 
 rejectForbiddenLanguageExtensions
