@@ -148,7 +148,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
 \#                               possible values (and also the order of steps):
 \#                                 CodeWidth, Parsing, TemplateMatch, Compilation, GhcErrors, LinterErrors, TestSuite
-\#                               default on omission is TemplateMatch; steps after TestSuite are (in this order):
+\#                               default on omission is LinterErrors; steps after TestSuite are (in this order):
 \#                                 GhcWarnings, LinterSuggestions
 \#                               the Parsing phase uses haskell-src-exts and shows a generic syntax error, not what
 \#                               GHC would produce as syntax error message in the Compilation phase
@@ -397,7 +397,7 @@ defaultSolutionConfig = SolutionConfig {
     messageOnCloningSampleSolution = Just Nothing,
     disableSemantics            = Just False,
     rigorousValidation          = Nothing,
-    syntaxCutoff                = Just TemplateMatch
+    syntaxCutoff                = Just LinterErrors
   }
 
 toSolutionConfigOpt :: SolutionConfig -> SolutionConfigOpt
