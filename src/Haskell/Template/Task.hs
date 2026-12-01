@@ -146,7 +146,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
 \#                               possible values (and also the order of steps):
-\#                                 CodeWidth, Parsing, Compilation, GhcErrors, LinterErrors, TemplateMatch, TestSuite
+\#                                 TemplateMatch, Compilation, GhcErrors, LinterErrors, TestSuite
 \#                               default on omission is TemplateMatch; steps after TestSuite are (in this order):
 \#                                 GhcWarnings, HlintSuggestions
 \#                               the Parsing phase uses haskell-src-exts and shows a generic syntax error, not what
@@ -515,6 +515,9 @@ check reject inform path i = do
   
   unless (null (runIdentity configHlintErrors `intersect` runIdentity configHlintSuggestions)) $
     reject "You may not specify a HLint suggestions as an error at the same time"
+
+  when (runIdentity syntaxCutoff < TemplateMatch) $
+    reject "You may not cut off the syntax phase before TemplateMatch"
 
   let exts = runIdentity configLanguageExtensions
   checkUniqueness (m : map fst ms)
