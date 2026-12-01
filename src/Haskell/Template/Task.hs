@@ -146,7 +146,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
 \#                               possible values (and also the order of steps):
-\#                                 CodeWidth, Parsing, Compilation, GhcErrors, HlintErrors, TemplateMatch, TestSuite
+\#                                 CodeWidth, Parsing, Compilation, GhcErrors, LinterErrors, TemplateMatch, TestSuite
 \#                               default on omission is TemplateMatch; steps after TestSuite are (in this order):
 \#                                 GhcWarnings, HlintSuggestions
 \#                               the Parsing phase uses haskell-src-exts and shows a generic syntax error, not what
@@ -244,7 +244,7 @@ data FeedbackPhase
   | Parsing
   | Compilation
   | GhcErrors
-  | HlintErrors
+  | LinterErrors
   | TemplateMatch
   | TestSuite
   deriving (Enum, Eq, Generic, Ord, Show, FromJSON, ToJSON)
