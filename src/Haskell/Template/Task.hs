@@ -242,10 +242,10 @@ Also available are the following modules:
 data FeedbackPhase
   = CodeWidth
   | Parsing
+  | TemplateMatch
   | Compilation
   | GhcErrors
   | LinterErrors
-  | TemplateMatch
   | TestSuite
   deriving (Enum, Eq, Generic, Ord, Show, FromJSON, ToJSON)
 
@@ -1111,6 +1111,9 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
     put =<< lift (parse reject exts submission)
   ,
+    -- Reject on task template violations according to settings (modifying, adding, deleting).
+    get >>= lift . matchTemplate reject config 2 exts template submission
+  ,
     lift $
     do
     -- Reject if submission does not compile with provided hidden modules,
@@ -1139,9 +1142,6 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == runIdentity (status maybeDetectionConfig)) $
       get >>= lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts
-  ,
-    -- Reject on task template violations according to settings (modifying, adding, deleting).
-    get >>= lift . matchTemplate reject config 2 exts template submission
   ,
     lift $ do
     -- Reject if test suite fails for submission.
