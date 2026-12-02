@@ -1,3 +1,5 @@
+{-# LANGUAGE ViewPatterns #-}
+
 module Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks) where
 
 import Control.Monad (void)
@@ -7,7 +9,7 @@ import Data.List.Extra (notNull)
 import Data.Maybe (listToMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
 import qualified Data.Set as Set (empty, fromList, member, singleton, union)
-import Haskell.Template.Detection.Helper (unwrapParens)
+import Haskell.Template.Detection.Helper (qActName, unwrapParens)
 import Language.Haskell.Exts (
   Alt (..),
   Decl (..),
@@ -15,7 +17,6 @@ import Language.Haskell.Exts (
   FieldDecl (..),
   Match (..),
   Module (..),
-  ModuleName (..),
   Name (..),
   Pat (..),
   QName (..),
@@ -23,7 +24,7 @@ import Language.Haskell.Exts (
   Rhs (..),
   SrcSpanInfo,
  )
-import Language.Haskell.Names (NameInfo (..), Scoped (..), symbolModule)
+import Language.Haskell.Names (Scoped (..))
 
 collectIfsWithMaybeChecks :: Module (Scoped SrcSpanInfo) -> [(Exp (Scoped SrcSpanInfo), Exp ())]
 collectIfsWithMaybeChecks (Module _ _ _ _ decls) = concat $ mapMaybe process decls
@@ -140,13 +141,5 @@ replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
       _ -> expr
 
 hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
-hasName mModuleName qName (UnQual scope (Ident _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
-hasName mModuleName qName (Qual scope _ (Ident _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
-hasName mModuleName qName (UnQual scope (Symbol _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
-hasName mModuleName qName (Qual scope _ (Symbol _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
+hasName mModuleName qName (qActName -> Just (modName, name)) = modName == mModuleName && name == qName
 hasName _ _ _ = False
-
-isGloballyScopedInModule :: Maybe String -> Scoped l -> Bool
-isGloballyScopedInModule Nothing _ = True
-isGloballyScopedInModule (Just modName) (Scoped (GlobalSymbol sym _) _) = symbolModule sym == ModuleName () modName
-isGloballyScopedInModule (Just _) _ = False
