@@ -3,7 +3,7 @@
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition) where
 
-import Control.Monad (forM, join, liftM2, liftM3, void, (<=<))
+import Control.Monad (forM, join, liftM2, liftM3, void, (<=<), (>=>))
 import Data.List (singleton)
 import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
@@ -88,7 +88,7 @@ qOpActName' (QConOp _ (qActName -> res)) = res
 checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [ScopedExp a]
 checkForRedundancy [] = pure []
 checkForRedundancy [_] = pure []
-checkForRedundancy (x : xs) = checking (NE.toList $ fmap snd x) (map NE.toList xs)
+checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList xs)
   where
     checking _ [] = pure []
     checking skipped ([] : remaining) = checking skipped remaining
@@ -97,7 +97,8 @@ checkForRedundancy (x : xs) = checking (NE.toList $ fmap snd x) (map NE.toList x
 
       results <- forM allRemaining $ \(e, c) -> do
         isRedundant <- prove $ do
-          known <- mkAnd =<< mapM (>>= mkNot) skipped
+          let knownGuards = map (sequence >=> mkAnd) skipped
+          known <- mkAnd =<< mapM (>>= mkNot) knownGuards
           inQuestion <- c
 
           mkImplies known inQuestion
@@ -107,7 +108,7 @@ checkForRedundancy (x : xs) = checking (NE.toList $ fmap snd x) (map NE.toList x
 
       restResults <-
         checking
-          ((mkAnd =<< mapM snd (head remaining)) : skipped)
+          (fmap snd (head remaining) : skipped)
           (map (filter ((`notElem` map fst redundant) . fst)) $ drop 1 remaining)
 
       return $ map fst redundant ++ restResults
