@@ -187,7 +187,7 @@ test t
   | t >= 0 = 1
 |]
       detect code `shouldReturn` []
-    it "currently doesn't report redundant conditions in a single guard" $ do
+    it "currently doesn't report redundant conditions within a single guard" $ do
       let code =
             [SI.i|module Main where
 test t
