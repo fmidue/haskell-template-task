@@ -48,63 +48,6 @@ encode doc override =
 encodeConfig :: ToJSON a => a -> String
 encodeConfig = unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
 
-maybeTaskConfig :: Status -> String
-maybeTaskConfig maybeStatus =
-  encodeConfig (maybeConfig maybeStatus)
-    ++ [SI.i|
----
-module Solution where
-
-import Prelude
-import Data.Maybe
-import Test.HUnit (Test (..), assertFailure)
-
-value :: Maybe Int -> Int
-value mVal = undefined
-
-test :: [Test]
-test = undefined
----
-module SampleSolution where
-
-import Prelude
-import Data.Maybe
-import Test.HUnit (Test (..), assertFailure)
-
-value :: Maybe Int -> Int
-value mVal = if isJust mVal then fromJust mVal else 0
-
-test :: [Test]
-test = []
-|]
-
-maybeConfig :: Status -> SolutionConfigOpt
-maybeConfig maybeStatus =
-  adjustedDefaultConfig {
-    detectOpportunitiesToUseCaseOfWithMaybe =
-      Just $
-        CaseOfWithMaybeConfig {
-          status = Just maybeStatus
-          , offerReplacement = Just $ case maybeStatus of
-              Ignore -> False
-              _ -> True
-          , additionalMessage = Just Nothing
-          }
-    }
-
-maybeModule :: String -> String
-maybeModule testBody =
-  [SI.i|module Solution where
-import Prelude
-import Data.Maybe
-import Test.HUnit (Test (..), assertFailure)
-
-value :: Maybe Int -> Int
-value mVal = if isJust mVal then fromJust mVal else 0
-
-test :: [Test]
-test = #{testBody}|]
-
 spec :: Spec
 spec = describe "Grading" $ do
   it "doesn't parse the submission when syntaxCutoff is set to 'CodeWidth' and disableSemantics is true" $ do
