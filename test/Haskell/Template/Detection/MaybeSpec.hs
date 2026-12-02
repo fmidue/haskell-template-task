@@ -3,6 +3,7 @@
 
 module Haskell.Template.Detection.MaybeSpec where
 
+-- jscpd:ignore-start
 import Control.Monad.Identity (Identity (..))
 import Data.Aeson (ToJSON)
 import Data.Either (isRight)
@@ -16,6 +17,7 @@ import Haskell.Template.Helper (evaluateGrade)
 import Haskell.Template.Task
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 import Language.Haskell.Exts (Extension(..), KnownExtension (..))
+-- jscpd:ignore-end
 
 adjustedDefaultConfig :: SolutionConfigOpt
 adjustedDefaultConfig =
