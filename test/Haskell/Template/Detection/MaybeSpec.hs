@@ -149,7 +149,8 @@ spec = do
             && not ("later test ran" `isInfixOf` err)
         Right _ -> False
     it "respects default language extensions" $ do
-      let settings = encodeConfig ((maybeConfig Hint) {configLanguageExtensions = Just [DisableExtension ImplicitPrelude]})
+      let settings =
+            encodeConfig ((maybeConfig Hint) {configLanguageExtensions = Just [DisableExtension ImplicitPrelude]})
       let taskConfig =
             [SI.i|#{settings}
 ---
