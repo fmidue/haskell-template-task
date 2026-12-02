@@ -112,6 +112,7 @@ checkForRedundancy (x : xs) = checking (NE.toList $ fmap snd x) (map NE.toList x
 
       return $ map fst redundant ++ restResults
 
+-- | Return redundant guard conditions for each definition
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
   -> IO [(Name (Scoped SrcSpanInfo), [ScopedExp SrcSpanInfo])]
