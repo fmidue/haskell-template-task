@@ -64,6 +64,7 @@ import Z3.Monad (
   mkStringSymbol,
   mkSub,
   mkTrue,
+  mkUnaryMinus,
  )
 
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
@@ -187,7 +188,7 @@ arithAstToZ3 (unwrapParens -> expr) =
     (Let _ _ e) ->
       snd <$> arithAstToZ3 e
     (NegApp _ e) ->
-      ((\v -> mkSub [v]) <=< snd) <$> arithAstToZ3 e
+      (mkUnaryMinus <=< snd) <$> arithAstToZ3 e
     _ ->
       Nothing
 
