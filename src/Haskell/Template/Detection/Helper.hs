@@ -1,10 +1,37 @@
+{-# LANGUAGE ViewPatterns #-}
+
 module Haskell.Template.Detection.Helper (
   unwrapParens,
+  qName,
+  qActName,
 ) where
 
-import Language.Haskell.Exts (Exp (..))
+import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..))
+import Language.Haskell.Names (NameInfo (..), Scoped (..), Symbol (..))
 
 -- | Unwraps an expression from parentheses
 unwrapParens :: Exp a -> Exp a
 unwrapParens (Paren _ e) = unwrapParens e
 unwrapParens e = e
+
+{- | Returns the name of a (potentially) qualified name.
+|
+| Returns `Nothing` when `Special` is passed as the argument.
+-}
+qName :: QName l -> Maybe (Name l)
+qName (Qual _ _ n) = Just n
+qName (UnQual _ n) = Just n
+qName _ = Nothing
+
+{- | Returns the actual name of a (potentially) qualified name together with the module name if under global scope.
+|
+| Returns `Nothing` when `Special` is passed as the argument.
+-}
+qActName :: QName (Scoped a) -> Maybe (Maybe String, String)
+qActName q = case qName q of
+  Just (Ident (globalModName -> mn) n) -> Just (mn, n)
+  Just (Symbol (globalModName -> mn) n) -> Just (mn, n)
+  Nothing -> Nothing
+  where
+    globalModName (Scoped (GlobalSymbol (symbolModule -> ModuleName () name) _) _) = Just name
+    globalModName _ = Nothing

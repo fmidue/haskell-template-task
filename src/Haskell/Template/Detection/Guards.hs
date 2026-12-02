@@ -9,7 +9,7 @@ import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE (fromList, toList)
 import Data.Maybe (fromJust, mapMaybe, maybeToList)
-import Haskell.Template.Detection.Helper (unwrapParens)
+import Haskell.Template.Detection.Helper (qActName, qName, unwrapParens)
 import Language.Haskell.Exts (
   Decl (FunBind, PatBind),
   Exp (..),
@@ -17,10 +17,9 @@ import Language.Haskell.Exts (
   Literal (..),
   Match (InfixMatch, Match),
   Module (Module),
-  ModuleName (..),
   Name (..),
   Pat (PVar),
-  QName (Qual, UnQual),
+  QName,
   QOp (..),
   Rhs (GuardedRhss, UnGuardedRhs),
   SrcSpanInfo,
@@ -28,9 +27,8 @@ import Language.Haskell.Exts (
   ann,
  )
 import Language.Haskell.Names (
-  NameInfo (GlobalSymbol),
+  NameInfo,
   Scoped (..),
-  Symbol (..),
  )
 import Witherable (witherM)
 import Z3.Monad (
@@ -70,28 +68,6 @@ import Z3.Monad (
 
 -- | Shorthand for a scoped expression
 type ScopedExp a = Exp (Scoped a)
-
-{- | Returns the name of a (potentially) qualified name.
-|
-| Returns `Nothing` when `Special` is passed as the argument.
--}
-qName :: QName l -> Maybe (Name l)
-qName (Qual _ _ n) = Just n
-qName (UnQual _ n) = Just n
-qName _ = Nothing
-
-{- | Returns the actual name of a (potentially) qualified name together with the module name if under global scope.
-|
-| Returns `Nothing` when `Special` is passed as the argument.
--}
-qActName :: QName (Scoped a) -> Maybe (Maybe String, String)
-qActName q = case qName q of
-  Just (Ident (globalModName -> mn) n) -> Just (mn, n)
-  Just (Symbol (globalModName -> mn) n) -> Just (mn, n)
-  Nothing -> Nothing
-  where
-    globalModName (Scoped (GlobalSymbol (symbolModule -> ModuleName () name) _) _) = Just name
-    globalModName _ = Nothing
 
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
 |
