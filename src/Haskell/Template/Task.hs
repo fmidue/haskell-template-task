@@ -509,10 +509,10 @@ rejectForbiddenPragmas
   -> m ()
 rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = do
   unless (null usedForbidden) $
-    reject $ text $ pack $ "Sample solution uses forbidden language extensions: "
+    reject $ text $ pack $ "Task template uses forbidden language extensions: "
       ++ intercalate ", " (map E.prettyExtension usedForbidden)
   when hasOptions $
-    reject "Sample solution uses forbidden OPTIONS_GHC pragma"
+    reject "Task template uses forbidden OPTIONS_GHC pragma"
   where
     evalPragma :: E.ModulePragma E.SrcSpanInfo -> ([E.Name E.SrcSpanInfo], Bool)
     evalPragma (E.LanguagePragma _ extNames) = (extNames, False)
