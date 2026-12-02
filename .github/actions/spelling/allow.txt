@@ -26,6 +26,7 @@ PApp
 QName
 QOp
 QVar
+Rebindable
 scrutinee
 snd
 thd
