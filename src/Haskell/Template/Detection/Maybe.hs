@@ -9,7 +9,7 @@ import Data.List.Extra (notNull)
 import Data.Maybe (listToMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
 import qualified Data.Set as Set (empty, fromList, member, singleton, union)
-import Haskell.Template.Detection.Helper (qActName, unwrapParens)
+import Haskell.Template.Detection.Helper (ScopedExp, qActName, unwrapParens)
 import Language.Haskell.Exts (
   Alt (..),
   Decl (..),
@@ -26,7 +26,7 @@ import Language.Haskell.Exts (
  )
 import Language.Haskell.Names (Scoped (..))
 
-collectIfsWithMaybeChecks :: Module (Scoped SrcSpanInfo) -> [(Exp (Scoped SrcSpanInfo), Exp ())]
+collectIfsWithMaybeChecks :: Module (Scoped SrcSpanInfo) -> [(ScopedExp SrcSpanInfo, Exp ())]
 collectIfsWithMaybeChecks (Module _ _ _ _ decls) = concat $ mapMaybe process decls
   where
     -- Imports are disregarded as no module (available to the students) exports a 'value'-named symbol.
@@ -58,7 +58,7 @@ declName (PatBind _ (PVar _ pn) _ _) = Just $ fromName pn
     fromName (Symbol _ n) = n
 declName _ = Nothing
 
-exprToIfInfo :: String -> Exp (Scoped SrcSpanInfo) -> Maybe (Exp (Scoped SrcSpanInfo), Exp ())
+exprToIfInfo :: String -> ScopedExp SrcSpanInfo -> Maybe (ScopedExp SrcSpanInfo, Exp ())
 exprToIfInfo valueName expr@(If _ cond t e) = case unwrapParens cond of
   (App _ (Var _ vn) maybeVal)
     | hasName maybeMod "isJust" vn -> transform maybeVal t e
@@ -104,19 +104,19 @@ recordFieldNames = everything Set.union $ mkQ Set.empty extract
     nameToString (Ident _ n) = n
     nameToString (Symbol _ n) = n
 
-hasFromJust :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo) -> Bool
+hasFromJust :: ScopedExp SrcSpanInfo -> ScopedExp SrcSpanInfo -> Bool
 hasFromJust mExpr expr = notNull $ listify isFromJustApp expr
   where
-    isFromJustApp :: Exp (Scoped SrcSpanInfo) -> Bool
+    isFromJustApp :: ScopedExp SrcSpanInfo -> Bool
     isFromJustApp (App _ (Var _ vn) maybeVal) =
       hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens maybeVal) == fmap void mExpr
     isFromJustApp _ = False
 
 asCaseExpression
   :: String
-  -> Exp (Scoped SrcSpanInfo)
-  -> Exp (Scoped SrcSpanInfo)
-  -> Exp (Scoped SrcSpanInfo)
+  -> ScopedExp SrcSpanInfo
+  -> ScopedExp SrcSpanInfo
+  -> ScopedExp SrcSpanInfo
   -> Exp ()
 asCaseExpression valueName maybeValue justCase nothingCase =
   Case
@@ -130,10 +130,10 @@ asCaseExpression valueName maybeValue justCase nothingCase =
         Nothing
     ]
 
-replaceFromJustWithValue :: String -> Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo) -> Exp ()
+replaceFromJustWithValue :: String -> ScopedExp SrcSpanInfo -> ScopedExp SrcSpanInfo -> Exp ()
 replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
   where
-    replace :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo)
+    replace :: ScopedExp SrcSpanInfo -> ScopedExp SrcSpanInfo
     replace expr = case unwrapParens expr of
       App l (Var _ vn) fnBody
         | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens fnBody) == fmap void maybeValue ->

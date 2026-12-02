@@ -9,7 +9,7 @@ import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE (fromList, toList)
 import Data.Maybe (fromJust, mapMaybe, maybeToList)
-import Haskell.Template.Detection.Helper (qActName, qName, unwrapParens)
+import Haskell.Template.Detection.Helper (ScopedExp, qActName, qName, unwrapParens)
 import Language.Haskell.Exts (
   Decl (FunBind, PatBind),
   Exp (..),
@@ -66,9 +66,6 @@ import Z3.Monad (
   mkTrue,
  )
 
--- | Shorthand for a scoped expression
-type ScopedExp a = Exp (Scoped a)
-
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
 |
 | Returns `Nothing` when `Special` is passed as the argument.
@@ -117,7 +114,7 @@ checkForRedundancy (x : xs) = checking (NE.toList $ fmap snd x) (map NE.toList x
 
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
-  -> IO [(Name (Scoped SrcSpanInfo), [Exp (Scoped SrcSpanInfo)])]
+  -> IO [(Name (Scoped SrcSpanInfo), [ScopedExp SrcSpanInfo])]
 detectRedundantGuardCondition mod' =
   flip witherM (extractFromModule mod') $ \(name, constraints) -> do
     redundant <- checkForRedundancy constraints

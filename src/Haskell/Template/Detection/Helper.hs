@@ -4,6 +4,7 @@ module Haskell.Template.Detection.Helper (
   unwrapParens,
   qName,
   qActName,
+  ScopedExp,
 ) where
 
 import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..))
@@ -35,3 +36,6 @@ qActName q = case qName q of
   where
     globalModName (Scoped (GlobalSymbol (symbolModule -> ModuleName () name) _) _) = Just name
     globalModName _ = Nothing
+
+-- | Shorthand for a scoped expression
+type ScopedExp a = Exp (Scoped a)
