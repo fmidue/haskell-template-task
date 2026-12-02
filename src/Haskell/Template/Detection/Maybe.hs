@@ -7,6 +7,7 @@ import Data.List.Extra (notNull)
 import Data.Maybe (listToMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
 import qualified Data.Set as Set (empty, fromList, member, singleton, union)
+import Haskell.Template.Detection.Helper (unwrapParens)
 import Language.Haskell.Exts (
   Alt (..),
   Decl (..),
@@ -57,7 +58,7 @@ declName (PatBind _ (PVar _ pn) _ _) = Just $ fromName pn
 declName _ = Nothing
 
 exprToIfInfo :: String -> Exp (Scoped SrcSpanInfo) -> Maybe (Exp (Scoped SrcSpanInfo), Exp ())
-exprToIfInfo valueName expr@(If _ cond t e) = case removeParens cond of
+exprToIfInfo valueName expr@(If _ cond t e) = case unwrapParens cond of
   (App _ (Var _ vn) maybeVal)
     | hasName maybeMod "isJust" vn -> transform maybeVal t e
     | hasName maybeMod "isNothing" vn -> transform maybeVal e t
@@ -79,7 +80,7 @@ exprToIfInfo valueName expr@(If _ cond t e) = case removeParens cond of
       | isNothingExpression r = Just l
       | otherwise = Nothing
 
-    transform mValExpr j n = case removeParens mValExpr of
+    transform mValExpr j n = case unwrapParens mValExpr of
       mVal@(Var _ _)
         | hasFromJust mVal j -> Just (expr, asCaseExpression valueName mVal j n)
         | otherwise -> Nothing
@@ -107,7 +108,7 @@ hasFromJust mExpr expr = notNull $ listify isFromJustApp expr
   where
     isFromJustApp :: Exp (Scoped SrcSpanInfo) -> Bool
     isFromJustApp (App _ (Var _ vn) maybeVal) =
-      hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens maybeVal) == fmap void mExpr
+      hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens maybeVal) == fmap void mExpr
     isFromJustApp _ = False
 
 asCaseExpression
@@ -132,15 +133,11 @@ replaceFromJustWithValue :: String -> Exp (Scoped SrcSpanInfo) -> Exp (Scoped Sr
 replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
   where
     replace :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo)
-    replace expr = case removeParens expr of
+    replace expr = case unwrapParens expr of
       App l (Var _ vn) fnBody
-        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens fnBody) == fmap void maybeValue ->
+        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens fnBody) == fmap void maybeValue ->
             Var l (UnQual l (Ident l valueName))
       _ -> expr
-
-removeParens :: Exp a -> Exp a
-removeParens (Paren _ e) = removeParens e
-removeParens e = e
 
 hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
 hasName mModuleName qName (UnQual scope (Ident _ n)) = n == qName && isGloballyScopedInModule mModuleName scope

@@ -28,6 +28,7 @@ source-repository head
 library
   exposed-modules:
       Haskell.Template.Detection.Guards
+      Haskell.Template.Detection.Helper
       Haskell.Template.Detection.Maybe
       Haskell.Template.Match
       Haskell.Template.Task

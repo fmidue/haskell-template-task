@@ -9,6 +9,7 @@ import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE (fromList, toList)
 import Data.Maybe (fromJust, mapMaybe, maybeToList)
+import Haskell.Template.Detection.Helper (unwrapParens)
 import Language.Haskell.Exts (
   Decl (FunBind, PatBind),
   Exp (..),
@@ -109,11 +110,6 @@ qActScopedName q = case qName q of
 qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
 qOpActName' (QVarOp _ (qActName -> res)) = res
 qOpActName' (QConOp _ (qActName -> res)) = res
-
--- | Unwraps an expression from parentheses
-unwrapParens :: Exp a -> Exp a
-unwrapParens (Paren _ e) = unwrapParens e
-unwrapParens e = e
 
 -- | Returns a list of guard conditions which are redundant
 checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [ScopedExp a]
