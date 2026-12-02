@@ -8,6 +8,7 @@
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TupleSections #-}
+{-# LANGUAGE NamedFieldPuns #-}
 module Haskell.Template.Task (
   FSolutionConfig (..),
   SolutionConfig,
@@ -576,12 +577,33 @@ check reject inform path i = do
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when (runIdentity rigorousValidation) $ do
-      let stricterConfig = config
-            { configGhcErrors = configGhcWarnings <> configGhcErrors
+      let stricterConfig = SolutionConfig
+            { allowAdding
+            , allowModifying
+            , allowRemoving
+            , addCodeWorldEditButton
+            , addRunButton
+            , addCodeWorldPartialRenderButton
+            , configGhcLimit = Identity Nothing
+            , configGhcErrors = configGhcWarnings <> configGhcErrors
+            , configGhcWarnings = Identity []
+            , configHlintSuggestionsLimit = Identity Nothing
             , configHlintErrors = configHlintSuggestions <> configHlintErrors
-            , configGhcWarnings = mempty
-            , configHlintSuggestions = mempty
-            , configGhcLimit = pure Nothing
+            , configHlintGroups
+            , configHlintRules
+            , configHlintSuggestions = Identity []
+            , configLanguageExtensions
+            , detectOpportunitiesToUseCaseOfWithMaybe = Identity $ CaseOfWithMaybeConfig
+              { status = Identity Reject
+              , offerReplacement = Identity True
+              , additionalMessage = Identity Nothing
+              }
+            , maxLineLength
+            , provideSampleSolution
+            , messageOnCloningSampleSolution
+            , disableSemantics
+            , rigorousValidation
+            , syntaxCutoff
             }
       let others = filter ((/="SampleSolution") . fst) ms
       let content = replace "SampleSolution" m sampleSolution
