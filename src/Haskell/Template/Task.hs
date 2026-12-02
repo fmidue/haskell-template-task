@@ -503,7 +503,7 @@ rejectForbiddenLanguageExtensions
   => (forall a. Doc -> m a)
   -> E.Module E.SrcSpanInfo
   -> m ()
-rejectForbiddenLanguageExtensions reject ast = unless (null usedForbidden) $
+rejectForbiddenLanguageExtensions reject (E.Module _ _ pragmas _ _) = unless (null usedForbidden) $
   reject $ text $ pack $ "Sample solution uses forbidden language extensions: "
     ++ intercalate ", " (map E.prettyExtension usedForbidden)
   where
@@ -514,14 +514,14 @@ rejectForbiddenLanguageExtensions reject ast = unless (null usedForbidden) $
     progLanguagePragmaNames = everything
       (++)
       (mkQ [] matchLanguagePragma)
-      ast
+      pragmas
 
     exts = flip mapMaybe progLanguagePragmaNames $ \case
       E.Ident _ name -> Just $ E.parseExtension name
       _ -> Nothing
 
     usedForbidden = exts `intersect` forbiddenLanguageExtensions
-
+rejectForbiddenLanguageExtensions reject _ = reject "Unexpected module type at rejectForbiddenLanguageExtensions"
 
 check
   :: MonadIO m
