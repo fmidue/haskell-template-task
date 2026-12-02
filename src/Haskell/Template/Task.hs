@@ -158,7 +158,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \#                               defaults to false
 \# provideSampleSolution       - display provided sample solution to students after semantics feedback;
 \#                               defaults to false
-\# rigorousValidation          - will run all tests configured for submissions on the sample solution;
+\# rigorousValidation          - will run (at least) all tests configured for submissions on the sample solution;
 \#                               this should be set while configuring the task and disabled after,
 \#                               in order to reduce wait times for students
 \# messageOnCloningSampleSolution - compare sample solution with submission and output
