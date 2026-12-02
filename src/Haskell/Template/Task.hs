@@ -496,6 +496,10 @@ forbiddenLanguageExtensions =
   , E.EnableExtension E.PatternSynonyms
   , E.EnableExtension E.ForeignFunctionInterface
   , E.EnableExtension E.MultiWayIf
+  , E.UnknownExtension "Haskell98"
+  , E.UnknownExtension "Haskell2010"
+  , E.UnknownExtension "GHC2021"
+  , E.UnknownExtension "GHC2024"
   ]
 
 rejectForbiddenLanguageExtensions
