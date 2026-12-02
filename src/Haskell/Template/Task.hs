@@ -507,17 +507,21 @@ rejectForbiddenPragmas
   => (forall a. Doc -> m a)
   -> E.Module E.SrcSpanInfo
   -> m ()
-rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = unless (null usedForbidden) $
-  reject $ text $ pack $ "Sample solution uses forbidden language extensions: "
-    ++ intercalate ", " (map E.prettyExtension usedForbidden)
+rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = do
+  unless (null usedForbidden) $
+    reject $ text $ pack $ "Sample solution uses forbidden language extensions: "
+      ++ intercalate ", " (map E.prettyExtension usedForbidden)
+  when hasOptions $
+    reject "Sample solution uses forbidden OPTIONS_GHC pragma"
   where
-    matchLanguagePragma :: E.ModulePragma E.SrcSpanInfo -> [E.Name E.SrcSpanInfo]
-    matchLanguagePragma (E.LanguagePragma _ extNames) = extNames
-    matchLanguagePragma _ = []
+    evalPragma :: E.ModulePragma E.SrcSpanInfo -> ([E.Name E.SrcSpanInfo], Bool)
+    evalPragma (E.LanguagePragma _ extNames) = (extNames, False)
+    evalPragma (E.OptionsPragma _ _ _) = ([], True)
+    evalPragma _ = ([], False)
 
-    progLanguagePragmaNames = everything
-      (++)
-      (mkQ [] matchLanguagePragma)
+    (progLanguagePragmaNames,hasOptions) = everything
+      (\(xs,x) (ys,y) -> (xs ++ ys, x || y))
+      (mkQ ([], False) evalPragma)
       pragmas
 
     exts = flip mapMaybe progLanguagePragmaNames $ \case
