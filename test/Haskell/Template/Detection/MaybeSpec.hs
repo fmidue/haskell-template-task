@@ -5,46 +5,15 @@ module Haskell.Template.Detection.MaybeSpec where
 
 -- jscpd:ignore-start
 import Control.Monad.Identity (Identity (..))
-import Data.Aeson (ToJSON)
 import Data.Either (isRight)
-import Data.List (isInfixOf, isPrefixOf)
-import Data.Maybe (fromMaybe)
+import Data.List (isInfixOf)
 import qualified Data.String.Interpolate as SI (i)
-import Data.Text (unpack)
-import Data.Text.Encoding (decodeUtf8Lenient)
-import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
-import Haskell.Template.Helper (evaluateGrade)
+import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
 import Haskell.Template.Task
+import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
-import Language.Haskell.Exts (Extension(..), KnownExtension (..))
+
 -- jscpd:ignore-end
-
-adjustedDefaultConfig :: SolutionConfigOpt
-adjustedDefaultConfig =
-  defaultSolutionConfig {
-    addRunButton = Just False
-    , configGhcErrors = Just []
-    , configGhcWarnings = Just []
-    , configHlintErrors = Just []
-    , configHlintSuggestions = Just []
-    , rigorousValidation = Just False
-    , detectOpportunitiesToUseCaseOfWithMaybe =
-        Just $
-          CaseOfWithMaybeConfig {
-            status = Just Ignore
-            , offerReplacement = Just False
-            , additionalMessage = Just Nothing
-            }
-    }
-
-encode :: ToJSON a => a -> Maybe String -> String
-encode doc override =
-  encodeConfig doc ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
-  where
-    defaultCodeModules = unlines $ dropWhile (not . isPrefixOf "---") (lines defaultCode)
-
-encodeConfig :: ToJSON a => a -> String
-encodeConfig = unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
 
 maybeTaskConfig :: Status -> String
 maybeTaskConfig maybeStatus =
