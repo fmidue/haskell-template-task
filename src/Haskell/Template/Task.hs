@@ -502,12 +502,12 @@ forbiddenLanguageExtensions =
   , E.UnknownExtension "GHC2024"
   ]
 
-rejectForbiddenLanguageExtensions
+rejectForbiddenPragmas
   :: Monad m
   => (forall a. Doc -> m a)
   -> E.Module E.SrcSpanInfo
   -> m ()
-rejectForbiddenLanguageExtensions reject (E.Module _ _ pragmas _ _) = unless (null usedForbidden) $
+rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = unless (null usedForbidden) $
   reject $ text $ pack $ "Sample solution uses forbidden language extensions: "
     ++ intercalate ", " (map E.prettyExtension usedForbidden)
   where
@@ -525,7 +525,7 @@ rejectForbiddenLanguageExtensions reject (E.Module _ _ pragmas _ _) = unless (nu
       _ -> Nothing
 
     usedForbidden = exts `intersect` forbiddenLanguageExtensions
-rejectForbiddenLanguageExtensions reject _ = reject "Unexpected module type at rejectForbiddenLanguageExtensions"
+rejectForbiddenPragmas reject _ = reject "Unexpected module type at rejectForbiddenPragmas"
 
 check
   :: MonadIO m
@@ -566,7 +566,7 @@ check reject inform path i = do
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
   templateAst <- parse reject exts s
-  rejectForbiddenLanguageExtensions reject templateAst
+  rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ runIdentity maxLineLength
   void $ parseModule exts `mapM` ms
   case lookup "SampleSolution" ms of
