@@ -517,7 +517,7 @@ rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = do
   where
     evalPragma :: E.ModulePragma E.SrcSpanInfo -> ([E.Name E.SrcSpanInfo], Bool)
     evalPragma (E.LanguagePragma _ extNames) = (extNames, False)
-    evalPragma (E.OptionsPragma _ _ _) = ([], True)
+    evalPragma (E.OptionsPragma {}) = ([], True)
     evalPragma _ = ([], False)
 
     (progLanguagePragmaNames,hasOptions) = everything
