@@ -171,3 +171,27 @@ test t
   | t /= 1 = 1
 |]
       detect code `shouldReturn` []
+    it "shouldn't wrongly report redundant conditions (comma separated)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0, t < -5 = 0
+  | t >= 0 = 1
+|]
+      detect code `shouldReturn` []
+    it "shouldn't wrongly report redundant conditions (conjunction)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 && t < -5 = 0
+  | t >= 0 = 1
+|]
+      detect code `shouldReturn` []
+    it "currently doesn't report redundant conditions in a single guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | t <= 10 && t <= 20 = 1
+|]
+      detect code `shouldReturn` []
