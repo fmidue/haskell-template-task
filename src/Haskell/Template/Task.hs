@@ -49,7 +49,7 @@ import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
-import Control.Monad.State.Strict       (StateT (..), get, put, execStateT)
+import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
 import Control.Monad.Trans.Class        (MonadTrans (..))
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value (..))
 import Data.Functor.Identity            (Identity (..))
@@ -561,7 +561,8 @@ check reject inform path i = do
 
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
-  void $ parse reject exts s
+  templateAst <- parse reject exts s
+  rejectForbiddenLanguageExtensions reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ runIdentity maxLineLength
   void $ parseModule exts `mapM` ms
   case lookup "SampleSolution" ms of
@@ -578,10 +579,9 @@ check reject inform path i = do
       let content = replace "SampleSolution" m sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ runIdentity maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
-      ast <- execStateT
+      evalStateT
         (sequence_ $ testPhases reject inform s solutionFile modules stricterConfig content path)
         undefined
-      rejectForbiddenLanguageExtensions reject ast
   where
     parseModule exts (m, s) = do
       inform $ string $ "Parsing module " <> m
