@@ -7,7 +7,7 @@ import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (detectRedundantGuardCondition)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
-import Test.Hspec (Spec, describe, it, shouldReturn, xit)
+import Test.Hspec (Spec, describe, it, shouldReturn)
 
 detect :: String -> IO [(String, [String])]
 detect code = case parse code of
@@ -253,7 +253,7 @@ test t
   | t >= 9 = 2
 |]
       detect code `shouldReturn` [("test", ["t >= 4", "t >= 9"])]
-    xit "should mark every condition redundant after otherwise" $ do
+    it "should mark every condition redundant after otherwise" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -262,7 +262,7 @@ test t
   | t >= 9 = 2
 |]
       detect code `shouldReturn` [("test", ["t >= 9"])]
-    xit "should mark every condition redundant after otherwise" $ do
+    it "should mark a repeated otherwise redundant" $ do
       let code =
             [SI.i|module Main where
 test t

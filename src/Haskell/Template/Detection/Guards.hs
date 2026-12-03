@@ -67,6 +67,11 @@ import Z3.Monad (
   mkUnaryMinus,
  )
 
+-- | Returns True when given expression represents 'otherwise'
+isOtherwise :: ScopedExp a -> Bool
+isOtherwise (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
+isOtherwise _ = False
+
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
 |
 | Returns `Nothing` when `Special` is passed as the argument.
@@ -102,7 +107,9 @@ checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList x
           known <- mkAnd =<< mapM (>>= mkNot) knownGuards
           inQuestion <- c
 
-          mkImplies known inQuestion
+          if isOtherwise e
+            then mkNot known
+            else mkImplies known inQuestion
         return ((e, c), isRedundant)
 
       let redundant = map fst $ filter snd results
@@ -221,6 +228,8 @@ arithAppToZ3 _ _ _ = Nothing
 -- | Computes the z3 ast for a given expression
 astToZ3 :: Show a => ScopedExp a -> [(ScopedExp a, Z3 AST)]
 astToZ3 (unwrapParens -> expr) = case expr of
+  (Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) ->
+    singleton (expr, mkTrue)
   (Var _ (qActScopedName -> Just scopedName)) ->
     -- variable outside arithmetic comparison
     singleton $ (expr,) $ mkBoolVar =<< mkStringSymbol (scopedVarName scopedName)
