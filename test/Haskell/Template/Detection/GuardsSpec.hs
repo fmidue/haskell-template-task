@@ -7,7 +7,7 @@ import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (detectRedundantGuardCondition)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
-import Test.Hspec (Spec, describe, it, shouldReturn)
+import Test.Hspec (Spec, describe, it, shouldReturn, xit)
 
 detect :: String -> IO [(String, [String])]
 detect code = case parse code of
@@ -115,6 +115,14 @@ test t
   | t >= 4 && t < 9 = 1
 |]
       detect code `shouldReturn` [("test", ["t >= 4"])]
+    it "should find redundant guard condition (manual sum)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 1 + 1 + 2 = 0
+  | t >= 4 && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", ["t >= 4"])]
     it "should find redundant guard condition (product application)" $ do
       let code =
             [SI.i|module Main where
@@ -195,3 +203,79 @@ test t
   | t <= 10 && t <= 20 = 1
 |]
       detect code `shouldReturn` []
+    it "should find redundant guard condition (equation)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t - 2 >= 2 && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", ["t - 2 >= 2"])]
+    it "should find redundant guard condition (switched argument order)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | 4 <= t && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", ["4 <= t"])]
+    it "should find redundant guard condition (two variables)" $ do
+      let code =
+            [SI.i|module Main where
+test t s
+  | t < 4 || t == s = 0
+  | 4 <= t && s /= t && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", ["4 <= t","s /= t"])]
+    it "should find redundant guard condition (with gap)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 3.9 = 0
+  | t >= 4 = 1
+  | t < 9 = 2
+|]
+      detect code `shouldReturn` [("test", ["t < 9"])]
+    it "should find two redundant guard conditions based on skipped condition" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t > 3 = 0
+  | t <= 3 && t < 5 = 1
+|]
+      detect code `shouldReturn` [("test", ["t <= 3", "t < 5"])]
+    it "should find redundant guard conditions" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 = 1
+  | t >= 9 = 2
+|]
+      detect code `shouldReturn` [("test", ["t >= 4", "t >= 9"])]
+    xit "should mark every condition redundant after otherwise" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | otherwise = 1
+  | t >= 9 = 2
+|]
+      detect code `shouldReturn` [("test", ["t >= 9"])]
+    xit "should mark every condition redundant after otherwise" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | otherwise = 1
+  | otherwise = 2
+|]
+      detect code `shouldReturn` [("test", ["otherwise"])]
+    it "should find redundant disjunction in guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 || t >= 5 = 1
+|]
+      detect code `shouldReturn` [("test", ["t >= 4 || t >= 5"])]
