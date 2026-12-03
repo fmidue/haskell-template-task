@@ -67,10 +67,11 @@ import Z3.Monad (
   mkUnaryMinus,
  )
 
--- | Returns True when given expression represents 'otherwise'
-isOtherwise :: ScopedExp a -> Bool
-isOtherwise (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
-isOtherwise _ = False
+-- | Returns True when given expression represents truthful value
+isTruthfulGuard :: ScopedExp a -> Bool
+isTruthfulGuard (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
+isTruthfulGuard (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True"))) = True
+isTruthfulGuard _ = False
 
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
 |
@@ -107,7 +108,7 @@ checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList x
           known <- mkAnd =<< mapM (>>= mkNot) knownGuards
           inQuestion <- c
 
-          if isOtherwise e
+          if isTruthfulGuard e
             then mkNot known
             else mkImplies known inQuestion
         return ((e, c), isRedundant)
