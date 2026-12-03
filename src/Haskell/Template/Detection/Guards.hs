@@ -4,6 +4,7 @@
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
 import Control.Monad (forM, join, liftM2, liftM3, void, (<=<), (>=>))
+import Data.Bifunctor (bimap)
 import Data.List (singleton)
 import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
@@ -68,8 +69,12 @@ import Z3.Monad (
   mkUnaryMinus,
  )
 
+-- | Reason for a condition being reported
 data Reason = Redundant | Unreachable
   deriving (Eq, Ord, Show)
+
+-- | Shorthand for a detection result
+type GuardDetectionResult a = Either [(Reason, ScopedExp a)] [(Reason, ScopedExp a)]
 
 -- | Returns True when given expression represents truthful value
 isTruthfulGuard :: ScopedExp a -> Bool
@@ -95,13 +100,46 @@ qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
 qOpActName' (QVarOp _ (qActName -> res)) = res
 qOpActName' (QConOp _ (qActName -> res)) = res
 
--- | Returns a list of guard conditions which are redundant
-checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [(Reason, ScopedExp a)]
-checkForRedundancy [] = pure []
-checkForRedundancy [_] = pure []
-checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList xs)
+{- | Returns a list of redundant or unreachable guard conditions encapsulated in Either
+|
+| Uses the `Right` constructor when the final guard is a standalone `otherwise` or `True`;
+| otherwise uses `Left`.
+-}
+checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO (GuardDetectionResult a)
+checkForRedundancy [] = pure $ Right []
+checkForRedundancy guards@(_ : _) = do
+  result <- case guards of
+    [x] -> do
+      let xList = NE.toList x
+      isTrue <- prove $ do
+        inQuestion <- mkAnd =<< mapM snd xList
+        mkIff inQuestion =<< mkTrue
+
+      if isTrue
+        then return $ Right $ map ((Redundant,) . fst) xList
+        else return $ Left []
+    x : xs -> checking [NE.toList $ fmap snd x] (map NE.toList xs)
+
+  pure $ case result of
+    Left findings -> Left findings
+    Right findings
+      | hasCatchAll -> Right findings
+      | otherwise -> Left findings
   where
-    checking _ [] = pure []
+    hasCatchAll =
+      case NE.toList (last guards) of
+        [(guard, _)] -> isTruthfulGuard guard
+        _ -> False
+    checking skipped [] = do
+      let
+        knownGuards = map (sequence >=> mkAnd) skipped
+        known' = mkAnd =<< mapM (>>= mkNot) knownGuards
+
+      isExhaustive <- prove $ do
+        known <- known'
+        mkIff known =<< mkFalse
+
+      pure $ (if isExhaustive then Right else Left) []
     checking skipped ([] : remaining) = checking skipped remaining
     checking skipped remaining = do
       let
@@ -114,7 +152,7 @@ checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList x
         mkIff known =<< mkFalse
 
       if isUnreachable
-        then return $ map (\(e, _) -> (Unreachable, e)) allRemaining
+        then return $ Right $ map (\(e, _) -> (Unreachable, e)) allRemaining
         else do
           results <- forM allRemaining $ \(e, c) -> do
             isRedundant <- prove $ do
@@ -131,18 +169,23 @@ checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList x
               (fmap snd (head remaining) : skipped)
               (map (filter ((`notElem` map fst redundant) . fst)) $ drop 1 remaining)
 
-          return $ map (\(e, _) -> (Redundant, e)) redundant ++ restResults
+          let prepend = (map (\(e, _) -> (Redundant, e)) redundant ++)
+          return $ bimap prepend prepend restResults
 
--- | Return redundant guard conditions for each definition
+{- | Returns a list of redundant or unreachable guard conditions per definition encapsulated in Either
+|
+| Uses the `Right` constructor when the final guard is a standalone `otherwise` or `True`;
+| otherwise uses `Left`.
+-}
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
-  -> IO [(Name (Scoped SrcSpanInfo), [(Reason, ScopedExp SrcSpanInfo)])]
+  -> IO [(Name (Scoped SrcSpanInfo), GuardDetectionResult SrcSpanInfo)]
 detectRedundantGuardCondition mod' =
   flip witherM (extractFromModule mod') $ \(name, constraints) -> do
     redundant <- checkForRedundancy constraints
     case redundant of
-      [] -> pure Nothing
-      xs -> pure $ Just (name, nubOrd xs)
+      Right [] -> pure Nothing
+      xs -> pure $ Just (name, bimap nubOrd nubOrd xs)
 
 -- | Extracts all guard conditions from a definition using guards
 extractFromModule
