@@ -1,7 +1,7 @@
 {-# LANGUAGE TupleSections #-}
 {-# LANGUAGE ViewPatterns #-}
 
-module Haskell.Template.Detection.Guards (detectRedundantGuardCondition) where
+module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
 import Control.Monad (forM, join, liftM2, liftM3, void, (<=<), (>=>))
 import Data.List (singleton)
@@ -46,6 +46,7 @@ import Z3.Monad (
   mkFalse,
   mkGe,
   mkGt,
+  mkIff,
   mkImplies,
   mkInt,
   mkIntSort,
@@ -66,6 +67,9 @@ import Z3.Monad (
   mkTrue,
   mkUnaryMinus,
  )
+
+data Reason = Redundant | Unreachable
+  deriving (Eq, Ord, Show)
 
 -- | Returns True when given expression represents truthful value
 isTruthfulGuard :: ScopedExp a -> Bool
@@ -92,7 +96,7 @@ qOpActName' (QVarOp _ (qActName -> res)) = res
 qOpActName' (QConOp _ (qActName -> res)) = res
 
 -- | Returns a list of guard conditions which are redundant
-checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [ScopedExp a]
+checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [(Reason, ScopedExp a)]
 checkForRedundancy [] = pure []
 checkForRedundancy [_] = pure []
 checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList xs)
@@ -100,32 +104,39 @@ checkForRedundancy (x : xs) = checking [NE.toList $ fmap snd x] (map NE.toList x
     checking _ [] = pure []
     checking skipped ([] : remaining) = checking skipped remaining
     checking skipped remaining = do
-      let allRemaining = concat remaining
+      let
+        allRemaining = concat remaining
+        knownGuards = map (sequence >=> mkAnd) skipped
+        known' = mkAnd =<< mapM (>>= mkNot) knownGuards
 
-      results <- forM allRemaining $ \(e, c) -> do
-        isRedundant <- prove $ do
-          let knownGuards = map (sequence >=> mkAnd) skipped
-          known <- mkAnd =<< mapM (>>= mkNot) knownGuards
-          inQuestion <- c
+      isUnreachable <- prove $ do
+        known <- known'
+        mkIff known =<< mkFalse
 
-          if isTruthfulGuard e
-            then mkNot known
-            else mkImplies known inQuestion
-        return ((e, c), isRedundant)
+      if isUnreachable
+        then return $ map (\(e, _) -> (Unreachable, e)) allRemaining
+        else do
+          results <- forM allRemaining $ \(e, c) -> do
+            isRedundant <- prove $ do
+              known <- known'
+              inQuestion <- c
 
-      let redundant = map fst $ filter snd results
+              mkImplies known inQuestion
+            return ((e, c), isRedundant)
 
-      restResults <-
-        checking
-          (fmap snd (head remaining) : skipped)
-          (map (filter ((`notElem` map fst redundant) . fst)) $ drop 1 remaining)
+          let redundant = map fst $ filter (\((e, _), r) -> r && not (isTruthfulGuard e)) results
 
-      return $ map fst redundant ++ restResults
+          restResults <-
+            checking
+              (fmap snd (head remaining) : skipped)
+              (map (filter ((`notElem` map fst redundant) . fst)) $ drop 1 remaining)
+
+          return $ map (\(e, _) -> (Redundant, e)) redundant ++ restResults
 
 -- | Return redundant guard conditions for each definition
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
-  -> IO [(Name (Scoped SrcSpanInfo), [ScopedExp SrcSpanInfo])]
+  -> IO [(Name (Scoped SrcSpanInfo), [(Reason, ScopedExp SrcSpanInfo)])]
 detectRedundantGuardCondition mod' =
   flip witherM (extractFromModule mod') $ \(name, constraints) -> do
     redundant <- checkForRedundancy constraints
