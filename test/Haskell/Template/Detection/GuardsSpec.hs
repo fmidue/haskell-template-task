@@ -280,6 +280,23 @@ test t
   | otherwise = 2
 |]
       detect code `shouldReturn` [("test", ["t >= 4", "otherwise"])]
+    it "should treat True like otherwise" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | True = 1
+|]
+      detect code `shouldReturn` []
+    it "should mark True redundant when previous conditions are exhaustive" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 = 1
+  | True = 2
+|]
+      detect code `shouldReturn` [("test", ["t >= 4", "True"])]
     it "should find redundant disjunction in guard" $ do
       let code =
             [SI.i|module Main where
@@ -288,3 +305,38 @@ test t
   | t >= 4 || t >= 5 = 1
 |]
       detect code `shouldReturn` [("test", ["t >= 4 || t >= 5"])]
+    it "should find redundant disjunction in guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 3 || t >= 5 = 1
+|]
+      detect code `shouldReturn` [("test", ["t >= 3 || t >= 5"])]
+    it "should mark every condition redundant after True" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | True = 1
+  | t >= 9 = 2
+|]
+      detect code `shouldReturn` [("test", ["t >= 9"])]
+    it "should mark a repeated True redundant" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | True = 1
+  | True = 2
+|]
+      detect code `shouldReturn` [("test", ["True"])]
+    it "correctly handles skipped False guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | False = 0
+  | t < 1 = 1
+  | t < 10 = 2
+|]
+      detect code `shouldReturn` []
