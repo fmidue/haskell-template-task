@@ -33,6 +33,7 @@ QVar
 Rebindable
 scrutinee
 snd
+standalone
 thd
 uncurry
 unlines
