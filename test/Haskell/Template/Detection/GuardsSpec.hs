@@ -226,7 +226,7 @@ test t s
   | t < 4 || t == s = 0
   | 4 <= t && s /= t && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", ["4 <= t","s /= t"])]
+      detect code `shouldReturn` [("test", ["4 <= t", "s /= t"])]
     it "should find redundant guard condition (with gap)" $ do
       let code =
             [SI.i|module Main where
