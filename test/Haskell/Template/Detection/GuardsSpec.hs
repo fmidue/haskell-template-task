@@ -271,6 +271,15 @@ test t
   | otherwise = 2
 |]
       detect code `shouldReturn` [("test", ["otherwise"])]
+    it "should also mark otherwise as redundant when previous conditions are exhaustive" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 = 1
+  | otherwise = 2
+|]
+      detect code `shouldReturn` [("test", ["t >= 4", "otherwise"])]
     it "should find redundant disjunction in guard" $ do
       let code =
             [SI.i|module Main where
