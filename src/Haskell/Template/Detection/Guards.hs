@@ -3,7 +3,7 @@
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
-import Control.Monad (forM, join, liftM2, liftM3, void, (<=<), (>=>))
+import Control.Monad (join, liftM2, liftM3, void, (<=<), (>=>))
 import Data.Bifunctor (first, second)
 import Data.List (singleton)
 import Data.List.Extra (nubOrd)
@@ -119,7 +119,7 @@ checkForRedundancy guards@(_ : _) = do
       if isTrue
         then return (True, map ((Redundant,) . fst) xList)
         else return (False, [])
-    x : xs -> checking [NE.toList $ fmap snd x] (map NE.toList xs)
+    xs -> checking [] (map NE.toList xs)
 
   return $ first (&& hasCatchAll) result
   where
@@ -138,35 +138,42 @@ checkForRedundancy guards@(_ : _) = do
 
       pure (isExhaustive, [])
     checking skipped ([] : remaining) = checking skipped remaining
-    checking skipped remaining = do
+    checking skipped (r : remaining) = do
       let
-        allRemaining = concat remaining
         knownGuards = map (sequence >=> mkAnd) skipped
         known' = mkAnd =<< mapM (>>= mkNot) knownGuards
 
-      isUnreachable <- prove $ do
+      alreadyExhaustive <- prove $ do
         known <- known'
         mkIff known =<< mkFalse
 
-      if isUnreachable
-        then return (True, map (\(e, _) -> (Unreachable, e)) allRemaining)
+      if alreadyExhaustive
+        then pure (True, map ((Unreachable,) . fst) $ r ++ concat remaining)
         else do
-          results <- forM allRemaining $ \(e, c) -> do
-            isRedundant <- prove $ do
-              known <- known'
-              inQuestion <- c
+          isFalsy <- prove $ do
+            guard <- mkAnd =<< mapM snd r
+            mkIff guard =<< mkFalse
 
-              mkImplies known inQuestion
-            return ((e, c), isRedundant)
+          if isFalsy
+            then pure (True, map ((Unreachable,) . fst) r)
+            else do
+              results <- flip witherM r $ \(e, c) -> do
+                isRedundant <- prove $ do
+                  known <- known'
+                  inQuestion <- c
 
-          let redundant = map fst $ filter (\((e, _), r) -> r && not (isTruthfulGuard e)) results
+                  mkImplies known inQuestion
 
-          restResults <-
-            checking
-              (fmap snd (head remaining) : skipped)
-              (map (filter ((`notElem` map fst redundant) . fst)) $ drop 1 remaining)
+                if isRedundant && not (isTruthfulGuard e)
+                  then pure $ Just (Redundant, (e, c))
+                  else pure Nothing
 
-          return $ second (map (\(e, _) -> (Redundant, e)) redundant ++) restResults
+              restResults <-
+                checking
+                  (fmap snd r : skipped)
+                  (map (filter ((`notElem` map (fst . snd) results) . fst)) remaining)
+
+              return $ (map (second fst) results ++) <$> restResults
 
 {- | Returns a list of redundant or unreachable guard conditions per definition together with an exhaustion status
 |

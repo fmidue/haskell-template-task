@@ -359,7 +359,7 @@ test t
   | t < 1 = 1
   | t < 10 = 2
 |]
-      detect code `shouldReturn` [("test", (False, []))]
+      detect code `shouldReturn` [("test", (False, [(Unreachable, "False")]))]
     it "should report non-exhaustive for a single guard" $ do
       let code =
             [SI.i|module Main where
@@ -378,3 +378,30 @@ test t | t < 0 || t >= 0 = 0
 test t | True = 0
 |]
       detect code `shouldReturn` [("test", (True, [(Redundant, "True")]))]
+    it "should report unreachable guard between other guards" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | False = 1
+  | t < 10 = 2
+|]
+      detect code `shouldReturn` [("test", (False, [(Unreachable, "False")]))]
+    it "should report unreachable guard (non-trivial)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 && t >= 0 = 0
+  | t < 10 = 2
+|]
+      -- this result is weird because the whole conjunction is unreachable and not the two arguments
+      detect code `shouldReturn` [("test", (False, [(Unreachable, "t < 0"), (Unreachable, "t >= 0")]))]
+    it "should mark all following conditions as unreachable if already exhaustive" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | True = 0
+  | t < 10 = 2
+  | t < 20 = 3
+|]
+      detect code `shouldReturn` [("test", (False, [(Unreachable, "t < 10"), (Unreachable, "t < 20")]))]
