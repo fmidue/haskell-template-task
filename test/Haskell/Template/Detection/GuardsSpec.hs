@@ -148,6 +148,14 @@ test t
   | t /= 8 = 1
 |]
       detect code `shouldReturn` [("test", Left [(Redundant, "t /= 8")])]
+    it "should find redundant guard condition (prefix div application" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | div t 2 == 4 = 0
+  | t /= 9 = 1
+|]
+      detect code `shouldReturn` [("test", Left [(Redundant, "t /= 9")])]
     it "should find redundant guard condition ( / application)" $ do
       let code =
             [SI.i|module Main where
@@ -156,6 +164,14 @@ test t
   | t /= 8 = 1
 |]
       detect code `shouldReturn` [("test", Left [(Redundant, "t /= 8")])]
+    it "shouldn't find redundant guard condition ( / application)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t / 2 == 4 = 0
+  | t /= 9 = 1
+|]
+      detect code `shouldReturn` [("test", Left [])]
     it "should find redundant guard condition on list" $ do
       let code =
             [SI.i|module Main where
