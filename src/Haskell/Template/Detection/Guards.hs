@@ -121,7 +121,7 @@ checkForRedundancy guards@(_ : _) = do
       restResults <-
         checking
           ((:) <$> (mkNot =<< mkAnd =<< mapM snd r) <*> skipped)
-          (map (filter ((`notElem` map (snd) results) . fst)) remaining)
+          (map (filter ((`notElem` map snd results) . fst)) remaining)
 
       return $ results ++ restResults
 
