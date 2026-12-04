@@ -399,3 +399,41 @@ test t
   | t < 20 = 3
 |]
       detect code `shouldReturn` [("test", [(Unreachable, "t < 10"), (Unreachable, "t < 20")])]
+    it "currently doesn't mark identical guard as unreachable" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 10 = 0
+  | t < 10 = 2
+  | t < 20 = 3
+|]
+      detect code `shouldReturn` []
+    it "currently doesn't mark superfluous rows" $ do
+      let code =
+            [SI.i|module Main where
+scene t
+  | t < 3 = 0
+  | t > 4 = 1
+  | t < 1 = 2
+  | otherwise = 3
+|]
+      detect code `shouldReturn` []
+    it "correctly works with lists" $ do
+      let code =
+            [SI.i|module Main where
+f list
+  | length list == 0 = True
+  | length list >= 2 = f (drop 2 list)
+  | length list == 1 = False
+  | otherwise = False
+|]
+      detect code `shouldReturn` [("f", [(Redundant, "length list == 1"), (Unreachable, "otherwise")])]
+    it "correctly works with lists" $ do
+      let code =
+            [SI.i|module Main where
+f list
+  | length list == 0 = True
+  | length list >= 2 = f (drop 2 list)
+  | length list == 1 = False
+|]
+      detect code `shouldReturn` [("f", [(Redundant, "length list == 1")])]
