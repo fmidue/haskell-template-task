@@ -4,7 +4,7 @@
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
 import Control.Monad (forM, join, liftM2, liftM3, void, (<=<), (>=>))
-import Data.Bifunctor (bimap)
+import Data.Bifunctor (bimap, second)
 import Data.List (singleton)
 import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
@@ -60,6 +60,7 @@ import Z3.Monad (
   mkNot,
   mkNumeral,
   mkOr,
+  mkReal2Int,
   mkRealSort,
   mkRealVar,
   mkRem,
@@ -257,19 +258,19 @@ arithAstToZ3 (unwrapParens -> expr) =
 -- | Computes the z3 ast for a given function or operator application inside an arithmetical expression
 arithAppToZ3 :: Show a => Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
 arithAppToZ3 (Just "GHC.Num") "+" [l, r] =
-  combineMaybeArithExprs (\a b -> mkAdd [a, b]) l r
+  combineMaybeArithExprs False (\a b -> mkAdd [a, b]) l r
 arithAppToZ3 (Just "GHC.Num") "-" [l, r] =
-  combineMaybeArithExprs (\a b -> mkSub [a, b]) l r
+  combineMaybeArithExprs False (\a b -> mkSub [a, b]) l r
 arithAppToZ3 (Just "GHC.Num") "*" [l, r] =
-  combineMaybeArithExprs (\a b -> mkMul [a, b]) l r
+  combineMaybeArithExprs False (\a b -> mkMul [a, b]) l r
 arithAppToZ3 (Just "GHC.Real") "/" [l, r] =
-  combineMaybeArithExprs mkDiv l r
+  combineMaybeArithExprs False mkDiv l r
 arithAppToZ3 (Just "GHC.Real") "div" [l, r] =
-  combineMaybeArithExprs mkDiv l r
+  combineMaybeArithExprs True mkDiv l r
 arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
-  combineMaybeArithExprs mkMod l r
+  combineMaybeArithExprs True mkMod l r
 arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
-  combineMaybeArithExprs mkRem l r
+  combineMaybeArithExprs True mkRem l r
 arithAppToZ3 (Just "GHC.List") "length" [ls] = Just $ do
   v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
   assert =<< mkGe v =<< mkInt 0 =<< mkIntSort
@@ -310,7 +311,7 @@ astToZ3 (unwrapParens -> expr) = case expr of
 appToZ3 :: Show a => ScopedExp a -> Maybe String -> String -> [ScopedExp a] -> [(ScopedExp a, Z3 AST)]
 appToZ3 expr (Just "GHC.Classes") opName [l, r]
   | opName `elem` map fst opMap =
-      map (expr,) $ maybeToList $ combineMaybeArithExprs op l r
+      map (expr,) $ maybeToList $ combineMaybeArithExprs False op l r
   where
     opMap = [("<", mkLt), ("<=", mkLe), (">", mkGt), (">=", mkGe), ("==", mkEq)]
     op = fromJust $ lookup opName opMap
@@ -319,7 +320,7 @@ appToZ3 expr (Just "GHC.Classes") "&&" [l, r] =
 appToZ3 expr (Just "GHC.Classes") "||" [l, r] =
   appToZ3 expr (Just "GHC.List") "or" [List (ann l) [l, r]]
 appToZ3 expr (Just "GHC.Classes") "/=" [l, r] =
-  map (expr,) $ maybeToList ((mkNot =<<) <$> combineMaybeArithExprs mkEq l r)
+  map (expr,) $ maybeToList ((mkNot =<<) <$> combineMaybeArithExprs False mkEq l r)
 appToZ3 expr (Just "GHC.Classes") "not" [e] =
   (expr,) . (mkNot <=< snd) <$> astToZ3 e
 appToZ3 expr (Just "GHC.List") "null" [ls] =
@@ -337,8 +338,10 @@ appToZ3 _ _ _ _ =
 |
 | Only returns `Just` when both expressions are arithmetic expressions.
 -}
-combineMaybeArithExprs :: Show a => (AST -> AST -> Z3 AST) -> ScopedExp a -> ScopedExp a -> Maybe (Z3 AST)
-combineMaybeArithExprs f l r = liftM2 (\(_, a) (_, b) -> join $ liftM2 f a b) (arithAstToZ3 l) (arithAstToZ3 r)
+combineMaybeArithExprs :: Show a => Bool -> (AST -> AST -> Z3 AST) -> ScopedExp a -> ScopedExp a -> Maybe (Z3 AST)
+combineMaybeArithExprs onInt f l r = liftM2 (\(_, a) (_, b) -> join $ liftM2 f a b) (toZ3 l) (toZ3 r)
+  where
+    toZ3 v = second (if onInt then (mkReal2Int =<<) else id) <$> arithAstToZ3 v
 
 -- | Proves if a given proposition in form of a z3 ast is valid
 prove :: Z3 AST -> IO Bool
