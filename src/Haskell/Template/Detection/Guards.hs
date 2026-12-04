@@ -4,7 +4,7 @@
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
 import Control.Monad (join, liftM2, liftM3, void, (<=<), (>=>))
-import Data.Bifunctor (first, second)
+import Data.Bifunctor (second)
 import Data.List (singleton)
 import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
@@ -74,9 +74,6 @@ import Z3.Monad (
 data Reason = Redundant | Unreachable
   deriving (Eq, Ord, Show)
 
--- | Shorthand for a detection result
-type GuardDetectionResult a = (Bool, [(Reason, ScopedExp a)])
-
 -- | Returns True when given expression represents truthful value
 isTruthfulGuard :: ScopedExp a -> Bool
 isTruthfulGuard (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
@@ -101,15 +98,11 @@ qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
 qOpActName' (QVarOp _ (qActName -> res)) = res
 qOpActName' (QConOp _ (qActName -> res)) = res
 
-{- | Returns a list of redundant or unreachable guard conditions together with an exhaustion status
-|
-| Uses `True` when the final guard is a standalone `otherwise` or `True`;
-| otherwise uses `False`.
--}
-checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO (GuardDetectionResult a)
-checkForRedundancy [] = pure (True, [])
+-- | Returns a list of redundant or unreachable guard conditions together with an exhaustion status
+checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [(Reason, ScopedExp a)]
+checkForRedundancy [] = pure []
 checkForRedundancy guards@(_ : _) = do
-  result <- case guards of
+  case guards of
     [x] -> do
       let xList = NE.toList x
       isTrue <- prove $ do
@@ -117,26 +110,11 @@ checkForRedundancy guards@(_ : _) = do
         mkIff inQuestion =<< mkTrue
 
       if isTrue
-        then return (True, map ((Redundant,) . fst) xList)
-        else return (False, [])
+        then return $ map ((Redundant,) . fst) xList
+        else return []
     xs -> checking [] (map NE.toList xs)
-
-  return $ first (&& hasCatchAll) result
   where
-    hasCatchAll =
-      case NE.toList (last guards) of
-        [(guard, _)] -> isTruthfulGuard guard
-        _ -> False
-    checking skipped [] = do
-      let
-        knownGuards = map (sequence >=> mkAnd) skipped
-        known' = mkAnd =<< mapM (>>= mkNot) knownGuards
-
-      isExhaustive <- prove $ do
-        known <- known'
-        mkIff known =<< mkFalse
-
-      pure (isExhaustive, [])
+    checking _ [] = pure []
     checking skipped ([] : remaining) = checking skipped remaining
     checking skipped (r : remaining) = do
       let
@@ -148,14 +126,14 @@ checkForRedundancy guards@(_ : _) = do
         mkIff known =<< mkFalse
 
       if alreadyExhaustive
-        then pure (True, map ((Unreachable,) . fst) $ r ++ concat remaining)
+        then pure $ map ((Unreachable,) . fst) $ r ++ concat remaining
         else do
           isFalsy <- prove $ do
             guard <- mkAnd =<< mapM snd r
             mkIff guard =<< mkFalse
 
           if isFalsy
-            then pure (True, map ((Unreachable,) . fst) r)
+            then pure $ map ((Unreachable,) . fst) r
             else do
               results <- flip witherM r $ \(e, c) -> do
                 isRedundant <- prove $ do
@@ -173,22 +151,18 @@ checkForRedundancy guards@(_ : _) = do
                   (fmap snd r : skipped)
                   (map (filter ((`notElem` map (fst . snd) results) . fst)) remaining)
 
-              return $ (map (second fst) results ++) <$> restResults
+              return $ map (second fst) results ++ restResults
 
-{- | Returns a list of redundant or unreachable guard conditions per definition together with an exhaustion status
-|
-| Uses `True` when the final guard is a standalone `otherwise` or `True`;
-| otherwise uses `False`.
--}
+-- | Returns a list of redundant or unreachable guard conditions per definition
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
-  -> IO [(Name (Scoped SrcSpanInfo), GuardDetectionResult SrcSpanInfo)]
+  -> IO [(Name (Scoped SrcSpanInfo), [(Reason, ScopedExp SrcSpanInfo)])]
 detectRedundantGuardCondition mod' =
   flip witherM (extractFromModule mod') $ \(name, constraints) -> do
     redundant <- checkForRedundancy constraints
     case redundant of
-      (True, []) -> pure Nothing
-      x -> pure $ Just (name, second nubOrd x)
+      [] -> pure Nothing
+      xs -> pure $ Just (name, nubOrd xs)
 
 -- | Extracts all guard conditions from a definition using guards
 extractFromModule
