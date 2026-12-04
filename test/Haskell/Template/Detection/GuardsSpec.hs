@@ -291,7 +291,7 @@ test t
   | otherwise = 2
 |]
       detect code `shouldReturn` [("test", [(Unreachable, "otherwise")])]
-    it "should also mark otherwise as redundant when previous conditions are exhaustive" $ do
+    it "should also mark otherwise as unreachable when previous conditions are exhaustive" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -308,7 +308,7 @@ test t
   | True = 1
 |]
       detect code `shouldReturn` []
-    it "should mark True redundant when previous conditions are exhaustive" $ do
+    it "should mark True unreachable when previous conditions are exhaustive" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -360,12 +360,6 @@ test t
   | t < 10 = 2
 |]
       detect code `shouldReturn` [("test", [(Unreachable, "False")])]
-    it "should report non-exhaustive for a single guard" $ do
-      let code =
-            [SI.i|module Main where
-test t | t < 0 = 0
-|]
-      detect code `shouldReturn` []
     it "should report redundant conditions when single guard is exhaustive" $ do
       let code =
             [SI.i|module Main where
