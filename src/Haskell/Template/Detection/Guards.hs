@@ -93,12 +93,12 @@ checkForRedundancy guards@(_ : _) = do
       if isTrue
         then return $ map ((Redundant,) . fst) xList
         else return []
-    xs -> checking [] (map NE.toList xs)
+    xs -> checking (pure []) (map NE.toList xs)
   where
     checking _ [] = pure []
     checking skipped ([] : remaining) = checking skipped remaining
     checking skipped (r : remaining) = do
-      let known' = mkAnd =<< sequence skipped
+      let known' = mkAnd =<< skipped
 
       alreadyExhaustive <- prove $ do
         known <- known'
@@ -127,7 +127,7 @@ checkForRedundancy guards@(_ : _) = do
 
               restResults <-
                 checking
-                  ((mkNot =<< mkAnd =<< mapM snd r) : skipped)
+                  ((:) <$> (mkNot =<< mkAnd =<< mapM snd r) <*> skipped)
                   (map (filter ((`notElem` map (fst . snd) results) . fst)) remaining)
 
               return $ map (second fst) results ++ restResults
