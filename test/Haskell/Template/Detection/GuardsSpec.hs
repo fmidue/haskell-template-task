@@ -7,7 +7,7 @@ import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
-import Test.Hspec (Spec, describe, it, shouldReturn)
+import Test.Hspec (Spec, describe, it, shouldNotReturn, shouldReturn)
 
 detect :: String -> IO [(String, [(Reason, String)])]
 detect code = case parse code of
@@ -399,7 +399,7 @@ test t
   | t < 20 = 3
 |]
       detect code `shouldReturn` [("test", [(Unreachable, "t < 10"), (Unreachable, "t < 20")])]
-    it "currently doesn't mark identical guard as unreachable" $ do
+    it "should mark identical guard as unreachable" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -407,8 +407,8 @@ test t
   | t < 10 = 2
   | t < 20 = 3
 |]
-      detect code `shouldReturn` []
-    it "currently doesn't mark superfluous rows" $ do
+      detect code `shouldNotReturn` []
+    it "should mark superfluous rows" $ do
       let code =
             [SI.i|module Main where
 scene t
@@ -417,7 +417,7 @@ scene t
   | t < 1 = 2
   | otherwise = 3
 |]
-      detect code `shouldReturn` []
+      detect code `shouldNotReturn` []
     it "correctly works with lists" $ do
       let code =
             [SI.i|module Main where
