@@ -10,7 +10,14 @@ import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE (fromList, toList)
 import Data.Maybe (fromJust, mapMaybe, maybeToList)
-import Haskell.Template.Detection.Helper (ScopedExp, qActName, qName, unwrapParens)
+import Haskell.Template.Detection.Helper (
+  ScopedExp,
+  isTruthfulGuard,
+  qActName,
+  qActScopedName,
+  qOpActName',
+  unwrapParens,
+ )
 import Language.Haskell.Exts (
   Decl (FunBind, PatBind),
   Exp (..),
@@ -20,8 +27,6 @@ import Language.Haskell.Exts (
   Module (Module),
   Name (..),
   Pat (PVar),
-  QName,
-  QOp (..),
   Rhs (GuardedRhss, UnGuardedRhs),
   SrcSpanInfo,
   Stmt (Qualifier),
@@ -73,30 +78,6 @@ import Z3.Monad (
 -- | Reason for a condition being reported
 data Reason = Redundant | Unreachable
   deriving (Eq, Ord, Show)
-
--- | Returns True when given expression represents truthful value
-isTruthfulGuard :: ScopedExp a -> Bool
-isTruthfulGuard (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
-isTruthfulGuard (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True"))) = True
-isTruthfulGuard _ = False
-
-{- | Returns the actual name of a (potentially) qualified name together with its scope information.
-|
-| Returns `Nothing` when `Special` is passed as the argument.
--}
-qActScopedName :: QName (Scoped a) -> Maybe (NameInfo a, String)
-qActScopedName q = case qName q of
-  Just (Ident (Scoped scope _) n) -> Just (scope, n)
-  Just (Symbol (Scoped scope _) n) -> Just (scope, n)
-  Nothing -> Nothing
-
-{- | Returns the actual name of a (potentially) qualified operator together with the module name if under global scope.
-|
-| Returns `Nothing` when the operators name uses `Special` as the constructor.
--}
-qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
-qOpActName' (QVarOp _ (qActName -> res)) = res
-qOpActName' (QConOp _ (qActName -> res)) = res
 
 -- | Returns a list of redundant or unreachable guard conditions together with an exhaustion status
 checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [(Reason, ScopedExp a)]

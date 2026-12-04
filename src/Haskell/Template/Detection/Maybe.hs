@@ -1,5 +1,3 @@
-{-# LANGUAGE ViewPatterns #-}
-
 module Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks) where
 
 import Control.Monad (void)
@@ -9,7 +7,7 @@ import Data.List.Extra (notNull)
 import Data.Maybe (listToMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
 import qualified Data.Set as Set (empty, fromList, member, singleton, union)
-import Haskell.Template.Detection.Helper (ScopedExp, qActName, unwrapParens)
+import Haskell.Template.Detection.Helper (ScopedExp, hasName, unwrapParens)
 import Language.Haskell.Exts (
   Alt (..),
   Decl (..),
@@ -139,7 +137,3 @@ replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
         | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens fnBody) == fmap void maybeValue ->
             Var l (UnQual l (Ident l valueName))
       _ -> expr
-
-hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
-hasName mModuleName qName (qActName -> Just (modName, name)) = modName == mModuleName && name == qName
-hasName _ _ _ = False
