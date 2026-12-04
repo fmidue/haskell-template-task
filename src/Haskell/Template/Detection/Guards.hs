@@ -100,37 +100,30 @@ checkForRedundancy guards@(_ : _) = do
     checking skipped (r : remaining) = do
       let known' = mkAnd =<< skipped
 
-      alreadyExhaustive <- prove $ do
-        known <- known'
-        mkIff known =<< mkFalse
+      results <- do
+        guardIsSuperfluous <- prove $ do
+          known <- known'
+          mkImplies known =<< mkNot =<< mkAnd =<< mapM snd r
 
-      if alreadyExhaustive
-        then pure $ map ((Unreachable,) . fst) $ r ++ concat remaining
-        else do
-          isFalsy <- prove $ do
-            guard <- mkAnd =<< mapM snd r
-            mkIff guard =<< mkFalse
+        if guardIsSuperfluous
+          then pure $ map ((Unreachable,) . fst) r
+          else fmap (map (second fst)) $ flip witherM r $ \(e, c) -> do
+            isRedundant <- prove $ do
+              known <- known'
+              inQuestion <- c
 
-          if isFalsy
-            then pure $ map ((Unreachable,) . fst) r
-            else do
-              results <- flip witherM r $ \(e, c) -> do
-                isRedundant <- prove $ do
-                  known <- known'
-                  inQuestion <- c
+              mkImplies known inQuestion
 
-                  mkImplies known inQuestion
+            if isRedundant && not (isTruthfulGuard e)
+              then pure $ Just (Redundant, (e, c))
+              else pure Nothing
 
-                if isRedundant && not (isTruthfulGuard e)
-                  then pure $ Just (Redundant, (e, c))
-                  else pure Nothing
+      restResults <-
+        checking
+          ((:) <$> (mkNot =<< mkAnd =<< mapM snd r) <*> skipped)
+          (map (filter ((`notElem` map (snd) results) . fst)) remaining)
 
-              restResults <-
-                checking
-                  ((:) <$> (mkNot =<< mkAnd =<< mapM snd r) <*> skipped)
-                  (map (filter ((`notElem` map (fst . snd) results) . fst)) remaining)
-
-              return $ map (second fst) results ++ restResults
+      return $ results ++ restResults
 
 -- | Returns a list of redundant or unreachable guard conditions per definition
 detectRedundantGuardCondition
