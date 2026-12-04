@@ -3,7 +3,7 @@
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
-import Control.Monad (join, liftM2, liftM3, void, (<=<), (>=>))
+import Control.Monad (join, liftM2, liftM3, void, (<=<))
 import Data.Bifunctor (second)
 import Data.List (singleton)
 import Data.List.Extra (nubOrd)
@@ -98,9 +98,7 @@ checkForRedundancy guards@(_ : _) = do
     checking _ [] = pure []
     checking skipped ([] : remaining) = checking skipped remaining
     checking skipped (r : remaining) = do
-      let
-        knownGuards = map (sequence >=> mkAnd) skipped
-        known' = mkAnd =<< mapM (>>= mkNot) knownGuards
+      let known' = mkAnd =<< sequence skipped
 
       alreadyExhaustive <- prove $ do
         known <- known'
@@ -129,7 +127,7 @@ checkForRedundancy guards@(_ : _) = do
 
               restResults <-
                 checking
-                  (fmap snd r : skipped)
+                  ((mkNot =<< mkAnd =<< mapM snd r) : skipped)
                   (map (filter ((`notElem` map (fst . snd) results) . fst)) remaining)
 
               return $ map (second fst) results ++ restResults
