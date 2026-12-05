@@ -96,9 +96,9 @@ checkForRedundancy guards@(_ : _) = do
     xs -> checking (pure []) (map NE.toList xs)
   where
     checking _ [] = pure []
-    checking skipped ([] : remaining) = checking skipped remaining
-    checking skipped (r : remaining) = do
-      let known' = mkAnd =<< skipped
+    checking skippedNegatively ([] : remaining) = checking skippedNegatively remaining
+    checking skippedNegatively (r : remaining) = do
+      let known' = mkAnd =<< skippedNegatively
 
       results <- do
         guardIsSuperfluous <- prove $ do
@@ -120,7 +120,7 @@ checkForRedundancy guards@(_ : _) = do
 
       restResults <-
         checking
-          ((:) <$> (mkNot =<< mkAnd =<< mapM snd r) <*> skipped)
+          ((:) <$> (mkNot =<< mkAnd =<< mapM snd r) <*> skippedNegatively)
           (map (filter ((`notElem` map snd results) . fst)) remaining)
 
       return $ results ++ restResults
