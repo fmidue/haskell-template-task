@@ -93,7 +93,6 @@ checkForRedundancy guards@(_ : _) = do
     xs -> checking (pure []) (map NE.toList xs)
   where
     checking _ [] = pure []
-    checking skippedNegatively ([] : remaining) = checking skippedNegatively remaining
     checking skippedNegatively (r : remaining) = do
       let known' = mkAnd =<< skippedNegatively
 
