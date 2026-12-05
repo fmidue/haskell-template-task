@@ -158,9 +158,7 @@ extractFromModule _ = error "Unexpected module type at extractFromModule"
 extractConstraintsFromGuardedRhs
   :: GuardedRhs (Scoped SrcSpanInfo)
   -> [(ScopedExp SrcSpanInfo, Z3 AST)]
-extractConstraintsFromGuardedRhs (GuardedRhs _ statements _) = case concat <$> mapM extractFromStmt statements of
-  Just xs@(_ : _) -> xs
-  _ -> []
+extractConstraintsFromGuardedRhs (GuardedRhs _ statements _) = maybe [] concat (mapM extractFromStmt statements)
   where
     extractFromStmt (Qualifier _ conditionExpr) = Just $ astToZ3 conditionExpr
     extractFromStmt _ = Nothing
