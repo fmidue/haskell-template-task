@@ -8,7 +8,7 @@ import Data.Bifunctor (second)
 import Data.List (singleton)
 import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
-import qualified Data.List.NonEmpty as NE (fromList, toList)
+import qualified Data.List.NonEmpty as NE (nonEmpty, toList)
 import Data.Maybe (fromJust, mapMaybe, maybeToList)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
@@ -142,8 +142,9 @@ extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
     fromDecl (PatBind _ (PVar _ name) rhs _) = [(name, fromRhs rhs)]
     fromDecl _ = []
 
+    fromRhs :: Rhs (Scoped SrcSpanInfo) -> [NonEmpty (ScopedExp SrcSpanInfo, Z3 AST)]
     fromRhs (UnGuardedRhs _ _) = []
-    fromRhs (GuardedRhss _ gRhss) = mapMaybe extractConstraintsFromGuardedRhs gRhss
+    fromRhs (GuardedRhss _ gRhss) = mapMaybe (NE.nonEmpty . extractConstraintsFromGuardedRhs) gRhss
 
     fromMatch (Match _ name _ rhs _) = (name, fromRhs rhs)
     fromMatch (InfixMatch _ _ name _ rhs _) = (name, fromRhs rhs)
@@ -155,11 +156,10 @@ extractFromModule _ = error "Unexpected module type at extractFromModule"
 -}
 extractConstraintsFromGuardedRhs
   :: GuardedRhs (Scoped SrcSpanInfo)
-  -> Maybe (NonEmpty (ScopedExp SrcSpanInfo, Z3 AST))
+  -> [(ScopedExp SrcSpanInfo, Z3 AST)]
 extractConstraintsFromGuardedRhs (GuardedRhs _ statements _) = case concat <$> mapM extractFromStmt statements of
-  Nothing -> Nothing
-  Just [] -> Nothing
-  Just xs -> Just $ NE.fromList xs
+  Just xs@(_ : _) -> xs
+  _ -> []
   where
     extractFromStmt (Qualifier _ conditionExpr) = Just $ astToZ3 conditionExpr
     extractFromStmt _ = Nothing
