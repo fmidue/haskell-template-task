@@ -78,7 +78,7 @@ import Z3.Monad (
 data Reason = Redundant | Unreachable
   deriving (Eq, Ord, Show)
 
--- | Returns a list of redundant or unreachable guard conditions together with an exhaustion status
+-- | Returns a list of redundant or unreachable guard conditions
 checkForRedundancy :: [NonEmpty (ScopedExp SrcSpanInfo)] -> IO [(Reason, ScopedExp SrcSpanInfo)]
 checkForRedundancy [] = pure []
 checkForRedundancy guards@(_ : _) = do
@@ -133,7 +133,7 @@ detectRedundantGuardCondition mod' =
       [] -> pure Nothing
       xs -> pure $ Just (name, nubOrd xs)
 
--- | Extracts all guard conditions from a definition using guards
+-- | Extracts all guard qualifiers from a definition using guards
 extractFromModule
   :: Module (Scoped SrcSpanInfo)
   -> [(Name (Scoped SrcSpanInfo), [NonEmpty (ScopedExp SrcSpanInfo)])]
@@ -144,20 +144,17 @@ extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
     fromDecl _ = []
 
     fromRhs (UnGuardedRhs _ _) = []
-    fromRhs (GuardedRhss _ gRhss) = mapMaybe (NE.nonEmpty . extractConstraintsFromGuardedRhs) gRhss
+    fromRhs (GuardedRhss _ gRhss) = mapMaybe (NE.nonEmpty . extractGuardQualifiers) gRhss
 
     fromMatch (Match _ name _ rhs _) = (name, fromRhs rhs)
     fromMatch (InfixMatch _ _ name _ rhs _) = (name, fromRhs rhs)
 extractFromModule _ = error "Unexpected module type at extractFromModule"
 
-{- | Extracts all conditions from a given guard.
-|
-| Returns `Nothing` if one guard is not a pure boolean expression.
--}
-extractConstraintsFromGuardedRhs
+-- | Extracts all guards from a guarded rhs.
+extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
   -> [ScopedExp SrcSpanInfo]
-extractConstraintsFromGuardedRhs (GuardedRhs _ statements _) = mapMaybe extractFromStmt statements
+extractGuardQualifiers (GuardedRhs _ statements _) = mapMaybe extractFromStmt statements
   where
     extractFromStmt (Qualifier _ conditionExpr) = Just conditionExpr
     extractFromStmt _ = Nothing
