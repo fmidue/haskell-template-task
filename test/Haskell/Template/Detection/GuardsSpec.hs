@@ -437,3 +437,11 @@ f list
   | length list == 1 = False
 |]
       detect code `shouldReturn` [("f", [(Redundant, "length list == 1")])]
+    it "should ignore the whole guard when a generator exists" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4, True <- False = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldReturn` []
