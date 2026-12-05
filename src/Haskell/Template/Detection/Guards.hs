@@ -105,13 +105,13 @@ checkForRedundancy guards@(_ : _) = do
 
         if guardIsSuperfluous
           then pure $ map ((Unreachable,) . fst) r
-          else fmap (map (second fst)) $ flip witherM r $ \(e, c) -> do
+          else flip witherM r $ \(e, c) -> do
             isRedundant <- prove $ do
               known <- known'
               mkImplies known =<< c
 
             if isRedundant && not (isTruthfulGuard e)
-              then pure $ Just (Redundant, (e, c))
+              then pure $ Just (Redundant, e)
               else pure Nothing
 
       restResults <-
