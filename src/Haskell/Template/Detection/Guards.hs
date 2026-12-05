@@ -108,9 +108,7 @@ checkForRedundancy guards@(_ : _) = do
           else fmap (map (second fst)) $ flip witherM r $ \(e, c) -> do
             isRedundant <- prove $ do
               known <- known'
-              inQuestion <- c
-
-              mkImplies known inQuestion
+              mkImplies known =<< c
 
             if isRedundant && not (isTruthfulGuard e)
               then pure $ Just (Redundant, (e, c))
