@@ -94,12 +94,14 @@ checkForRedundancy guards@(_ : _) = do
   where
     checking _ [] = pure []
     checking skippedNegatively (r : remaining) = do
-      let known' = mkAnd =<< skippedNegatively
+      let
+        known' = mkAnd =<< skippedNegatively
+        currentGuardNegated = mkNot =<< mkAnd =<< mapM snd r
 
       results <- do
         guardIsSuperfluous <- prove $ do
           known <- known'
-          mkImplies known =<< mkNot =<< mkAnd =<< mapM snd r
+          mkImplies known =<< currentGuardNegated
 
         if guardIsSuperfluous
           then pure $ map ((Unreachable,) . fst) r
@@ -116,7 +118,7 @@ checkForRedundancy guards@(_ : _) = do
 
       restResults <-
         checking
-          ((:) <$> (mkNot =<< mkAnd =<< mapM snd r) <*> skippedNegatively)
+          ((:) <$> currentGuardNegated <*> skippedNegatively)
           (map (filter ((`notElem` map snd results) . fst)) remaining)
 
       return $ results ++ restResults
