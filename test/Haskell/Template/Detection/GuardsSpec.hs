@@ -445,3 +445,27 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
+    it "should completely ignore let-expressions" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | let (<) _ _ = False in t < 4 = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldReturn` []
+    it "should use partial information when full guard is invalid" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 && isPrime t = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
+    it "should use partial information when full guard is invalid (comma-separated)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4, isPrime t = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
