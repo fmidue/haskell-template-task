@@ -147,7 +147,7 @@ extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
 
     fromMatch (Match _ name _ rhs _) = (name, fromRhs rhs)
     fromMatch (InfixMatch _ _ name _ rhs _) = (name, fromRhs rhs)
-extractFromModule _ = []
+extractFromModule _ = error "Unexpected module type at extractFromModule"
 
 {- | Extracts all conditions from a given guard.
 |
