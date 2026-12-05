@@ -79,12 +79,12 @@ data Reason = Redundant | Unreachable
   deriving (Eq, Ord, Show)
 
 -- | Returns a list of redundant or unreachable guard conditions together with an exhaustion status
-checkForRedundancy :: Eq a => [NonEmpty (ScopedExp a, Z3 AST)] -> IO [(Reason, ScopedExp a)]
+checkForRedundancy :: [NonEmpty (ScopedExp SrcSpanInfo)] -> IO [(Reason, ScopedExp SrcSpanInfo)]
 checkForRedundancy [] = pure []
 checkForRedundancy guards@(_ : _) = do
   case guards of
     [x] -> do
-      let xList = NE.toList x
+      let xList = concatMap astToZ3 $ NE.toList x
       isTrue <- prove $ mkAnd =<< mapM snd xList
 
       if isTrue
@@ -96,7 +96,7 @@ checkForRedundancy guards@(_ : _) = do
     checking skippedNegatively (r : remaining) = do
       let
         known' = mkAnd =<< skippedNegatively
-        currentGuardConjuncts = NE.toList r
+        currentGuardConjuncts = concatMap astToZ3 (NE.toList r)
         currentGuardNegated = mkNot =<< mkAnd =<< mapM snd currentGuardConjuncts
 
       results <- do
@@ -136,14 +136,13 @@ detectRedundantGuardCondition mod' =
 -- | Extracts all guard conditions from a definition using guards
 extractFromModule
   :: Module (Scoped SrcSpanInfo)
-  -> [(Name (Scoped SrcSpanInfo), [NonEmpty (ScopedExp SrcSpanInfo, Z3 AST)])]
+  -> [(Name (Scoped SrcSpanInfo), [NonEmpty (ScopedExp SrcSpanInfo)])]
 extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
   where
     fromDecl (FunBind _ matches) = map fromMatch matches
     fromDecl (PatBind _ (PVar _ name) rhs _) = [(name, fromRhs rhs)]
     fromDecl _ = []
 
-    fromRhs :: Rhs (Scoped SrcSpanInfo) -> [NonEmpty (ScopedExp SrcSpanInfo, Z3 AST)]
     fromRhs (UnGuardedRhs _ _) = []
     fromRhs (GuardedRhss _ gRhss) = mapMaybe (NE.nonEmpty . extractConstraintsFromGuardedRhs) gRhss
 
@@ -157,10 +156,10 @@ extractFromModule _ = error "Unexpected module type at extractFromModule"
 -}
 extractConstraintsFromGuardedRhs
   :: GuardedRhs (Scoped SrcSpanInfo)
-  -> [(ScopedExp SrcSpanInfo, Z3 AST)]
-extractConstraintsFromGuardedRhs (GuardedRhs _ statements _) = maybe [] concat (mapM extractFromStmt statements)
+  -> [ScopedExp SrcSpanInfo]
+extractConstraintsFromGuardedRhs (GuardedRhs _ statements _) = mapMaybe extractFromStmt statements
   where
-    extractFromStmt (Qualifier _ conditionExpr) = Just $ astToZ3 conditionExpr
+    extractFromStmt (Qualifier _ conditionExpr) = Just conditionExpr
     extractFromStmt _ = Nothing
 
 -- | Returns the z3 variable name representing a scoped variable
