@@ -52,7 +52,6 @@ import Z3.Monad (
   mkFalse,
   mkGe,
   mkGt,
-  mkIff,
   mkImplies,
   mkInt,
   mkIntSort,
@@ -86,9 +85,7 @@ checkForRedundancy guards@(_ : _) = do
   case guards of
     [x] -> do
       let xList = NE.toList x
-      isTrue <- prove $ do
-        inQuestion <- mkAnd =<< mapM snd xList
-        mkIff inQuestion =<< mkTrue
+      isTrue <- prove $ mkAnd =<< mapM snd xList
 
       if isTrue
         then return $ map ((Redundant,) . fst) xList
