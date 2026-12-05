@@ -90,13 +90,14 @@ checkForRedundancy guards@(_ : _) = do
       if isTrue
         then return $ map ((Redundant,) . fst) xList
         else return []
-    xs -> checking (pure []) (map NE.toList xs)
+    xs -> checking (pure []) xs
   where
     checking _ [] = pure []
     checking skippedNegatively (r : remaining) = do
       let
         known' = mkAnd =<< skippedNegatively
-        currentGuardNegated = mkNot =<< mkAnd =<< mapM snd r
+        currentGuardConjuncts = NE.toList r
+        currentGuardNegated = mkNot =<< mkAnd =<< mapM snd currentGuardConjuncts
 
       results <- do
         guardIsSuperfluous <- prove $ do
@@ -104,8 +105,8 @@ checkForRedundancy guards@(_ : _) = do
           mkImplies known =<< currentGuardNegated
 
         if guardIsSuperfluous
-          then pure $ map ((Unreachable,) . fst) r
-          else flip witherM r $ \(e, c) -> do
+          then pure $ map ((Unreachable,) . fst) currentGuardConjuncts
+          else flip witherM currentGuardConjuncts $ \(e, c) -> do
             isRedundant <- prove $ do
               known <- known'
               mkImplies known =<< c
