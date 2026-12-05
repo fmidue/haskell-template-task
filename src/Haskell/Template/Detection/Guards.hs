@@ -287,7 +287,7 @@ combineMaybeArithExprs onInt f l r = liftM2 (\(_, a) (_, b) -> join $ liftM2 f a
   where
     toZ3 v = second (if onInt then (mkReal2Int =<<) else id) <$> arithAstToZ3 v
 
--- | Proves if a given proposition in form of a z3 ast is valid
+-- | Tries to prove if a given proposition in form of a z3 ast is valid. Returns `True` when it's certain.
 prove :: Z3 AST -> IO Bool
 prove prop = do
   res <- evalZ3 $ do
