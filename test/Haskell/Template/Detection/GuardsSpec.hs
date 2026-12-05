@@ -1,0 +1,439 @@
+{-# LANGUAGE QuasiQuotes #-}
+
+module Haskell.Template.Detection.GuardsSpec where
+
+import Data.Bifunctor (Bifunctor (second), bimap)
+import qualified Data.String.Interpolate as SI (i)
+import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
+import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
+import Language.Haskell.Names (annotate, loadBase)
+import Test.Hspec (Spec, describe, it, shouldReturn)
+
+detect :: String -> IO [(String, [(Reason, String)])]
+detect code = case parse code of
+  ParseOk mod' -> do
+    baseEnv <- loadBase
+    redundant <- detectRedundantGuardCondition $ annotate baseEnv mod'
+    pure $ map (bimap prettyPrint (map (second prettyPrint))) redundant
+  _ -> fail "failed to parse program"
+
+spec :: Spec
+spec =
+  describe "redundant guard condition detection" $ do
+    it "should find one redundant guard condition" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | t >= 0 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 0")])]
+    it "should find multiple redundant guard conditions" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | t >= 0 && t < 3 = 1
+  | t >= 0 && t >= 3 && t < 9 = 2
+|]
+      detect code
+        `shouldReturn` [("test", [(Redundant, "t >= 0"), (Redundant, "t >= 0"), (Redundant, "t >= 3")])]
+    it "should not find redundant guard conditions" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | t >= 1 && t < 3 = 1
+  | t < 9 = 2
+|]
+      detect code `shouldReturn` []
+    it "should not find redundant guard conditions" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 3.9 = 0
+  | t >= 4 && t < 6 = 1
+  | t < 9 = 2
+|]
+      detect code `shouldReturn` []
+    it "should not find redundant guard conditions (wrong scope)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | (let t = 99 in t >= 0) && t < 6 = 1
+  | t < 9 = 2
+|]
+      detect code `shouldReturn` []
+    it "should find redundant guard condition (negated or)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 || t > 0 = 0
+  | t == 0 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t == 0")])]
+    it "should not find redundant guard conditions (otherwise)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 || t > 0 = 0
+  | otherwise = 1
+|]
+      detect code `shouldReturn` []
+    it "should find redundant guard conditions (nested)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 && t < 9 = 1
+  | t >= 4 && (t >= 9 && t < 20) = 1
+|]
+      detect code
+        `shouldReturn` [("test", [(Redundant, "t >= 4"), (Redundant, "t >= 4"), (Redundant, "t >= 9")])]
+    it "should find redundant guard conditions (and application)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 && t < 9 = 1
+  | and [t >= 4, t >= 9, t < 20] = 1
+|]
+      detect code
+        `shouldReturn` [("test", [(Redundant, "t >= 4"), (Redundant, "t >= 4"), (Redundant, "t >= 9")])]
+    it "should find redundant guard conditions (comma separated)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 && t < 9 = 1
+  | t >= 4, t >= 9, t < 20 = 1
+|]
+      detect code
+        `shouldReturn` [("test", [(Redundant, "t >= 4"), (Redundant, "t >= 4"), (Redundant, "t >= 9")])]
+    it "should find redundant guard condition (sum application)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < sum [1,1,2] = 0
+  | t >= 4 && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
+    it "should find redundant guard condition (manual sum)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 1 + 1 + 2 = 0
+  | t >= 4 && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
+    it "should find redundant guard condition (product application)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= product [2, 2] && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= product [2, 2]")])]
+    it "should find redundant guard condition (infix div application)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t `div` 2 == 4 = 0
+  | t /= 8 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t /= 8")])]
+    it "should find redundant guard condition (prefix div application" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | div t 2 == 4 = 0
+  | t /= 8 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t /= 8")])]
+    it "should find redundant guard condition (prefix div application" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | div t 2 == 4 = 0
+  | t /= 9 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t /= 9")])]
+    it "should find redundant guard condition ( / application)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t / 2 == 4 = 0
+  | t /= 8 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t /= 8")])]
+    it "shouldn't find redundant guard condition ( / application)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t / 2 == 4 = 0
+  | t /= 9 = 1
+|]
+      detect code `shouldReturn` []
+    it "should find redundant guard condition on list" $ do
+      let code =
+            [SI.i|module Main where
+test xs
+  | null xs = 0
+  | length xs >= 1 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "length xs >= 1")])]
+    it "should find redundant guard condition (not application)" $ do
+      let code =
+            [SI.i|module Main where
+test xs
+  | null xs = 0
+  | not (null xs) = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "not (null xs)")])]
+    it "should ignore generators" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | 1 <- t = 0
+  | t /= 1 = 1
+|]
+      detect code `shouldReturn` []
+    it "shouldn't wrongly report redundant conditions (comma separated)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0, t < -5 = 0
+  | t >= 0 = 1
+|]
+      detect code `shouldReturn` []
+    it "shouldn't wrongly report redundant conditions (conjunction)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 && t < -5 = 0
+  | t >= 0 = 1
+|]
+      detect code `shouldReturn` []
+    it "currently doesn't report redundant conditions within a single guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | t <= 10 && t <= 20 = 1
+|]
+      detect code `shouldReturn` []
+    it "should find redundant guard condition (equation)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t - 2 >= 2 && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t - 2 >= 2")])]
+    it "should find redundant guard condition (switched argument order)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | 4 <= t && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "4 <= t")])]
+    it "should find redundant guard condition (two variables)" $ do
+      let code =
+            [SI.i|module Main where
+test t s
+  | t < 4 || t == s = 0
+  | 4 <= t && s /= t && t < 9 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "4 <= t"), (Redundant, "s /= t")])]
+    it "should find redundant guard condition (with gap)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 3.9 = 0
+  | t >= 4 = 1
+  | t < 9 = 2
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t < 9")])]
+    it "should find two redundant guard conditions based on skipped condition" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t > 3 = 0
+  | t <= 3 && t < 5 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t <= 3"), (Redundant, "t < 5")])]
+    it "should find redundant guard conditions" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 = 1
+  | t >= 9 = 2
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Unreachable, "t >= 9")])]
+    it "should mark every condition redundant after otherwise" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | otherwise = 1
+  | t >= 9 = 2
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "t >= 9")])]
+    it "should mark a repeated otherwise redundant" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | otherwise = 1
+  | otherwise = 2
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "otherwise")])]
+    it "should also mark otherwise as unreachable when previous conditions are exhaustive" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 = 1
+  | otherwise = 2
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Unreachable, "otherwise")])]
+    it "should treat True like otherwise" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | True = 1
+|]
+      detect code `shouldReturn` []
+    it "should mark True unreachable when previous conditions are exhaustive" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 = 1
+  | True = 2
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Unreachable, "True")])]
+    it "should find redundant disjunction in guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4 || t >= 5 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4 || t >= 5")])]
+    it "should find redundant disjunction in guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 3 || t >= 5 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 3 || t >= 5")])]
+    it "should mark every condition redundant after True" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | True = 1
+  | t >= 9 = 2
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "t >= 9")])]
+    it "should mark a repeated True redundant" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | True = 1
+  | True = 2
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "True")])]
+    it "correctly handles skipped False guard" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | False = 0
+  | t < 1 = 1
+  | t < 10 = 2
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "False")])]
+    it "should report redundant conditions when single guard is exhaustive" $ do
+      let code =
+            [SI.i|module Main where
+test t | t < 0 || t >= 0 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t < 0 || t >= 0")])]
+    it "should report redundant conditions when single guard is exhaustive (True)" $ do
+      let code =
+            [SI.i|module Main where
+test t | True = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "True")])]
+    it "should report unreachable guard between other guards" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 0
+  | False = 1
+  | t < 10 = 2
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "False")])]
+    it "should report unreachable guard (non-trivial)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 && t >= 0 = 0
+  | t < 10 = 2
+|]
+      -- this result is weird because the whole conjunction is unreachable and not the two arguments
+      detect code `shouldReturn` [("test", [(Unreachable, "t < 0"), (Unreachable, "t >= 0")])]
+    it "should mark all following conditions as unreachable if already exhaustive" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | True = 0
+  | t < 10 = 2
+  | t < 20 = 3
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "t < 10"), (Unreachable, "t < 20")])]
+    it "should mark identical guard as unreachable" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 10 = 0
+  | t < 10 = 2
+  | t < 20 = 3
+|]
+      detect code `shouldReturn` [("test", [(Unreachable, "t < 10")])]
+    it "should mark superfluous rows" $ do
+      let code =
+            [SI.i|module Main where
+scene t
+  | t < 3 = 0
+  | t > 4 = 1
+  | t < 1 = 2
+  | otherwise = 3
+|]
+      detect code `shouldReturn` [("scene", [(Unreachable, "t < 1")])]
+    it "correctly works with lists" $ do
+      let code =
+            [SI.i|module Main where
+f list
+  | length list == 0 = True
+  | length list >= 2 = f (drop 2 list)
+  | length list == 1 = False
+  | otherwise = False
+|]
+      detect code `shouldReturn` [("f", [(Redundant, "length list == 1"), (Unreachable, "otherwise")])]
+    it "correctly works with lists" $ do
+      let code =
+            [SI.i|module Main where
+f list
+  | length list == 0 = True
+  | length list >= 2 = f (drop 2 list)
+  | length list == 1 = False
+|]
+      detect code `shouldReturn` [("f", [(Redundant, "length list == 1")])]

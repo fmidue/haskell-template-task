@@ -1,0 +1,74 @@
+{-# LANGUAGE ViewPatterns #-}
+
+module Haskell.Template.Detection.Helper (
+  unwrapParens,
+  qName,
+  qActName,
+  ScopedExp,
+  isTruthfulExpression,
+  qActScopedName,
+  qOpActName',
+  hasName,
+) where
+
+import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..), QOp (..))
+import Language.Haskell.Names (NameInfo (..), Scoped (..), Symbol (..))
+
+-- | Unwraps an expression from parentheses
+unwrapParens :: Exp a -> Exp a
+unwrapParens (Paren _ e) = unwrapParens e
+unwrapParens e = e
+
+{- | Returns the name of a (potentially) qualified name.
+|
+| Returns `Nothing` when `Special` is passed as the argument.
+-}
+qName :: QName l -> Maybe (Name l)
+qName (Qual _ _ n) = Just n
+qName (UnQual _ n) = Just n
+qName _ = Nothing
+
+{- | Returns the actual name of a (potentially) qualified name together with the module name if under global scope.
+|
+| Returns `Nothing` when `Special` is passed as the argument.
+-}
+qActName :: QName (Scoped a) -> Maybe (Maybe String, String)
+qActName q = case qName q of
+  Just (Ident (globalModName -> mn) n) -> Just (mn, n)
+  Just (Symbol (globalModName -> mn) n) -> Just (mn, n)
+  Nothing -> Nothing
+  where
+    globalModName (Scoped (GlobalSymbol (symbolModule -> ModuleName () name) _) _) = Just name
+    globalModName _ = Nothing
+
+-- | Shorthand for a scoped expression
+type ScopedExp a = Exp (Scoped a)
+
+-- | Returns True when given expression represents a truthful value
+isTruthfulExpression :: ScopedExp a -> Bool
+isTruthfulExpression (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
+isTruthfulExpression (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True"))) = True
+isTruthfulExpression _ = False
+
+{- | Returns the actual name of a (potentially) qualified name together with its scope information.
+|
+| Returns `Nothing` when `Special` is passed as the argument.
+-}
+qActScopedName :: QName (Scoped a) -> Maybe (NameInfo a, String)
+qActScopedName q = case qName q of
+  Just (Ident (Scoped scope _) n) -> Just (scope, n)
+  Just (Symbol (Scoped scope _) n) -> Just (scope, n)
+  Nothing -> Nothing
+
+{- | Returns the actual name of a (potentially) qualified operator together with the module name if under global scope.
+|
+| Returns `Nothing` when the operators name uses `Special` as the constructor.
+-}
+qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
+qOpActName' (QVarOp _ (qActName -> res)) = res
+qOpActName' (QConOp _ (qActName -> res)) = res
+
+-- | Check if a (potentially qualified) name matches a specified name and optionally from a given module
+hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
+hasName mModuleName gName (qActName -> Just (modName, name)) = modName == mModuleName && name == gName
+hasName _ _ _ = False

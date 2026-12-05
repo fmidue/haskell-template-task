@@ -37,7 +37,9 @@ dependencies:
   - aeson
   - containers
   - haskell-names
+  - witherable
   - transformers
+  - z3
 
 ghc-options:
   - -Wall
