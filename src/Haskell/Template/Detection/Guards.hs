@@ -9,7 +9,7 @@ import Data.List (singleton)
 import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE (nonEmpty, toList)
-import Data.Maybe (fromJust, mapMaybe, maybeToList)
+import Data.Maybe (fromJust, mapMaybe, maybeToList, fromMaybe)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
   isTruthfulExpression,
@@ -150,11 +150,11 @@ extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
     fromMatch (InfixMatch _ _ name _ rhs _) = (name, fromRhs rhs)
 extractFromModule _ = error "Unexpected module type at extractFromModule"
 
--- | Extracts all guards from a guarded rhs.
+-- | Extracts all guard qualifiers from a guarded rhs.
 extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
   -> [ScopedExp SrcSpanInfo]
-extractGuardQualifiers (GuardedRhs _ statements _) = mapMaybe extractFromStmt statements
+extractGuardQualifiers (GuardedRhs _ statements _) = fromMaybe [] $ mapM extractFromStmt statements
   where
     extractFromStmt (Qualifier _ conditionExpr) = Just conditionExpr
     extractFromStmt _ = Nothing
