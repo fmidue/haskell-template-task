@@ -9,7 +9,7 @@ import Data.List (singleton)
 import Data.List.Extra (nubOrd)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE (nonEmpty, toList)
-import Data.Maybe (fromJust, mapMaybe, maybeToList, fromMaybe)
+import Data.Maybe (fromJust, fromMaybe, mapMaybe, maybeToList)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
   isTruthfulExpression,
@@ -53,19 +53,17 @@ import Z3.Monad (
   mkGe,
   mkGt,
   mkImplies,
-  mkInt,
-  mkIntSort,
   mkIntVar,
+  mkInteger,
   mkIte,
   mkLe,
   mkLt,
   mkMod,
   mkMul,
   mkNot,
-  mkNumeral,
   mkOr,
+  mkRational,
   mkReal2Int,
-  mkRealSort,
   mkRealVar,
   mkRem,
   mkStringSymbol,
@@ -177,10 +175,10 @@ arithAstToZ3 (unwrapParens -> expr) =
             Just scopedName
           )
       ) -> Just $ mkRealVar =<< mkStringSymbol (scopedVarName scopedName)
-    (Lit _ (Int _ _ valueString)) ->
-      Just $ mkNumeral valueString =<< mkIntSort
-    (Lit _ (Frac _ _ valueString)) ->
-      Just $ mkNumeral valueString =<< mkRealSort
+    (Lit _ (Int _ value _)) ->
+      Just $ mkInteger value
+    (Lit _ (Frac _ value _)) ->
+      Just $ mkRational value
     (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
       arithAppToZ3 mModName name [arg]
     (App _ (unwrapParens -> App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg1) arg2) ->
@@ -212,7 +210,7 @@ arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
   combineMaybeArithExprs True mkRem l r
 arithAppToZ3 (Just "GHC.List") "length" [ls] = Just $ do
   v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
-  assert =<< mkGe v =<< mkInt 0 =<< mkIntSort
+  assert =<< mkGe v =<< mkInteger 0
   return v
 arithAppToZ3 (Just "Data.List") "sum" [unwrapParens -> List _ es] =
   (mkAdd <=< sequence) <$> mapM (fmap snd . arithAstToZ3) es
@@ -265,7 +263,7 @@ appToZ3 expr (Just "GHC.Classes") "not" [e] =
 appToZ3 expr (Just "GHC.List") "null" [ls] =
   singleton $ (expr,) $ do
     v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
-    mkEq v =<< mkInt 0 =<< mkIntSort
+    mkEq v =<< mkInteger 0
 appToZ3 _ (Just "GHC.List") "and" [unwrapParens -> List _ es] =
   concat $ mapM astToZ3 es
 appToZ3 expr (Just "GHC.List") "or" [unwrapParens -> List _ es] =
