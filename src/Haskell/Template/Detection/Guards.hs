@@ -12,7 +12,7 @@ import qualified Data.List.NonEmpty as NE (nonEmpty, toList)
 import Data.Maybe (fromJust, mapMaybe, maybeToList)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
-  isTruthfulGuard,
+  isTruthfulExpression,
   qActName,
   qActScopedName,
   qOpActName',
@@ -110,7 +110,7 @@ checkForRedundancy guards@(_ : _) = do
               known <- known'
               mkImplies known =<< c
 
-            if isRedundant && not (isTruthfulGuard e)
+            if isRedundant && not (isTruthfulExpression e)
               then pure $ Just (Redundant, e)
               else pure Nothing
 

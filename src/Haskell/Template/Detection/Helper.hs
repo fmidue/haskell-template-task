@@ -5,7 +5,7 @@ module Haskell.Template.Detection.Helper (
   qName,
   qActName,
   ScopedExp,
-  isTruthfulGuard,
+  isTruthfulExpression,
   qActScopedName,
   qOpActName',
   hasName,
@@ -45,10 +45,10 @@ qActName q = case qName q of
 type ScopedExp a = Exp (Scoped a)
 
 -- | Returns True when given expression represents a truthful value
-isTruthfulGuard :: ScopedExp a -> Bool
-isTruthfulGuard (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
-isTruthfulGuard (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True"))) = True
-isTruthfulGuard _ = False
+isTruthfulExpression :: ScopedExp a -> Bool
+isTruthfulExpression (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) = True
+isTruthfulExpression (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True"))) = True
+isTruthfulExpression _ = False
 
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
 |
