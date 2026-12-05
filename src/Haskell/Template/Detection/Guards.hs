@@ -117,7 +117,7 @@ checkForRedundancy guards@(_ : _) = do
       restResults <-
         checking
           ((:) <$> currentGuardNegated <*> skippedNegatively)
-          (map (filter ((`notElem` map snd results) . fst)) remaining)
+          remaining
 
       return $ results ++ restResults
 
