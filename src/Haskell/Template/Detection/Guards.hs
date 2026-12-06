@@ -274,8 +274,6 @@ arithAstToZ3 (unwrapParens -> expr) =
       arithAppToZ3 mModName name [arg1, arg2]
     (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
       arithAppToZ3 mModName name [l, r]
-    (Let _ _ e) ->
-      arithAstToZ3 e
     (NegApp _ e) ->
       (>>= mkUnaryMinus) <$> arithAstToZ3 e
     _ ->
