@@ -1,12 +1,10 @@
-{-# LANGUAGE DeriveFunctor #-}
 {-# LANGUAGE ExistentialQuantification #-}
 {-# LANGUAGE ViewPatterns #-}
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..), Source (..)) where
 
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
-import Data.List (singleton)
-import Data.Maybe (fromMaybe, isJust, mapMaybe, maybeToList)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
   qActName,
@@ -69,116 +67,101 @@ import Z3.Monad (
   mkUnaryMinus,
  )
 
--- | Reason for a condition being reported
+-- | Classification of a reported guard condition
 data Reason = Redundant | Unreachable
   deriving (Eq, Ord, Show)
 
--- | Wrapper for a source location
+{- | The source syntax node associated with a finding.
+
+The wrapped node may be a guard expression or a complete guarded right-hand
+side.
+-}
 data Source = forall a. (Pretty a, Show a) => Source a
 
 instance Show Source where
   show (Source e) = show e
 
-data Wrapper a
-  = WIdent (Stmt (Scoped SrcSpanInfo)) a
-  | WGuards (GuardedRhs (Scoped SrcSpanInfo)) [Wrapper a]
-  | WAnd (ScopedExp SrcSpanInfo) [Wrapper a]
-  | WOr (ScopedExp SrcSpanInfo) [Wrapper a]
-  deriving Functor
+data IntermediateAST
+  = Pure (ScopedExp SrcSpanInfo)
+  | Conj (Either (ScopedExp SrcSpanInfo) (GuardedRhs (Scoped SrcSpanInfo))) [IntermediateAST]
+  | Disj (ScopedExp SrcSpanInfo) [IntermediateAST]
 
--- | Returns the Z3 AST for a given wrapper
-wrapperToAST :: Wrapper a -> Z3 AST
-wrapperToAST wrapper =
-  case wrapperToASTMaybe wrapper of
+-- | Returns the Z3 AST for a given intermediate ast
+intermediateToAST :: IntermediateAST -> Z3 AST
+intermediateToAST intermediate =
+  case intermediateToASTMaybe intermediate of
     Just ast -> ast
-    Nothing -> mkBoolVar =<< mkStringSymbol (show (wrapperSource wrapper))
+    Nothing -> mkBoolVar =<< mkStringSymbol (show (intermediateSource intermediate))
   where
-    wrapperToASTMaybe :: Wrapper a -> Maybe (Z3 AST)
-    wrapperToASTMaybe (WIdent (Qualifier _ expr) _) =
-      case astToZ3 expr of
-        [] -> Nothing
-        expressions -> Just $ mkAnd =<< sequence expressions
-    wrapperToASTMaybe (WIdent _ _) = Nothing
-    wrapperToASTMaybe (WGuards _ ws) = combineConjunctions ws
-    wrapperToASTMaybe (WAnd _ ws) = combineConjunctions ws
-    wrapperToASTMaybe (WOr _ ws)
-      | all isTransformable ws = Just $ mkOr =<< mapM wrapperToAST ws
-      | otherwise = Nothing
+    intermediateToASTMaybe :: IntermediateAST -> Maybe (Z3 AST)
+    intermediateToASTMaybe (Pure expr) = astToZ3 expr
+    intermediateToASTMaybe (Conj _ ws) = combineConjunctions ws
+    intermediateToASTMaybe (Disj _ ws) = (mkOr <=< sequence) <$> mapM intermediateToASTMaybe ws
 
-    combineConjunctions :: [Wrapper a] -> Maybe (Z3 AST)
+    combineConjunctions :: [IntermediateAST] -> Maybe (Z3 AST)
     combineConjunctions [] = Just mkTrue
-    combineConjunctions ws
-      | all isTransformable ws = Just $ mkAnd =<< mapM wrapperToAST ws
-      | otherwise = Nothing
+    combineConjunctions ws = (mkAnd <=< sequence) <$> mapM intermediateToASTMaybe ws
 
-    isTransformable :: Wrapper a -> Bool
-    isTransformable = isJust . wrapperToASTMaybe
+-- | Returns the conditions checked individually for redundancy.
+intermediateArguments :: IntermediateAST -> [IntermediateAST]
+intermediateArguments intermediate@(Pure _) = [intermediate]
+intermediateArguments (Conj _ ws) = concatMap intermediateArguments ws
+intermediateArguments (Disj _ ws) = ws
 
--- | Returns the arguments of the wrapped application
-wrapperArguments :: Wrapper a -> [Wrapper a]
-wrapperArguments wrapper@(WIdent _ _) = [wrapper]
-wrapperArguments (WGuards _ ws) = concatMap wrapperArguments ws
-wrapperArguments (WAnd _ ws) = concatMap wrapperArguments ws
-wrapperArguments (WOr _ ws) = ws
-
--- | Fully expands WIdent expressions such that WIdent only holds simple Bool values
-expandWrapper :: Wrapper a -> Wrapper a
-expandWrapper original@(WIdent (Qualifier _ expr) value) =
+-- | Recursively expands supported conjunctions and disjunctions.
+expandIntermediateAST :: IntermediateAST -> IntermediateAST
+expandIntermediateAST original@(Pure expr) =
   fromMaybe original (unwrap expr)
   where
-    wrap condition =
-      expandWrapper $ WIdent (Qualifier (ann condition) condition) value
+    wrap = expandIntermediateAST . Pure
 
     unwrap source =
       case unwrapParens source of
         InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
-          Just $ WAnd source [wrap left, wrap right]
+          Just $ Conj (Left source) [wrap left, wrap right]
         InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "||")) right ->
-          Just $ WOr source [wrap left, wrap right]
+          Just $ Disj source [wrap left, wrap right]
         App _ (Var _ (qActName -> Just (Just "GHC.List", "and"))) (unwrapParens -> List _ conditions) ->
-          Just $ WAnd source (map wrap conditions)
+          Just $ Conj (Left source) (map wrap conditions)
         App _ (Var _ (qActName -> Just (Just "GHC.List", "or"))) (unwrapParens -> List _ conditions) ->
-          Just $ WOr source (map wrap conditions)
+          Just $ Disj source (map wrap conditions)
         _ -> Nothing
-expandWrapper original@(WIdent _ _) = original
-expandWrapper (WGuards s es) = WGuards s $ map expandWrapper es
-expandWrapper (WAnd s es) = WAnd s $ map expandWrapper es
-expandWrapper (WOr s es) = WOr s $ map expandWrapper es
+expandIntermediateAST (Conj s es) = Conj s $ map expandIntermediateAST es
+expandIntermediateAST (Disj s es) = Disj s $ map expandIntermediateAST es
 
--- | Returns the source ast for a wrapped expression
-wrapperSource :: Wrapper a -> Source
-wrapperSource (WIdent stmt _) = Source stmt
-wrapperSource (WGuards source _) = Source source
-wrapperSource (WAnd e _) = Source e
-wrapperSource (WOr e _) = Source e
+-- | Returns the source syntax node represented by an intermediate expression.
+intermediateSource :: IntermediateAST -> Source
+intermediateSource (Pure stmt) = Source stmt
+intermediateSource (Conj e _) = either Source Source e
+intermediateSource (Disj e _) = Source e
 
--- | Returns True when given expression represents a truthful value
-isWrappedTruthfulExpression :: Wrapper a -> Bool
+-- | Returns 'True' for literal truth conditions recognized by the detector.
+isWrappedTruthfulExpression :: IntermediateAST -> Bool
 isWrappedTruthfulExpression
-  (WIdent (Qualifier _ (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise")))) _) = True
+  (Pure (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise")))) = True
 isWrappedTruthfulExpression
-  (WIdent (Qualifier _ (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True")))) _) = True
+  (Pure (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True")))) = True
 isWrappedTruthfulExpression _ = False
 
 -- | Returns a list of redundant or unreachable guard conditions
-checkForRedundancy :: [Wrapper (Stmt (Scoped SrcSpanInfo))] -> IO [(Reason, Source)]
+checkForRedundancy :: [IntermediateAST] -> IO [(Reason, Source)]
 checkForRedundancy [] = pure []
 checkForRedundancy guards@(_ : _) = do
   case guards of
     [x] -> do
-      isTrue <- prove $ wrapperToAST $ expandWrapper x
+      isTrue <- prove $ intermediateToAST $ expandIntermediateAST x
 
       if isTrue
-        then return [(Redundant, wrapperSource x)]
+        then return [(Redundant, intermediateSource x)]
         else return []
-    xs -> checking (pure []) (map expandWrapper xs)
+    xs -> checking (pure []) (map expandIntermediateAST xs)
   where
-    checking :: Z3 [AST] -> [Wrapper (Stmt (Scoped SrcSpanInfo))] -> IO [(Reason, Source)]
+    checking :: Z3 [AST] -> [IntermediateAST] -> IO [(Reason, Source)]
     checking _ [] = pure []
     checking skippedNegatively (r : remaining) = do
       let
         known' = mkAnd =<< skippedNegatively
-        currentGuardNegated = mkNot =<< wrapperToAST r
+        currentGuardNegated = mkNot =<< intermediateToAST r
 
       results <- do
         guardIsSuperfluous <- prove $ do
@@ -186,27 +169,27 @@ checkForRedundancy guards@(_ : _) = do
           mkImplies known =<< currentGuardNegated
 
         if guardIsSuperfluous
-          then pure [(Unreachable, wrapperSource r)]
+          then pure [(Unreachable, intermediateSource r)]
           else do
             wholeDisjunctionIsRedundant <- case r of
-              WOr _ _ ->
+              Disj _ _ ->
                 prove $ do
                   known <- known'
-                  mkImplies known =<< wrapperToAST r
+                  mkImplies known =<< intermediateToAST r
               _ -> pure False
 
             if wholeDisjunctionIsRedundant
-              then pure [(Redundant, wrapperSource r)]
-              else flip witherM (wrapperArguments r) $ \c -> do
+              then pure [(Redundant, intermediateSource r)]
+              else flip witherM (intermediateArguments r) $ \c -> do
                 isRedundant <- prove $ do
                   known <- known'
-                  condition <- wrapperToAST c
+                  condition <- intermediateToAST c
                   case r of
-                    WOr _ _ -> mkImplies known =<< mkNot condition
+                    Disj _ _ -> mkImplies known =<< mkNot condition
                     _ -> mkImplies known condition
 
                 if isRedundant && not (isWrappedTruthfulExpression c)
-                  then pure $ Just (Redundant, wrapperSource c)
+                  then pure $ Just (Redundant, intermediateSource c)
                   else pure Nothing
 
       restResults <-
@@ -216,7 +199,12 @@ checkForRedundancy guards@(_ : _) = do
 
       return $ results ++ restResults
 
--- | Returns a list of redundant or unreachable guard conditions per definition
+{- | Finds redundant or unreachable guard conditions in a scoped Haskell module.
+
+The result contains only definitions for which at least one finding is proven.
+Each definition is paired with its name and the reported conditions, together
+with their 'Reason' and source syntax node.
+-}
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
   -> IO [(Name (Scoped SrcSpanInfo), [(Reason, Source)])]
@@ -230,7 +218,7 @@ detectRedundantGuardCondition mod' =
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule
   :: Module (Scoped SrcSpanInfo)
-  -> [(Name (Scoped SrcSpanInfo), [Wrapper (Stmt (Scoped SrcSpanInfo))])]
+  -> [(Name (Scoped SrcSpanInfo), [IntermediateAST])]
 extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
   where
     fromDecl (FunBind _ matches) = map fromMatch matches
@@ -247,15 +235,15 @@ extractFromModule _ = error "Unexpected module type at extractFromModule"
 -- | Extracts all guard qualifiers from a guarded rhs.
 extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
-  -> Maybe (Wrapper (Stmt (Scoped SrcSpanInfo)))
+  -> Maybe IntermediateAST
 extractGuardQualifiers g@(GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
     Just [] -> Nothing
     Just [x] -> Just x
-    Just xs -> Just $ WGuards g xs
+    Just xs -> Just $ Conj (Right g) xs
     Nothing -> Nothing
   where
-    extractQualifier stmt@(Qualifier _ _) = Just $ WIdent stmt stmt
+    extractQualifier (Qualifier _ e) = Just $ Pure e
     extractQualifier _ = Nothing
 
 -- | Returns the z3 variable name representing a scoped variable
@@ -320,13 +308,13 @@ arithAppToZ3 (Just "Data.List") "product" [unwrapParens -> List _ es] =
 arithAppToZ3 _ _ _ = Nothing
 
 -- | Computes the z3 ast for a given expression
-astToZ3 :: Show a => ScopedExp a -> [Z3 AST]
+astToZ3 :: Show a => ScopedExp a -> Maybe (Z3 AST)
 astToZ3 (unwrapParens -> expr) = case expr of
   (Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) ->
-    singleton mkTrue
+    Just mkTrue
   (Var _ (qActScopedName -> Just scopedName)) ->
     -- variable outside arithmetic comparison
-    singleton $ mkBoolVar =<< mkStringSymbol (scopedVarName scopedName)
+    Just $ mkBoolVar =<< mkStringSymbol (scopedVarName scopedName)
   (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
     -- application outside arithmetic comparison
     appToZ3 expr mModName name [arg]
@@ -335,19 +323,19 @@ astToZ3 (unwrapParens -> expr) = case expr of
     appToZ3 expr mModName name [l, r]
   (Con _ (qActName -> Just (Just "GHC.Types", "True"))) ->
     -- literal True
-    singleton mkTrue
+    Just mkTrue
   (Con _ (qActName -> Just (Just "GHC.Types", "False"))) ->
     -- literal False
-    singleton mkFalse
+    Just mkFalse
   (If _ cond t e) ->
     liftM3 (\a b c -> join $ liftM3 mkIte a b c) (astToZ3 cond) (astToZ3 t) (astToZ3 e)
-  _ -> []
+  _ -> Nothing
 
 -- | Computes the z3 ast for a given function or operator application
-appToZ3 :: Show a => ScopedExp a -> Maybe String -> String -> [ScopedExp a] -> [Z3 AST]
+appToZ3 :: Show a => ScopedExp a -> Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
 appToZ3 _ (Just "GHC.Classes") opName [l, r]
   | Just op <- lookup opName opMap =
-      maybeToList $ combineMaybeArithExprs False op l r
+      combineMaybeArithExprs False op l r
   where
     opMap = [("<", mkLt), ("<=", mkLe), (">", mkGt), (">=", mkGe), ("==", mkEq)]
 appToZ3 expr (Just "GHC.Classes") "&&" [l, r] =
@@ -355,19 +343,19 @@ appToZ3 expr (Just "GHC.Classes") "&&" [l, r] =
 appToZ3 expr (Just "GHC.Classes") "||" [l, r] =
   appToZ3 expr (Just "GHC.List") "or" [List (ann l) [l, r]]
 appToZ3 _ (Just "GHC.Classes") "/=" [l, r] =
-  maybeToList ((mkNot =<<) <$> combineMaybeArithExprs False mkEq l r)
+  (mkNot =<<) <$> combineMaybeArithExprs False mkEq l r
 appToZ3 _ (Just "GHC.Classes") "not" [e] =
   (>>= mkNot) <$> astToZ3 e
 appToZ3 _ (Just "GHC.List") "null" [ls] =
-  singleton $ do
+  Just $ do
     v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
 appToZ3 _ (Just "GHC.List") "and" [unwrapParens -> List _ es] =
-  concat $ mapM astToZ3 es
+  (mkAnd <=< sequence) <$> mapM astToZ3 es
 appToZ3 _ (Just "GHC.List") "or" [unwrapParens -> List _ es] =
-  singleton $ mkOr =<< mapM ((mkAnd <=< sequence) . astToZ3) es
+  (mkOr <=< sequence) <$> mapM astToZ3 es
 appToZ3 _ _ _ _ =
-  []
+  Nothing
 
 {- | Computes the z3 ast for a composition of two (arithmetic) expressions.
 |

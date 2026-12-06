@@ -3,6 +3,7 @@ autotool
 Bifunctor
 bimap
 concat
+Disj
 elems
 FCase
 finalise
