@@ -468,6 +468,14 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
+    it "should use partial information when full guard is invalid (positive)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4, isPrime t = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
     it "should correctly identity redundant sub-expression of disjunction" $ do
       let code =
             [SI.i|module Main where
