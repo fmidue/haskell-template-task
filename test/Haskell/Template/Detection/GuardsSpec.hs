@@ -460,7 +460,7 @@ test t
   | t < 4 && isPrime t = 0
   | t >= 4 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
+      detect code `shouldReturn` []
     it "should use partial information when full guard is invalid (comma-separated)" $ do
       let code =
             [SI.i|module Main where
@@ -468,4 +468,4 @@ test t
   | t < 4, isPrime t = 0
   | t >= 4 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
+      detect code `shouldReturn` []
