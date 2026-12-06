@@ -121,7 +121,7 @@ wrapperArguments :: Wrapper a -> [Wrapper a]
 wrapperArguments wrapper@(WIdent _ _) = [wrapper]
 wrapperArguments (WGuards _ ws) = concatMap wrapperArguments ws
 wrapperArguments (WAnd _ ws) = concatMap wrapperArguments ws
-wrapperArguments wrapper@(WOr _ _) = [wrapper]
+wrapperArguments (WOr _ ws) = ws
 
 -- | Fully expands WIdent expressions such that WIdent only holds simple Bool values
 expandWrapper :: Wrapper a -> Wrapper a
@@ -189,14 +189,27 @@ checkForRedundancy guards@(_ : _) = do
 
         if guardIsSuperfluous
           then pure [(Unreachable, wrapperSource r)]
-          else flip witherM (wrapperArguments r) $ \c -> do
-            isRedundant <- prove $ do
-              known <- known'
-              mkImplies known =<< wrapperToAST c
+          else do
+            wholeDisjunctionIsRedundant <- case r of
+              WOr _ _ ->
+                prove $ do
+                  known <- known'
+                  mkImplies known =<< wrapperToAST r
+              _ -> pure False
 
-            if isRedundant && not (isWrappedTruthfulExpression c)
-              then pure $ Just (Redundant, wrapperSource c)
-              else pure Nothing
+            if wholeDisjunctionIsRedundant
+              then pure [(Redundant, wrapperSource r)]
+              else flip witherM (wrapperArguments r) $ \c -> do
+                isRedundant <- prove $ do
+                  known <- known'
+                  condition <- wrapperToAST c
+                  case r of
+                    WOr _ _ -> mkImplies known =<< mkNot condition
+                    _ -> mkImplies known condition
+
+                if isRedundant && not (isWrappedTruthfulExpression c)
+                  then pure $ Just (Redundant, wrapperSource c)
+                  else pure Nothing
 
       restResults <-
         checking
