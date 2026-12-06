@@ -1,12 +1,10 @@
 {-# LANGUAGE DeriveFunctor #-}
 {-# LANGUAGE ExistentialQuantification #-}
-{-# LANGUAGE TupleSections #-}
 {-# LANGUAGE ViewPatterns #-}
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..), Source (..)) where
 
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
-import Data.Bifunctor (second)
 import Data.List (singleton)
 import Data.Maybe (fromMaybe, isJust, mapMaybe, maybeToList)
 import Haskell.Template.Detection.Helper (
@@ -99,7 +97,7 @@ wrapperToAST wrapper =
     wrapperToASTMaybe (WIdent (Qualifier _ expr) _) =
       case astToZ3 expr of
         [] -> Nothing
-        expressions -> Just $ mkAnd =<< mapM snd expressions
+        expressions -> Just $ mkAnd =<< sequence expressions
     wrapperToASTMaybe (WIdent _ _) = Nothing
     wrapperToASTMaybe (WGuards _ ws) = combineConjunctions ws
     wrapperToASTMaybe (WAnd _ ws) = combineConjunctions ws
@@ -269,9 +267,9 @@ listVarName :: ScopedExp () -> String
 listVarName expr = "::length_" ++ show expr
 
 -- | Computes the z3 ast for a given expression inside an arithmetical expression
-arithAstToZ3 :: Show a => ScopedExp a -> Maybe (ScopedExp a, Z3 AST)
+arithAstToZ3 :: Show a => ScopedExp a -> Maybe (Z3 AST)
 arithAstToZ3 (unwrapParens -> expr) =
-  (expr,) <$> case expr of
+  case expr of
     ( Var
         _
         ( qActScopedName ->
@@ -289,9 +287,9 @@ arithAstToZ3 (unwrapParens -> expr) =
     (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
       arithAppToZ3 mModName name [l, r]
     (Let _ _ e) ->
-      snd <$> arithAstToZ3 e
+      arithAstToZ3 e
     (NegApp _ e) ->
-      (mkUnaryMinus <=< snd) <$> arithAstToZ3 e
+      (>>= mkUnaryMinus) <$> arithAstToZ3 e
     _ ->
       Nothing
 
@@ -316,19 +314,19 @@ arithAppToZ3 (Just "GHC.List") "length" [ls] = Just $ do
   assert =<< mkGe v =<< mkInteger 0
   return v
 arithAppToZ3 (Just "Data.List") "sum" [unwrapParens -> List _ es] =
-  (mkAdd <=< sequence) <$> mapM (fmap snd . arithAstToZ3) es
+  (mkAdd <=< sequence) <$> mapM arithAstToZ3 es
 arithAppToZ3 (Just "Data.List") "product" [unwrapParens -> List _ es] =
-  (mkMul <=< sequence) <$> mapM (fmap snd . arithAstToZ3) es
+  (mkMul <=< sequence) <$> mapM arithAstToZ3 es
 arithAppToZ3 _ _ _ = Nothing
 
 -- | Computes the z3 ast for a given expression
-astToZ3 :: Show a => ScopedExp a -> [(ScopedExp a, Z3 AST)]
+astToZ3 :: Show a => ScopedExp a -> [Z3 AST]
 astToZ3 (unwrapParens -> expr) = case expr of
   (Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) ->
-    singleton (expr, mkTrue)
+    singleton mkTrue
   (Var _ (qActScopedName -> Just scopedName)) ->
     -- variable outside arithmetic comparison
-    singleton $ (expr,) $ mkBoolVar =<< mkStringSymbol (scopedVarName scopedName)
+    singleton $ mkBoolVar =<< mkStringSymbol (scopedVarName scopedName)
   (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
     -- application outside arithmetic comparison
     appToZ3 expr mModName name [arg]
@@ -337,38 +335,37 @@ astToZ3 (unwrapParens -> expr) = case expr of
     appToZ3 expr mModName name [l, r]
   (Con _ (qActName -> Just (Just "GHC.Types", "True"))) ->
     -- literal True
-    singleton (expr, mkTrue)
+    singleton mkTrue
   (Con _ (qActName -> Just (Just "GHC.Types", "False"))) ->
     -- literal False
-    singleton (expr, mkFalse)
+    singleton mkFalse
   (If _ cond t e) ->
-    map (expr,) $
-      liftM3 (\(_, a) (_, b) (_, c) -> join $ liftM3 mkIte a b c) (astToZ3 cond) (astToZ3 t) (astToZ3 e)
+    liftM3 (\a b c -> join $ liftM3 mkIte a b c) (astToZ3 cond) (astToZ3 t) (astToZ3 e)
   _ -> []
 
 -- | Computes the z3 ast for a given function or operator application
-appToZ3 :: Show a => ScopedExp a -> Maybe String -> String -> [ScopedExp a] -> [(ScopedExp a, Z3 AST)]
-appToZ3 expr (Just "GHC.Classes") opName [l, r]
+appToZ3 :: Show a => ScopedExp a -> Maybe String -> String -> [ScopedExp a] -> [Z3 AST]
+appToZ3 _ (Just "GHC.Classes") opName [l, r]
   | Just op <- lookup opName opMap =
-      map (expr,) $ maybeToList $ combineMaybeArithExprs False op l r
+      maybeToList $ combineMaybeArithExprs False op l r
   where
     opMap = [("<", mkLt), ("<=", mkLe), (">", mkGt), (">=", mkGe), ("==", mkEq)]
 appToZ3 expr (Just "GHC.Classes") "&&" [l, r] =
   appToZ3 expr (Just "GHC.List") "and" [List (ann l) [l, r]]
 appToZ3 expr (Just "GHC.Classes") "||" [l, r] =
   appToZ3 expr (Just "GHC.List") "or" [List (ann l) [l, r]]
-appToZ3 expr (Just "GHC.Classes") "/=" [l, r] =
-  map (expr,) $ maybeToList ((mkNot =<<) <$> combineMaybeArithExprs False mkEq l r)
-appToZ3 expr (Just "GHC.Classes") "not" [e] =
-  (expr,) . (mkNot <=< snd) <$> astToZ3 e
-appToZ3 expr (Just "GHC.List") "null" [ls] =
-  singleton $ (expr,) $ do
+appToZ3 _ (Just "GHC.Classes") "/=" [l, r] =
+  maybeToList ((mkNot =<<) <$> combineMaybeArithExprs False mkEq l r)
+appToZ3 _ (Just "GHC.Classes") "not" [e] =
+  (>>= mkNot) <$> astToZ3 e
+appToZ3 _ (Just "GHC.List") "null" [ls] =
+  singleton $ do
     v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
 appToZ3 _ (Just "GHC.List") "and" [unwrapParens -> List _ es] =
   concat $ mapM astToZ3 es
-appToZ3 expr (Just "GHC.List") "or" [unwrapParens -> List _ es] =
-  singleton $ (expr,) $ mkOr =<< mapM (mkAnd <=< (mapM snd . astToZ3)) es
+appToZ3 _ (Just "GHC.List") "or" [unwrapParens -> List _ es] =
+  singleton $ mkOr =<< mapM ((mkAnd <=< sequence) . astToZ3) es
 appToZ3 _ _ _ _ =
   []
 
@@ -377,9 +374,9 @@ appToZ3 _ _ _ _ =
 | Only returns `Just` when both expressions are arithmetic expressions.
 -}
 combineMaybeArithExprs :: Show a => Bool -> (AST -> AST -> Z3 AST) -> ScopedExp a -> ScopedExp a -> Maybe (Z3 AST)
-combineMaybeArithExprs onInt f l r = liftM2 (\(_, a) (_, b) -> join $ liftM2 f a b) (toZ3 l) (toZ3 r)
+combineMaybeArithExprs onInt f l r = liftM2 (\a b -> join $ liftM2 f a b) (toZ3 l) (toZ3 r)
   where
-    toZ3 v = second (if onInt then (mkReal2Int =<<) else id) <$> arithAstToZ3 v
+    toZ3 v = (if onInt then (mkReal2Int =<<) else id) <$> arithAstToZ3 v
 
 -- | Tries to prove if a given proposition in form of a z3 ast is valid. Returns `True` when it's certain.
 prove :: Z3 AST -> IO Bool
