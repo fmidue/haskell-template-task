@@ -468,3 +468,11 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
+    it "should correctly identity redundant sub-expression of disjunction" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t <= 3 || t >= 5 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t <= 3")])]
