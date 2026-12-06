@@ -4,7 +4,7 @@ module Haskell.Template.Detection.GuardsSpec where
 
 import Data.Bifunctor (Bifunctor (second), bimap)
 import qualified Data.String.Interpolate as SI (i)
-import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
+import Haskell.Template.Detection.Guards (Reason (..), Source (..), detectRedundantGuardCondition)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldReturn)
@@ -14,7 +14,7 @@ detect code = case parse code of
   ParseOk mod' -> do
     baseEnv <- loadBase
     redundant <- detectRedundantGuardCondition $ annotate baseEnv mod'
-    pure $ map (bimap prettyPrint (map (second prettyPrint))) redundant
+    pure $ map (bimap prettyPrint (map (second (\(Source e) -> prettyPrint e)))) redundant
   _ -> fail "failed to parse program"
 
 spec :: Spec
@@ -388,8 +388,7 @@ test t
   | t < 0 && t >= 0 = 0
   | t < 10 = 2
 |]
-      -- this result is weird because the whole conjunction is unreachable and not the two arguments
-      detect code `shouldReturn` [("test", [(Unreachable, "t < 0"), (Unreachable, "t >= 0")])]
+      detect code `shouldReturn` [("test", [(Unreachable, "t < 0 && t >= 0")])]
     it "should mark all following conditions as unreachable if already exhaustive" $ do
       let code =
             [SI.i|module Main where
