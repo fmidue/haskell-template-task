@@ -8,7 +8,7 @@ module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason 
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
 import Data.Bifunctor (second)
 import Data.List (singleton)
-import Data.Maybe (fromJust, fromMaybe, isJust, mapMaybe, maybeToList)
+import Data.Maybe (fromMaybe, isJust, mapMaybe, maybeToList)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
   qActName,
@@ -271,7 +271,7 @@ listVarName expr = "::length_" ++ show expr
 -- | Computes the z3 ast for a given expression inside an arithmetical expression
 arithAstToZ3 :: Show a => ScopedExp a -> Maybe (ScopedExp a, Z3 AST)
 arithAstToZ3 (unwrapParens -> expr) =
-  (expr,) <$> case unwrapParens expr of
+  (expr,) <$> case expr of
     ( Var
         _
         ( qActScopedName ->
@@ -349,11 +349,10 @@ astToZ3 (unwrapParens -> expr) = case expr of
 -- | Computes the z3 ast for a given function or operator application
 appToZ3 :: Show a => ScopedExp a -> Maybe String -> String -> [ScopedExp a] -> [(ScopedExp a, Z3 AST)]
 appToZ3 expr (Just "GHC.Classes") opName [l, r]
-  | opName `elem` map fst opMap =
+  | Just op <- lookup opName opMap =
       map (expr,) $ maybeToList $ combineMaybeArithExprs False op l r
   where
     opMap = [("<", mkLt), ("<=", mkLe), (">", mkGt), (">=", mkGe), ("==", mkEq)]
-    op = fromJust $ lookup opName opMap
 appToZ3 expr (Just "GHC.Classes") "&&" [l, r] =
   appToZ3 expr (Just "GHC.List") "and" [List (ann l) [l, r]]
 appToZ3 expr (Just "GHC.Classes") "||" [l, r] =
