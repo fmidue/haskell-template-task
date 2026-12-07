@@ -272,7 +272,7 @@ test t
   | t >= 4 = 1
   | t >= 9 = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Unreachable, "t >= 9")])]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "t >= 9")])]
     it "should mark every condition redundant after otherwise" $ do
       let code =
             [SI.i|module Main where
@@ -281,7 +281,7 @@ test t
   | otherwise = 1
   | t >= 9 = 2
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "t >= 9")])]
+      detect code `shouldReturn` [("test", [(Vacuous, "t >= 9")])]
     it "should mark a repeated otherwise redundant" $ do
       let code =
             [SI.i|module Main where
@@ -290,8 +290,8 @@ test t
   | otherwise = 1
   | otherwise = 2
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "otherwise")])]
-    it "should also mark otherwise as unreachable when previous conditions are exhaustive" $ do
+      detect code `shouldReturn` [("test", [(Vacuous, "otherwise")])]
+    it "should also mark otherwise as vacuous when previous conditions are exhaustive" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -299,7 +299,7 @@ test t
   | t >= 4 = 1
   | otherwise = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Unreachable, "otherwise")])]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "otherwise")])]
     it "should treat True like otherwise" $ do
       let code =
             [SI.i|module Main where
@@ -308,7 +308,7 @@ test t
   | True = 1
 |]
       detect code `shouldReturn` []
-    it "should mark True unreachable when previous conditions are exhaustive" $ do
+    it "should mark True as vacuous when previous conditions are exhaustive" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -316,7 +316,7 @@ test t
   | t >= 4 = 1
   | True = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Unreachable, "True")])]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "True")])]
     it "should find redundant disjunction in guard" $ do
       let code =
             [SI.i|module Main where
@@ -341,7 +341,7 @@ test t
   | True = 1
   | t >= 9 = 2
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "t >= 9")])]
+      detect code `shouldReturn` [("test", [(Vacuous, "t >= 9")])]
     it "should mark a repeated True redundant" $ do
       let code =
             [SI.i|module Main where
@@ -350,7 +350,7 @@ test t
   | True = 1
   | True = 2
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "True")])]
+      detect code `shouldReturn` [("test", [(Vacuous, "True")])]
     it "correctly handles skipped False guard" $ do
       let code =
             [SI.i|module Main where
@@ -359,7 +359,7 @@ test t
   | t < 1 = 1
   | t < 10 = 2
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "False")])]
+      detect code `shouldReturn` [("test", [(Vacuous, "False")])]
     it "should report redundant conditions when single guard is exhaustive" $ do
       let code =
             [SI.i|module Main where
@@ -372,7 +372,7 @@ test t | t < 0 || t >= 0 = 0
 test t | True = 0
 |]
       detect code `shouldNotReturn` [("test", [(Redundant, "True")])]
-    it "should report unreachable guard between other guards" $ do
+    it "should report a never-satisfied guard between other guards" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -380,16 +380,16 @@ test t
   | False = 1
   | t < 10 = 2
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "False")])]
-    it "should report unreachable guard (non-trivial)" $ do
+      detect code `shouldReturn` [("test", [(Vacuous, "False")])]
+    it "should report a vacuous guard (non-trivial)" $ do
       let code =
             [SI.i|module Main where
 test t
   | t < 0 && t >= 0 = 0
   | t < 10 = 2
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "t < 0 && t >= 0")])]
-    it "should mark all following conditions as unreachable if already exhaustive" $ do
+      detect code `shouldReturn` [("test", [(Vacuous, "t < 0 && t >= 0")])]
+    it "should mark all following conditions as vacuous if already exhaustive" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -397,8 +397,8 @@ test t
   | t < 10 = 2
   | t < 20 = 3
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "t < 10"), (Unreachable, "t < 20")])]
-    it "should mark identical guard as unreachable" $ do
+      detect code `shouldReturn` [("test", [(Vacuous, "t < 10"), (Vacuous, "t < 20")])]
+    it "should mark identical guard as vacuous" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -406,7 +406,7 @@ test t
   | t < 10 = 2
   | t < 20 = 3
 |]
-      detect code `shouldReturn` [("test", [(Unreachable, "t < 10")])]
+      detect code `shouldReturn` [("test", [(Vacuous, "t < 10")])]
     it "should mark superfluous rows" $ do
       let code =
             [SI.i|module Main where
@@ -416,7 +416,7 @@ scene t
   | t < 1 = 2
   | otherwise = 3
 |]
-      detect code `shouldReturn` [("scene", [(Unreachable, "t < 1")])]
+      detect code `shouldReturn` [("scene", [(Vacuous, "t < 1")])]
     it "correctly works with lists" $ do
       let code =
             [SI.i|module Main where
@@ -426,7 +426,7 @@ f list
   | length list == 1 = False
   | otherwise = False
 |]
-      detect code `shouldReturn` [("f", [(Redundant, "length list == 1"), (Unreachable, "otherwise")])]
+      detect code `shouldReturn` [("f", [(Redundant, "length list == 1"), (Vacuous, "otherwise")])]
     it "correctly works with lists" $ do
       let code =
             [SI.i|module Main where

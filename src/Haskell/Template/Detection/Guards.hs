@@ -66,7 +66,7 @@ import Z3.Monad (
  )
 
 -- | Classification of a reported guard condition
-data Reason = Redundant | Unreachable
+data Reason = Redundant | Vacuous
   deriving (Eq, Ord, Show)
 
 {- | The source syntax node associated with a finding.
@@ -137,7 +137,7 @@ isWrappedTruthfulExpression
   (Pure (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True")))) = True
 isWrappedTruthfulExpression _ = False
 
--- | Returns a list of redundant or unreachable guard conditions
+-- | Returns a list of redundant or vacuous guards or guard conditions
 checkForRedundancy :: [IntermediateAST] -> IO [(Reason, Source)]
 checkForRedundancy = checking (pure []) . map expandIntermediateAST
   where
@@ -156,7 +156,7 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
           mkImplies known =<< currentGuardNegated
 
         if guardIsSuperfluous
-          then pure [(Unreachable, currentGuardSource)]
+          then pure [(Vacuous, currentGuardSource)]
           else do
             wholeDisjunctionIsRedundant <- case r of
               Disj _ _ ->
@@ -186,7 +186,7 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
 
       return $ results ++ restResults
 
-{- | Finds redundant or unreachable guard conditions in a scoped Haskell module.
+{- | Finds redundant or vacuous guards or guard conditions in a scoped Haskell module.
 
 The result contains only definitions for which at least one finding is proven.
 Each definition is paired with its name and the reported conditions, together
