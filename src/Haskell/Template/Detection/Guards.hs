@@ -139,16 +139,7 @@ isWrappedTruthfulExpression _ = False
 
 -- | Returns a list of redundant or unreachable guard conditions
 checkForRedundancy :: [IntermediateAST] -> IO [(Reason, Source)]
-checkForRedundancy [] = pure []
-checkForRedundancy guards@(_ : _) = do
-  case guards of
-    [x] -> do
-      isTrue <- prove $ intermediateToAST $ expandIntermediateAST x
-
-      if isTrue
-        then return [(Redundant, intermediateSource x)]
-        else return []
-    xs -> checking (pure []) (map expandIntermediateAST xs)
+checkForRedundancy = checking (pure []) . map expandIntermediateAST
   where
     checking :: Z3 [AST] -> [IntermediateAST] -> IO [(Reason, Source)]
     checking _ [] = pure []
