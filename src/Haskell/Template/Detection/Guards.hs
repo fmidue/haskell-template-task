@@ -155,7 +155,9 @@ checkForRedundancy guards@(_ : _) = do
     checking skippedNegatively (r : remaining) = do
       let
         known' = mkAnd =<< skippedNegatively
-        currentGuardNegated = mkNot =<< intermediateToAST r
+        currentGuard = intermediateToAST r
+        currentGuardNegated = mkNot =<< currentGuard
+        currentGuardSource = intermediateSource r
 
       results <- do
         guardIsSuperfluous <- prove $ do
@@ -163,17 +165,17 @@ checkForRedundancy guards@(_ : _) = do
           mkImplies known =<< currentGuardNegated
 
         if guardIsSuperfluous
-          then pure [(Unreachable, intermediateSource r)]
+          then pure [(Unreachable, currentGuardSource)]
           else do
             wholeDisjunctionIsRedundant <- case r of
               Disj _ _ ->
                 prove $ do
                   known <- known'
-                  mkImplies known =<< intermediateToAST r
+                  mkImplies known =<< currentGuard
               _ -> pure False
 
             if wholeDisjunctionIsRedundant
-              then pure [(Redundant, intermediateSource r)]
+              then pure [(Redundant, currentGuardSource)]
               else flip witherM (intermediateArguments r) $ \c -> do
                 isRedundant <- prove $ do
                   known <- known'
