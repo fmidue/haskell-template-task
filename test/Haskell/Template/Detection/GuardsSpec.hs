@@ -552,7 +552,7 @@ test
       let code =
             [SI.i|module Main where
 test t
-  | let x = 3, t < 3 = 0
-  | x >= 3 = 1
+  | let x = 3, t < x = 0
+  | t >= 3 = 1
 |]
       detect code `shouldReturn` []
