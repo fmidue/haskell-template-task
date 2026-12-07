@@ -564,3 +564,13 @@ test t
   | t >= 3 = 1
 |]
       detect code `shouldReturn` []
+    it "should preserve fractional division in rational guards" $ do
+      let code =
+            [SI.i|module Main where
+f :: Rational -> Int
+f x
+  | x > 1 / 2 = 0
+  | x <= 0    = 1
+  | otherwise = 2
+|]
+      detect code `shouldReturn` []
