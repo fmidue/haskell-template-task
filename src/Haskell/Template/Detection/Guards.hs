@@ -147,35 +147,29 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
     checking _ [] = pure []
     checking skippedNegatively (r : remaining) = do
       let
-        known' = mkAnd =<< skippedNegatively
+        known = mkAnd =<< skippedNegatively
         currentGuard = intermediateToAST r
         currentGuardNegated = mkNot =<< currentGuard
         currentGuardSource = intermediateSource r
 
       results <- do
-        guardIsSuperfluous <- prove $ do
-          known <- known'
-          mkImplies known =<< currentGuardNegated
+        guardIsSuperfluous <- prove $ join $ mkImplies <$> known <*> currentGuardNegated
 
         if guardIsSuperfluous
           then pure [(Vacuous, currentGuardSource)]
           else do
             wholeDisjunctionIsRedundant <- case r of
-              Disj _ _ ->
-                prove $ do
-                  known <- known'
-                  mkImplies known =<< currentGuard
+              Disj _ _ -> prove $ join $ mkImplies <$> known <*> currentGuard
               _ -> pure False
 
             if wholeDisjunctionIsRedundant
               then pure [(Redundant, currentGuardSource)]
               else flip witherM (intermediateArguments r) $ \c -> do
-                isRedundant <- prove $ do
-                  known <- known'
-                  condition <- intermediateToAST c
+                let condition = intermediateToAST c
+                isRedundant <- prove $ join $
                   case r of
-                    Disj _ _ -> mkImplies known =<< mkNot condition
-                    _ -> mkImplies known condition
+                    Disj _ _ -> mkImplies <$> known <*> mkNot condition
+                    _ -> mkImplies <$> known <*> condition
 
                 if isRedundant && not (isWrappedTruthfulExpression c)
                   then pure $ Just (Redundant, intermediateSource c)
@@ -361,10 +355,7 @@ combineMaybeArithExprs onInt f l r = liftM2 (\a b -> join $ liftM2 f a b) (toZ3 
 prove :: Z3 AST -> IO Bool
 prove prop = do
   res <- evalZ3 $ do
-    p <- prop
-
-    assert =<< mkNot p
-
+    assert =<< mkNot =<< prop
     check
   case res of
     Unsat -> pure True
