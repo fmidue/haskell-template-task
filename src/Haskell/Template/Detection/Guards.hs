@@ -168,7 +168,7 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
                 let condition = intermediateToAST c
                 isRedundant <- prove $ join $
                   case r of
-                    Disj _ _ -> mkImplies <$> known <*> mkNot condition
+                    Disj _ _ -> mkImplies <$> known <*> (mkNot =<< condition)
                     _ -> mkImplies <$> known <*> condition
 
                 if isRedundant && not (isWrappedTruthfulExpression c)
