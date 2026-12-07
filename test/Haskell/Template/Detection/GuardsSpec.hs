@@ -7,7 +7,7 @@ import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
-import Test.Hspec (Spec, describe, it, shouldReturn)
+import Test.Hspec (Spec, describe, it, shouldNotReturn, shouldReturn)
 
 detect :: String -> IO [(String, [(Reason, String)])]
 detect code = case parse code of
@@ -366,12 +366,12 @@ test t
 test t | t < 0 || t >= 0 = 0
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t < 0 || t >= 0")])]
-    it "should report redundant conditions when single guard is exhaustive (True)" $ do
+    it "doesn't report True as redundant when it's the sole condition in a single guard" $ do
       let code =
             [SI.i|module Main where
 test t | True = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "True")])]
+      detect code `shouldNotReturn` [("test", [(Redundant, "True")])]
     it "should report unreachable guard between other guards" $ do
       let code =
             [SI.i|module Main where
@@ -484,3 +484,9 @@ test t
   | t <= 3 || t >= 5 = 1
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t <= 3")])]
+    it "should correctly identity redundant disjunct in single guard" $ do
+      let code =
+            [SI.i|module Main where
+test t | t /= t || t > 5 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t /= t")])]
