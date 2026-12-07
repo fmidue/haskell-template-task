@@ -444,6 +444,14 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
+    it "should ignore the whole guard when False is matched against True" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4, False <- True = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldReturn` []
     it "should completely ignore let-expressions" $ do
       let code =
             [SI.i|module Main where
@@ -460,11 +468,27 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
+    it "should use partial information when full guard contains a let-expression" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 && (let p = True in p) = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldReturn` []
     it "should use partial information when full guard is invalid (comma-separated)" $ do
       let code =
             [SI.i|module Main where
 test t
   | t < 4, isPrime t = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldReturn` []
+    it "should use partial information when full guard contains a let-expression (comma-separated)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4, (let p = True in p) = 0
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
@@ -474,6 +498,14 @@ test t
 test t
   | t < 4 = 0
   | t >= 4, isPrime t = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
+    it "should use partial information when current guard contains a let-expression" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 = 0
+  | t >= 4, (let p = True in p) = 1
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
     it "should correctly identity redundant sub-expression of disjunction" $ do
@@ -490,3 +522,11 @@ test t
 test t | t /= t || t > 5 = 0
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t /= t")])]
+    it "could also report redundant disjunct here (partial information)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 4 || isPrime t = 0
+  | t >= 4 = 1
+|]
+      detect code `shouldNotReturn` [("test", [(Redundant, "t >= 4")])]
