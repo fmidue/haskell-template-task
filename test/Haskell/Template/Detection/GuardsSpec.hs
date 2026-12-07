@@ -583,3 +583,13 @@ f x
   | (x >= 0 || x > 10) && x < 20 = 1
 |]
       detect code `shouldReturn` [("f", [(Redundant, "(x >= 0 || x > 10)")])]
+    it "doesn't detect all vacuous guards when div is used" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t
+  | t <= 0 = 0
+  | t `div` 1 >= 1 = 1
+  | otherwise = 2
+|]
+      detect code `shouldReturn` []
