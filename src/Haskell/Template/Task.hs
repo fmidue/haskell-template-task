@@ -497,6 +497,7 @@ forbiddenLanguageExtensions =
   , E.EnableExtension E.PatternSynonyms
   , E.EnableExtension E.ForeignFunctionInterface
   , E.EnableExtension E.MultiWayIf
+  , E.EnableExtension E.RecursiveDo
   , E.UnknownExtension "Haskell98"
   , E.UnknownExtension "Haskell2010"  -- these two are probably on-by-default in the GHC used, though,
   , E.UnknownExtension "GHC2021"      -- in which case forbidding them does not have the desired effect
