@@ -574,3 +574,12 @@ f x
   | otherwise = 2
 |]
       detect code `shouldReturn` []
+    it "does not report a disjunct as redundant inside a conjunction" $ do
+      let code =
+            [SI.i|module Main where
+f :: Integer -> Integer
+f x
+  | x < 0 = 0
+  | (x >= 0 || x > 10) && x < 20 = 1
+|]
+      detect code `shouldReturn` [("f", [(Redundant, "(x >= 0 || x > 10)")])]
