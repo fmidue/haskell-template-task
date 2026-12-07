@@ -1,7 +1,6 @@
-{-# LANGUAGE ExistentialQuantification #-}
 {-# LANGUAGE ViewPatterns #-}
 
-module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..), Source (..)) where
+module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
 import Data.Maybe (fromMaybe, mapMaybe)
@@ -21,7 +20,6 @@ import Language.Haskell.Exts (
   Module (Module),
   Name (..),
   Pat (PVar),
-  Pretty,
   Rhs (GuardedRhss, UnGuardedRhs),
   SrcSpanInfo,
   Stmt (Qualifier),
@@ -73,13 +71,9 @@ data Reason = Redundant | Unreachable
 
 {- | The source syntax node associated with a finding.
 
-The wrapped node may be a guard expression or a complete guarded right-hand
-side.
+The wrapped node may be a guard expression or a complete guard.
 -}
-data Source = forall a. (Pretty a, Show a) => Source a
-
-instance Show Source where
-  show (Source e) = show e
+type Source = Either (ScopedExp SrcSpanInfo) (GuardedRhs (Scoped SrcSpanInfo))
 
 data IntermediateAST
   = Pure (ScopedExp SrcSpanInfo)
@@ -91,7 +85,7 @@ intermediateToAST :: IntermediateAST -> Z3 AST
 intermediateToAST intermediate =
   case intermediateToASTMaybe intermediate of
     Just ast -> ast
-    Nothing -> mkBoolVar =<< mkStringSymbol (show (intermediateSource intermediate))
+    Nothing -> mkBoolVar =<< mkStringSymbol (either show show (intermediateSource intermediate))
   where
     intermediateToASTMaybe :: IntermediateAST -> Maybe (Z3 AST)
     intermediateToASTMaybe (Pure expr) = astToZ3 expr
@@ -131,9 +125,9 @@ expandIntermediateAST (Disj s es) = Disj s $ map expandIntermediateAST es
 
 -- | Returns the source syntax node represented by an intermediate expression.
 intermediateSource :: IntermediateAST -> Source
-intermediateSource (Pure stmt) = Source stmt
-intermediateSource (Conj e _) = either Source Source e
-intermediateSource (Disj e _) = Source e
+intermediateSource (Pure stmt) = Left stmt
+intermediateSource (Conj e _) = e
+intermediateSource (Disj e _) = Left e
 
 -- | Returns 'True' for literal truth conditions recognized by the detector.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
