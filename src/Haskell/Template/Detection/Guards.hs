@@ -85,16 +85,18 @@ intermediateToAST :: IntermediateAST -> Z3 AST
 intermediateToAST intermediate =
   case intermediateToASTMaybe intermediate of
     Just ast -> ast
-    Nothing -> mkBoolVar =<< mkStringSymbol (either show show (intermediateSource intermediate))
+    Nothing -> case intermediateSource intermediate of
+      Left expr -> unknownExpressionToAST expr
+      Right source -> mkBoolVar =<< mkStringSymbol (show source)
   where
     intermediateToASTMaybe :: IntermediateAST -> Maybe (Z3 AST)
     intermediateToASTMaybe (Pure expr) = astToZ3 expr
     intermediateToASTMaybe (Conj _ ws) = combineConjunctions ws
-    intermediateToASTMaybe (Disj _ ws) = (mkOr <=< sequence) <$> mapM intermediateToASTMaybe ws
+    intermediateToASTMaybe (Disj _ ws) = Just $ mkOr =<< mapM intermediateToAST ws
 
     combineConjunctions :: [IntermediateAST] -> Maybe (Z3 AST)
     combineConjunctions [] = Just mkTrue
-    combineConjunctions ws = (mkAnd <=< sequence) <$> mapM intermediateToASTMaybe ws
+    combineConjunctions ws = Just $ mkAnd =<< mapM intermediateToAST ws
 
 -- | Returns the conditions checked individually for redundancy.
 intermediateArguments :: IntermediateAST -> [IntermediateAST]
@@ -330,7 +332,7 @@ appToZ3 expr (Just "GHC.Classes") "||" [l, r] =
 appToZ3 _ (Just "GHC.Classes") "/=" [l, r] =
   (mkNot =<<) <$> combineMaybeArithExprs False mkEq l r
 appToZ3 _ (Just "GHC.Classes") "not" [e] =
-  (>>= mkNot) <$> astToZ3 e
+  Just $ mkNot =<< fromMaybe (unknownExpressionToAST $ unwrapParens e) (astToZ3 e)
 appToZ3 _ (Just "GHC.List") "null" [ls] =
   Just $ do
     v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
@@ -341,6 +343,10 @@ appToZ3 _ (Just "GHC.List") "or" [unwrapParens -> List _ es] =
   (mkOr <=< sequence) <$> mapM astToZ3 es
 appToZ3 _ _ _ _ =
   Nothing
+
+-- | Represents an unsupported expression as a symbolic Boolean.
+unknownExpressionToAST :: Show a => ScopedExp a -> Z3 AST
+unknownExpressionToAST expr = mkBoolVar =<< mkStringSymbol (show $ void expr)
 
 {- | Computes the z3 ast for a composition of two (arithmetic) expressions.
 |

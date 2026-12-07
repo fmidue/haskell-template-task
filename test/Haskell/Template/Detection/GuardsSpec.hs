@@ -522,14 +522,14 @@ test t
 test t | t /= t || t > 5 = 0
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t /= t")])]
-    it "could also report redundant disjunct here (partial information)" $ do
+    it "should report redundant disjunct here (partial information)" $ do
       let code =
             [SI.i|module Main where
 test t
   | t < 4 || isPrime t = 0
   | t >= 4 = 1
 |]
-      detect code `shouldNotReturn` [("test", [(Redundant, "t >= 4")])]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
     it "should still find redundant conditions when unknown values are used" $ do
       let code =
             [SI.i|module Main where
