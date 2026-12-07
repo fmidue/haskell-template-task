@@ -273,7 +273,7 @@ test t
   | t >= 9 = 2
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "t >= 9")])]
-    it "should mark every condition redundant after otherwise" $ do
+    it "should mark every condition vacuous after otherwise" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -282,7 +282,7 @@ test t
   | t >= 9 = 2
 |]
       detect code `shouldReturn` [("test", [(Vacuous, "t >= 9")])]
-    it "should mark a repeated otherwise redundant" $ do
+    it "should mark a repeated otherwise vacuous" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -333,7 +333,7 @@ test t
   | t >= 3 || t >= 5 = 1
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t >= 3 || t >= 5")])]
-    it "should mark every condition redundant after True" $ do
+    it "should mark every condition vacuous after True" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -342,7 +342,7 @@ test t
   | t >= 9 = 2
 |]
       detect code `shouldReturn` [("test", [(Vacuous, "t >= 9")])]
-    it "should mark a repeated True redundant" $ do
+    it "should mark a repeated True vacuous" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -460,7 +460,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard is invalid" $ do
+    it "should use partial information when full guard contains unknown values" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -476,7 +476,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard is invalid (comma-separated)" $ do
+    it "should use partial information when full guard contains unknown values (comma-separated)" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -492,7 +492,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard is invalid (positive)" $ do
+    it "should use partial information when full guard contains unknown values (positive)" $ do
       let code =
             [SI.i|module Main where
 test t
