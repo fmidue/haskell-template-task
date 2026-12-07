@@ -913,7 +913,13 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
   Right result' -> handleResult result'
   Left (WontCompile msgs) -> handleError $ string
     $ intercalate "\n" $ amount
-      $ map (enhanceErrorMsgWithAdditionalInfos . editFeedback . formatHyperlinks) $ filterWerrors msgs
+      $ map 
+        ( enhanceErrorMsgWithAdditionalInfos
+        . editFeedback
+        . stripWarningFlags
+        . formatHyperlinks
+        )
+         $ filterWerrors msgs
   Left err -> reject $
     vcat ["An unexpected error occurred.",
           "This is usually not caused by a fault within your submission.",
@@ -926,23 +932,23 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
       -- issue filed at: https://github.com/haskell-hint/hint/issues/83
       [x | GhcError x <- xs
          , x /= "<no location info>: error: \nFailing due to -Werror."]
-    -- This fixes the broken formatting of terminal hyperlinks in an error message
+    -- Keep the diagnostic code rather than the URL used by terminal hyperlinks.
     formatHyperlinks = sub
       [re|(?x)
         \[
         \x1b]8;;
-        (https?://[\w\.-]+(?:/[\w-]*)*/?)
+        https?://[\w\.-]+(?:/[\w-]*)*/?
         \x1b\\
-        [\w-]*
+        (GHC-[\w-]+)
         \x1b]8;;
         \x1b\\
         \]
       |]
       (\case
-          -- only keep the capture group (valid link) and discard rest of the match
-          (link:_) -> "[" ++ link ++ "]";
+          (code:_) -> "[" ++ code ++ "]";
           []       -> []
       )
+    stripWarningFlags = sub [re|(?x) [ \t]+ \[-W[^\]]*\] |] ("" :: String)
 
 enhanceErrorMsgWithAdditionalInfos :: String -> String
 enhanceErrorMsgWithAdditionalInfos errorMsg
