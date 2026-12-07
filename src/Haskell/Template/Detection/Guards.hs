@@ -248,7 +248,7 @@ arithAstToZ3 (unwrapParens -> expr) =
           )
       ) -> Just $ mkRealVar =<< mkStringSymbol (scopedVarName scopedName)
     (Lit _ (Int _ value _)) ->
-      Just $ mkInteger value
+      Just $ mkRational (fromInteger value)
     (Lit _ (Frac _ value _)) ->
       Just $ mkRational value
     (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
