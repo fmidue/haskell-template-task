@@ -913,7 +913,7 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
   Right result' -> handleResult result'
   Left (WontCompile msgs) -> handleError $ string
     $ intercalate "\n" $ amount
-      $ map 
+      $ map
         ( enhanceErrorMsgWithAdditionalInfos
         . editFeedback
         . stripWarningFlags
