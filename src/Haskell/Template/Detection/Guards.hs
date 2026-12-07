@@ -166,10 +166,11 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
               then pure [(Redundant, currentGuardSource)]
               else flip witherM (intermediateArguments r) $ \c -> do
                 let condition = intermediateToAST c
-                isRedundant <- prove $ join $
-                  case r of
-                    Disj _ _ -> mkImplies <$> known <*> (mkNot =<< condition)
-                    _ -> mkImplies <$> known <*> condition
+                isRedundant <- prove $
+                  join $
+                    case r of
+                      Disj _ _ -> mkImplies <$> known <*> (mkNot =<< condition)
+                      _ -> mkImplies <$> known <*> condition
 
                 if isRedundant && not (isWrappedTruthfulExpression c)
                   then pure $ Just (Redundant, intermediateSource c)
