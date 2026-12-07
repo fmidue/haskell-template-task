@@ -593,3 +593,17 @@ test t
   | otherwise = 2
 |]
       detect code `shouldReturn` []
+    it "uses Haskell's div interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | div 5 (-2) == -3 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "div 5 (-2) == (-3)")])]
+    it "uses Haskell's div interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | div (-5) (-2) == 2 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "div (-5) (-2) == 2")])]

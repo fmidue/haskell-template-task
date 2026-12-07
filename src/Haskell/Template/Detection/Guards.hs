@@ -271,6 +271,19 @@ arithAstToZ3 (unwrapParens -> expr) =
     _ ->
       Nothing
 
+-- | Defines division according to Haskell's div interpretation
+haskellDiv :: AST -> AST -> Z3 AST
+haskellDiv x y = do
+  zero <- mkInteger 0
+  negX <- mkUnaryMinus x
+  negY <- mkUnaryMinus y
+
+  yGreaterZero <- mkGt y zero
+  lhs <- mkDiv x y
+  rhs <- mkDiv negX negY
+
+  mkIte yGreaterZero lhs rhs
+
 -- | Computes the z3 ast for a given function or operator application inside an arithmetical expression
 arithAppToZ3 :: Show a => Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
 arithAppToZ3 (Just "GHC.Num") "+" [l, r] =
@@ -280,9 +293,9 @@ arithAppToZ3 (Just "GHC.Num") "-" [l, r] =
 arithAppToZ3 (Just "GHC.Num") "*" [l, r] =
   combineMaybeArithExprs False (\a b -> mkMul [a, b]) l r
 arithAppToZ3 (Just "GHC.Real") "/" [l, r] =
-  combineMaybeArithExprs False mkDiv l r
+  combineMaybeArithExprs False haskellDiv l r
 arithAppToZ3 (Just "GHC.Real") "div" [l, r] =
-  combineMaybeArithExprs True mkDiv l r
+  combineMaybeArithExprs True haskellDiv l r
 arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
   combineMaybeArithExprs True mkMod l r
 arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
