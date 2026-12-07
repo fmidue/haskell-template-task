@@ -548,3 +548,11 @@ test
   | True = 2
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "True")])]
+    it "ignores let-expressions (comma-separated)" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | let x = 3, t < 3 = 0
+  | x >= 3 = 1
+|]
+      detect code `shouldReturn` []
