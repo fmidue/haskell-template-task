@@ -538,6 +538,14 @@ test t
   | not (isPrime t) = 1
 |]
       detect code `shouldReturn` [("test", [(Redundant, "not (isPrime t)")])]
+    it "should not find redundant conditions when unknown values with different bindings are used" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | isPrime t = 0
+  | let t = 5, not (isPrime t) = 1
+|]
+      detect code `shouldReturn` []
     it "also works for top-level value bindings" $ do
       let code =
             [SI.i|module Main where
