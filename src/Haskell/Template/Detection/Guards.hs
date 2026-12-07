@@ -293,7 +293,7 @@ arithAppToZ3 (Just "GHC.Num") "-" [l, r] =
 arithAppToZ3 (Just "GHC.Num") "*" [l, r] =
   combineMaybeArithExprs False (\a b -> mkMul [a, b]) l r
 arithAppToZ3 (Just "GHC.Real") "/" [l, r] =
-  combineMaybeArithExprs False haskellDiv l r
+  combineMaybeArithExprs False mkDiv l r
 arithAppToZ3 (Just "GHC.Real") "div" [l, r] =
   combineMaybeArithExprs True haskellDiv l r
 arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
