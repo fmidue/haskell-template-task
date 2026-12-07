@@ -530,3 +530,11 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldNotReturn` [("test", [(Redundant, "t >= 4")])]
+    it "should still find redundant conditions when unknown values are used" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | isPrime t = 0
+  | not (isPrime t) = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "not (isPrime t)")])]
