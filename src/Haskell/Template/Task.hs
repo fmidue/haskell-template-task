@@ -913,13 +913,7 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
   Right result' -> handleResult result'
   Left (WontCompile msgs) -> handleError $ string
     $ intercalate "\n" $ amount
-      $ map
-        ( enhanceErrorMsgWithAdditionalInfos
-        . editFeedback
-        . stripWarningFlags
-        . formatHyperlinks
-        )
-         $ filterWerrors msgs
+      $ map (enhanceErrorMsgWithAdditionalInfos . editFeedback . formatHyperlinks) $ filterWerrors msgs
   Left err -> reject $
     vcat ["An unexpected error occurred.",
           "This is usually not caused by a fault within your submission.",
@@ -948,7 +942,7 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
           (code:_) -> "[" ++ code ++ "]";
           []       -> []
       )
-    stripWarningFlags = sub [re|(?x) [ \t]+ \[-W[^\]]*\] |] ("" :: String)
+      . sub [re|(?x) [ \t]+ \[-W[^\]]*\] |] ("" :: String)
 
 enhanceErrorMsgWithAdditionalInfos :: String -> String
 enhanceErrorMsgWithAdditionalInfos errorMsg
