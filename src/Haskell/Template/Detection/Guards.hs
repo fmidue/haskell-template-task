@@ -101,8 +101,16 @@ intermediateToAST intermediate =
 -- | Returns the conditions checked individually for redundancy.
 intermediateArguments :: IntermediateAST -> [IntermediateAST]
 intermediateArguments intermediate@(Pure _) = [intermediate]
-intermediateArguments (Conj _ ws) = concatMap intermediateArguments ws
-intermediateArguments (Disj _ ws) = ws
+intermediateArguments intermediate@(Conj _ _) = conArgs intermediate
+  where
+    conArgs i@(Pure _) = [i]
+    conArgs (Conj _ ws) = concatMap conArgs ws
+    conArgs i@(Disj _ _) = [i]
+intermediateArguments intermediate@(Disj _ _) = disArgs intermediate
+  where
+    disArgs i@(Pure _) = [i]
+    disArgs i@(Conj _ _) = [i]
+    disArgs (Disj _ ws) = concatMap disArgs ws
 
 -- | Recursively expands supported conjunctions and disjunctions.
 expandIntermediateAST :: IntermediateAST -> IntermediateAST
