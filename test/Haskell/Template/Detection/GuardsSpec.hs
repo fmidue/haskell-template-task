@@ -460,7 +460,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard contains unknown values" $ do
+    it "should not infer redundancy from a preceding guard with an unknown condition" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -468,7 +468,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard contains a let-expression" $ do
+    it "should not infer redundancy from a preceding guard with a let-expression" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -476,7 +476,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard contains unknown values (comma-separated)" $ do
+    it "should not infer redundancy from comma-separated guards with an unknown condition" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -484,7 +484,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard contains a let-expression (comma-separated)" $ do
+    it "should not infer redundancy from comma-separated guards with a let-expression" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -492,7 +492,7 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
-    it "should use partial information when full guard contains unknown values (positive)" $ do
+    it "should detect redundancy in a guard with an unknown condition" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -500,7 +500,7 @@ test t
   | t >= 4, isPrime t = 1
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
-    it "should use partial information when current guard contains a let-expression" $ do
+    it "should detect redundancy in a guard with a let-expression" $ do
       let code =
             [SI.i|module Main where
 test t
@@ -522,7 +522,7 @@ test t
 test t | t /= t || t > 5 = 0
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t /= t")])]
-    it "should report redundant disjunct here (partial information)" $ do
+    it "should report redundancy after a disjunction with an unknown branch" $ do
       let code =
             [SI.i|module Main where
 test t
