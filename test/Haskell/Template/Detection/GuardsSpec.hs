@@ -604,7 +604,7 @@ test t
   | t `div` 1 >= 1 = 1
   | otherwise = 2
 |]
-      detect code `shouldNotReturn` [("test", [(Vacuous, "otherwise")])]
+      detect code `shouldReturn` []
     it "shows that modeling vars as reals can lead to some missed opportunities" $ do
       let code =
             [SI.i|module Main where
@@ -613,7 +613,7 @@ test t
   | t <= 0 = 0
   | t >= 1 = 1
 |]
-      detect code `shouldNotReturn` [("test", [(Redundant, "t >= 1")])]
+      detect code `shouldReturn` []
     it "uses Haskell's div interpretation" $ do
       let code =
             [SI.i|module Main where
