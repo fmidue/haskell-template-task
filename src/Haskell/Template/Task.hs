@@ -926,23 +926,23 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
       -- issue filed at: https://github.com/haskell-hint/hint/issues/83
       [x | GhcError x <- xs
          , x /= "<no location info>: error: \nFailing due to -Werror."]
-    -- Keep the diagnostic code rather than the URL used by terminal hyperlinks.
+    -- This fixes the broken formatting of terminal hyperlinks in an error message
     formatHyperlinks = sub
       [re|(?x)
         \[
         \x1b]8;;
-        https?://[\w\.-]+(?:/[\w-]*)*/?
+        (https?://[\w\.-]+(?:/[\w-]*)*/?)
         \x1b\\
-        (GHC-[\w-]+)
+        [\w-]*
         \x1b]8;;
         \x1b\\
         \]
       |]
       (\case
-          (code:_) -> "[" ++ code ++ "]";
+          -- only keep the capture group (valid link) and discard rest of the match
+          (link:_) -> "[" ++ link ++ "]";
           []       -> []
       )
-      . sub [re|(?x) [ \t]+ \[-W[^\]]*\] |] ("" :: String)
 
 enhanceErrorMsgWithAdditionalInfos :: String -> String
 enhanceErrorMsgWithAdditionalInfos errorMsg
