@@ -201,30 +201,30 @@ test t
   | t /= 1 = 1
 |]
       detect code `shouldReturn` []
-    it "shouldn't wrongly report redundant conditions (comma separated)" $ do
+    it "reports redundant conditions in a single guard (comma separated)" $ do
       let code =
             [SI.i|module Main where
 test t
   | t < 0, t < -5 = 0
   | t >= 0 = 1
 |]
-      detect code `shouldReturn` []
-    it "shouldn't wrongly report redundant conditions (conjunction)" $ do
+      detect code `shouldReturn` [("test", [(Redundant, "t < 0")])]
+    it "reports redundant conditions in a single guard (conjunction)" $ do
       let code =
             [SI.i|module Main where
 test t
   | t < 0 && t < -5 = 0
   | t >= 0 = 1
 |]
-      detect code `shouldReturn` []
-    it "currently doesn't report redundant conditions within a single guard" $ do
+      detect code `shouldReturn` [("test", [(Redundant, "t < 0")])]
+    it "reports redundant conditions within a single guard" $ do
       let code =
             [SI.i|module Main where
 test t
   | t < 0 = 0
   | t <= 10 && t <= 20 = 1
 |]
-      detect code `shouldReturn` []
+      detect code `shouldReturn` [("test", [(Redundant, "t <= 20")])]
     it "should find redundant guard condition (equation)" $ do
       let code =
             [SI.i|module Main where
@@ -258,14 +258,14 @@ test t
   | t < 9 = 2
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t < 9")])]
-    it "should find two redundant guard conditions based on skipped condition" $ do
+    it "detects that second guard is redundant based on skipped first guard" $ do
       let code =
             [SI.i|module Main where
 test t
   | t > 3 = 0
   | t <= 3 && t < 5 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t <= 3"), (Redundant, "t < 5")])]
+      detect code `shouldReturn` [("test", [(Redundant, "t <= 3 && t < 5")])]
     it "should find redundant guard conditions" $ do
       let code =
             [SI.i|module Main where
@@ -576,15 +576,15 @@ f x
   | otherwise = 2
 |]
       detect code `shouldReturn` []
-    it "does not report a disjunct as redundant inside a conjunction" $ do
+    it "reports a disjunct as redundant inside a conjunction" $ do
       let code =
             [SI.i|module Main where
 f :: Integer -> Integer
 f x
   | x < 0 = 0
-  | (x >= 0 || x > 10) && x < 20 = 1
+  | (x >= 0 || x > 10) && (x < 20 || x < 40) = 1
 |]
-      detect code `shouldReturn` [("f", [(Redundant, "(x >= 0 || x > 10)")])]
+      detect code `shouldReturn` [("f", [(Redundant, "x >= 0"), (Redundant, "x > 10"), (Redundant, "x < 20")])]
     it "shows that modeling vars as reals  can lead to some missed opportunities" $ do
       let code =
             [SI.i|module Main where

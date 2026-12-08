@@ -4,6 +4,7 @@ module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason 
 
 import Control.Applicative (asum)
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
+import Data.List.Extra (nubOrd)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
@@ -99,19 +100,22 @@ intermediateToAST intermediate =
     combineConjunctions [] = Just mkTrue
     combineConjunctions ws = Just $ mkAnd =<< mapM intermediateToAST ws
 
--- | Returns the conditions checked individually for redundancy.
-intermediateArguments :: IntermediateAST -> [IntermediateAST]
-intermediateArguments intermediate@(Pure _) = [intermediate]
-intermediateArguments intermediate@(Conj _ _) = conArgs intermediate
+-- | Returns each atom paired with an AST where only that atom is replaced with True and False.
+allReplacements :: IntermediateAST -> [(ScopedExp SrcSpanInfo, IntermediateAST)]
+allReplacements intermediate = case intermediate of
+  Pure expr -> [(expr, Conj (Left undefined) []), (expr, Disj undefined [])]
+  Conj source conditions -> replacements (Conj source) conditions
+  Disj source conditions -> replacements (Disj source) conditions
   where
-    conArgs i@(Pure _) = [i]
-    conArgs (Conj _ ws) = concatMap conArgs ws
-    conArgs i@(Disj _ _) = [i]
-intermediateArguments intermediate@(Disj _ _) = disArgs intermediate
-  where
-    disArgs i@(Pure _) = [i]
-    disArgs i@(Conj _ _) = [i]
-    disArgs (Disj _ ws) = concatMap disArgs ws
+    replacements con conditions =
+      concat
+        [ [ ( replacedExpr
+            , con (take index conditions ++ replaced : drop (index + 1) conditions)
+            )
+          | (replacedExpr, replaced) <- allReplacements condition
+          ]
+        | (index, condition) <- zip [0 ..] conditions
+        ]
 
 -- | Recursively expands supported conjunctions and disjunctions.
 expandIntermediateAST :: IntermediateAST -> IntermediateAST
@@ -170,27 +174,25 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
                 if guardIsSuperfluous
                   then pure $ Just [(Vacuous, currentGuardSource)]
                   else pure Nothing
+            , -- check if whole guard is just 'True' or 'otherwise'
+              do
+                if isWrappedTruthfulExpression r
+                  then pure $ Just []
+                  else pure Nothing
             , -- check if whole guard is redundant
               do
-                wholeDisjunctionIsRedundant <- case r of
-                  Disj _ _ -> prove $ join $ mkImplies <$> known <*> currentGuard
-                  _ -> pure False
+                wholeGuardIsRedundant <- prove $ join $ mkImplies <$> known <*> currentGuard
 
-                if wholeDisjunctionIsRedundant
+                if wholeGuardIsRedundant
                   then pure $ Just [(Redundant, currentGuardSource)]
                   else pure Nothing
             , -- check if a single atom is redundant
               do
-                result <- flip witherM (intermediateArguments r) $ \c -> do
-                  let condition = intermediateToAST c
-                  isRedundant <- prove $
-                    join $
-                      case r of
-                        Disj _ _ -> mkImplies <$> known <*> (mkNot =<< condition)
-                        _ -> mkImplies <$> known <*> condition
+                result <- flip witherM (allReplacements r) $ \(repl, ast) -> do
+                  res <- prove $ join $ mkImplies <$> known <*> join (mkEq <$> currentGuard <*> intermediateToAST ast)
 
-                  if isRedundant && not (isWrappedTruthfulExpression c)
-                    then pure $ Just (Redundant, intermediateSource c)
+                  if res
+                    then pure $ Just (Redundant, Left repl)
                     else pure Nothing
 
                 pure $ Just result
@@ -217,7 +219,7 @@ detectRedundantGuardCondition mod' =
     redundant <- checkForRedundancy constraints
     case redundant of
       [] -> pure Nothing
-      xs -> pure $ Just (name, xs)
+      xs -> pure $ Just (name, nubOrd xs)
 
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule
