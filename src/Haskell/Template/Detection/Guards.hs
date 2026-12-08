@@ -73,11 +73,11 @@ data Reason = Redundant | Vacuous
 
 The wrapped node may be a guard expression or a complete guard.
 -}
-type Source = Either (ScopedExp SrcSpanInfo) (GuardedRhs (Scoped SrcSpanInfo))
+type Source = Either (ScopedExp SrcSpanInfo) [Stmt (Scoped SrcSpanInfo)]
 
 data IntermediateAST
   = Pure (ScopedExp SrcSpanInfo)
-  | Conj (Either (ScopedExp SrcSpanInfo) (GuardedRhs (Scoped SrcSpanInfo))) [IntermediateAST]
+  | Conj Source [IntermediateAST]
   | Disj (ScopedExp SrcSpanInfo) [IntermediateAST]
 
 -- | Returns the Z3 AST for a given intermediate ast
@@ -228,11 +228,11 @@ extractFromModule _ = error "Unexpected module type at extractFromModule"
 extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
   -> Maybe IntermediateAST
-extractGuardQualifiers g@(GuardedRhs _ statements _) =
+extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
     Just [] -> Nothing
     Just [x] -> Just x
-    Just xs -> Just $ Conj (Right g) xs
+    Just xs -> Just $ Conj (Right statements) xs
     Nothing -> Nothing
   where
     extractQualifier (Qualifier _ e) = Just $ Pure e

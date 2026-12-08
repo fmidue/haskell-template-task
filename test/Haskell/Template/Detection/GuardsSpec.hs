@@ -3,6 +3,7 @@
 module Haskell.Template.Detection.GuardsSpec where
 
 import Data.Bifunctor (Bifunctor (second), bimap)
+import Data.List (intercalate)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
@@ -14,7 +15,8 @@ detect code = case parse code of
   ParseOk mod' -> do
     baseEnv <- loadBase
     redundant <- detectRedundantGuardCondition $ annotate baseEnv mod'
-    pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyPrint)))) redundant
+    let prettyStatements = intercalate ", " . map prettyPrint
+    pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyStatements)))) redundant
   _ -> fail "failed to parse program"
 
 spec :: Spec
@@ -616,3 +618,12 @@ test :: Integer -> Integer
 test t | div (-5) (-2) == 2 = 0
 |]
       detect code `shouldReturn` [("test", [(Redundant, "div (-5) (-2) == 2")])]
+    it "only prints the whole guard instead of the full row" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | t < 0 = 1
+  | t >= 0 = 1
+  | True, True, True = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "t >= 0"), (Vacuous, "True, True, True")])]
