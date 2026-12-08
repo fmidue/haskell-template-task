@@ -39,7 +39,15 @@ test t
   | t >= 0 && t >= 3 && t < 9 = 2
 |]
       detect code
-        `shouldReturn` [("test", [(ReplaceableWith True, "t >= 0"), (ReplaceableWith True, "t >= 0"), (ReplaceableWith True, "t >= 3")])]
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith True, "t >= 0")
+                           , (ReplaceableWith True, "t >= 0")
+                           , (ReplaceableWith True, "t >= 3")
+                           ]
+                         )
+                       ]
     it "should not find redundant guard conditions" $ do
       let code =
             [SI.i|module Main where
@@ -92,7 +100,15 @@ test t
   | t >= 4 && (t >= 9 && t < 20) = 1
 |]
       detect code
-        `shouldReturn` [("test", [(ReplaceableWith True, "t >= 4"), (ReplaceableWith True, "t >= 4"), (ReplaceableWith True, "t >= 9")])]
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith True, "t >= 4")
+                           , (ReplaceableWith True, "t >= 4")
+                           , (ReplaceableWith True, "t >= 9")
+                           ]
+                         )
+                       ]
     it "should find redundant guard conditions (and application)" $ do
       let code =
             [SI.i|module Main where
@@ -102,7 +118,15 @@ test t
   | and [t >= 4, t >= 9, t < 20] = 1
 |]
       detect code
-        `shouldReturn` [("test", [(ReplaceableWith True, "t >= 4"), (ReplaceableWith True, "t >= 4"), (ReplaceableWith True, "t >= 9")])]
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith True, "t >= 4")
+                           , (ReplaceableWith True, "t >= 4")
+                           , (ReplaceableWith True, "t >= 9")
+                           ]
+                         )
+                       ]
     it "should find redundant guard conditions (comma separated)" $ do
       let code =
             [SI.i|module Main where
@@ -112,7 +136,15 @@ test t
   | t >= 4, t >= 9, t < 20 = 1
 |]
       detect code
-        `shouldReturn` [("test", [(ReplaceableWith True, "t >= 4"), (ReplaceableWith True, "t >= 4"), (ReplaceableWith True, "t >= 9")])]
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith True, "t >= 4")
+                           , (ReplaceableWith True, "t >= 4")
+                           , (ReplaceableWith True, "t >= 9")
+                           ]
+                         )
+                       ]
     it "should find redundant guard condition (sum application)" $ do
       let code =
             [SI.i|module Main where
