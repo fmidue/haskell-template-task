@@ -4,7 +4,7 @@ module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason 
 
 import Control.Applicative (asum)
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
-import Data.List.Extra (nubOrd)
+import Data.List.HT (splitEverywhere)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
@@ -68,7 +68,7 @@ import Z3.Monad (
  )
 
 -- | Classification of a reported guard condition
-data Reason = Redundant | Vacuous
+data Reason = Redundant | Vacuous | ReplaceableWith Bool
   deriving (Eq, Ord, Show)
 
 {- | The source syntax node associated with a finding.
@@ -101,21 +101,17 @@ intermediateToAST intermediate =
     combineConjunctions ws = Just $ mkAnd =<< mapM intermediateToAST ws
 
 -- | Returns each atom paired with an AST where only that atom is replaced with True and False.
-allReplacements :: IntermediateAST -> [(ScopedExp SrcSpanInfo, IntermediateAST)]
+allReplacements :: IntermediateAST -> [(Bool, ScopedExp SrcSpanInfo, IntermediateAST)]
 allReplacements intermediate = case intermediate of
-  Pure expr -> [(expr, Conj (Left undefined) []), (expr, Disj undefined [])]
+  Pure expr -> [(True, expr, Conj (Left undefined) []), (False, expr, Disj undefined [])]
   Conj source conditions -> replacements (Conj source) conditions
   Disj source conditions -> replacements (Disj source) conditions
   where
     replacements con conditions =
-      concat
-        [ [ ( replacedExpr
-            , con (take index conditions ++ replaced : drop (index + 1) conditions)
-            )
-          | (replacedExpr, replaced) <- allReplacements condition
-          ]
-        | (index, condition) <- zip [0 ..] conditions
-        ]
+      [ (value, replacedExpr, con (prefix ++ replaced : postfix))
+      | (prefix, current, postfix) <- splitEverywhere conditions
+      , (value, replacedExpr, replaced) <- allReplacements current
+      ]
 
 -- | Recursively expands supported conjunctions and disjunctions.
 expandIntermediateAST :: IntermediateAST -> IntermediateAST
@@ -188,11 +184,11 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
                   else pure Nothing
             , -- check if a single atom is redundant
               do
-                result <- flip witherM (allReplacements r) $ \(repl, ast) -> do
+                result <- flip witherM (allReplacements r) $ \(value, repl, ast) -> do
                   res <- prove $ join $ mkImplies <$> known <*> join (mkEq <$> currentGuard <*> intermediateToAST ast)
 
                   if res
-                    then pure $ Just (Redundant, Left repl)
+                    then pure $ Just (ReplaceableWith value, Left repl)
                     else pure Nothing
 
                 pure $ Just result
@@ -219,7 +215,7 @@ detectRedundantGuardCondition mod' =
     redundant <- checkForRedundancy constraints
     case redundant of
       [] -> pure Nothing
-      xs -> pure $ Just (name, nubOrd xs)
+      xs -> pure $ Just (name, xs)
 
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule

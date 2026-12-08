@@ -57,6 +57,7 @@ library
     , syb
     , text
     , transformers
+    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml
@@ -107,6 +108,7 @@ test-suite haskell-template-task-test
     , temporary
     , text
     , transformers
+    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml
