@@ -33,4 +33,6 @@ thd
 uncurry
 unlines
 Utf
+Wextra
+Wincomplete
 yml
