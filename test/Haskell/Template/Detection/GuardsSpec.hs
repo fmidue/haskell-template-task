@@ -628,6 +628,34 @@ test :: Integer -> Integer
 test t | div (-5) (-2) == 2 = 0
 |]
       detect code `shouldReturn` [("test", [(Redundant, "div (-5) (-2) == 2")])]
+    it "uses Haskell's mod interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | mod 7 (-2) == -1 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "mod 7 (-2) == (-1)")])]
+    it "uses Haskell's mod interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | mod (-7) (-2) == -1 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "mod (-7) (-2) == (-1)")])]
+    it "uses Haskell's rem interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | rem 55 (-7) == 6 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "rem 55 (-7) == 6")])]
+    it "uses Haskell's rem interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | rem (-55) 7 == -6 = 0
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "rem (-55) 7 == (-6)")])]
     it "only prints the whole guard instead of the full row" $ do
       let code =
             [SI.i|module Main where

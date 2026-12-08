@@ -53,18 +53,17 @@ import Z3.Monad (
   mkIte,
   mkLe,
   mkLt,
-  mkMod,
   mkMul,
   mkNot,
   mkOr,
   mkRational,
   mkReal2Int,
   mkRealVar,
-  mkRem,
   mkStringSymbol,
   mkSub,
   mkTrue,
   mkUnaryMinus,
+  mkXor,
  )
 
 -- | Classification of a reported guard condition
@@ -294,6 +293,31 @@ haskellDiv x y = do
 
   mkIte yGreaterZero lhs rhs
 
+haskellMod :: AST -> AST -> Z3 AST
+haskellMod x y = do
+  q <- haskellDiv x y
+  yTimesDiv <- mkMul [y, q]
+  mkSub [x, yTimesDiv]
+
+haskellRem :: AST -> AST -> Z3 AST
+haskellRem x y = do
+  res <- do
+    zero <- mkInteger 0
+    let mkAbs v = join $ mkIte <$> mkGe v zero <*> pure v <*> mkUnaryMinus v
+
+    absX <- mkAbs x
+    absY <- mkAbs y
+    q <- mkDiv absX absY
+    negQ <- mkUnaryMinus q
+
+    xIsNeg <- mkLt x zero
+    yIsNeg <- mkLt y zero
+    signsDiffer <- mkXor xIsNeg yIsNeg
+
+    mkIte signsDiffer negQ q
+  prod <- mkMul [y, res]
+  mkSub [x, prod]
+
 -- | Computes the z3 ast for a given function or operator application inside an arithmetical expression
 arithAppToZ3 :: Show a => Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
 arithAppToZ3 (Just "GHC.Num") "+" [l, r] =
@@ -307,9 +331,9 @@ arithAppToZ3 (Just "GHC.Real") "/" [l, r] =
 arithAppToZ3 (Just "GHC.Real") "div" [l, r] =
   combineMaybeArithExprs True haskellDiv l r
 arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
-  combineMaybeArithExprs True mkMod l r
+  combineMaybeArithExprs True haskellMod l r
 arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
-  combineMaybeArithExprs True mkRem l r
+  combineMaybeArithExprs True haskellRem l r
 arithAppToZ3 (Just "GHC.List") "length" [ls] = Just $ do
   v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
   assert =<< mkGe v =<< mkInteger 0
