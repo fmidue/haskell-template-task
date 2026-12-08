@@ -1,4 +1,5 @@
 Aeson
+asum
 autotool
 Bifunctor
 bimap
