@@ -2,6 +2,7 @@
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
+import Control.Applicative (asum)
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
 import Data.Maybe (fromMaybe, mapMaybe)
 import Haskell.Template.Detection.Helper (
@@ -160,36 +161,47 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
         currentGuardNegated = mkNot =<< currentGuard
         currentGuardSource = intermediateSource r
 
-      results <- do
-        guardIsSuperfluous <- prove $ join $ mkImplies <$> known <*> currentGuardNegated
-
-        if guardIsSuperfluous
-          then pure [(Vacuous, currentGuardSource)]
-          else do
-            wholeDisjunctionIsRedundant <- case r of
-              Disj _ _ -> prove $ join $ mkImplies <$> known <*> currentGuard
-              _ -> pure False
-
-            if wholeDisjunctionIsRedundant
-              then pure [(Redundant, currentGuardSource)]
-              else flip witherM (intermediateArguments r) $ \c -> do
-                let condition = intermediateToAST c
-                isRedundant <- prove $
-                  join $
-                    case r of
-                      Disj _ _ -> mkImplies <$> known <*> (mkNot =<< condition)
-                      _ -> mkImplies <$> known <*> condition
-
-                if isRedundant && not (isWrappedTruthfulExpression c)
-                  then pure $ Just (Redundant, intermediateSource c)
+      maybeResults <-
+        asum
+          <$> sequence
+            [ -- check if whole guard is vacuous
+              do
+                guardIsSuperfluous <- prove $ join $ mkImplies <$> known <*> currentGuardNegated
+                if guardIsSuperfluous
+                  then pure $ Just [(Vacuous, currentGuardSource)]
                   else pure Nothing
+            , -- check if whole guard is redundant
+              do
+                wholeDisjunctionIsRedundant <- case r of
+                  Disj _ _ -> prove $ join $ mkImplies <$> known <*> currentGuard
+                  _ -> pure False
+
+                if wholeDisjunctionIsRedundant
+                  then pure $ Just [(Redundant, currentGuardSource)]
+                  else pure Nothing
+            , -- check if a single atom is redundant
+              do
+                result <- flip witherM (intermediateArguments r) $ \c -> do
+                  let condition = intermediateToAST c
+                  isRedundant <- prove $
+                    join $
+                      case r of
+                        Disj _ _ -> mkImplies <$> known <*> (mkNot =<< condition)
+                        _ -> mkImplies <$> known <*> condition
+
+                  if isRedundant && not (isWrappedTruthfulExpression c)
+                    then pure $ Just (Redundant, intermediateSource c)
+                    else pure Nothing
+
+                pure $ Just result
+            ]
 
       restResults <-
         checking
           ((:) <$> currentGuardNegated <*> skippedNegatively)
           remaining
 
-      return $ results ++ restResults
+      return $ fromMaybe [] maybeResults ++ restResults
 
 {- | Finds redundant or vacuous guards or guard conditions in a scoped Haskell module.
 

@@ -627,3 +627,11 @@ test t
   | True, True, True = 0
 |]
       detect code `shouldReturn` [("test", [(Redundant, "t >= 0"), (Vacuous, "True, True, True")])]
+    it "only prints the whole guard instead of the full row" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | True, True, True = 0
+  | t < 0 = 1
+|]
+      detect code `shouldReturn` [("test", [(Redundant, "True, True, True"), (Vacuous, "t < 0")])]
