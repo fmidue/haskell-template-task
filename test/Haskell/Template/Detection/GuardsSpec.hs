@@ -595,7 +595,7 @@ f x
                            ]
                          )
                        ]
-    it "shows that modeling vars as reals  can lead to some missed opportunities" $ do
+    it "shows that modeling vars as reals can lead to some missed opportunities" $ do
       let code =
             [SI.i|module Main where
 test :: Integer -> Integer
@@ -605,7 +605,7 @@ test t
   | otherwise = 2
 |]
       detect code `shouldNotReturn` [("test", [(Vacuous, "otherwise")])]
-    it "shows that modeling vars as reals  can lead to some missed opportunities" $ do
+    it "shows that modeling vars as reals can lead to some missed opportunities" $ do
       let code =
             [SI.i|module Main where
 test :: Integer -> Integer
