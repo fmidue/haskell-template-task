@@ -16,3 +16,6 @@ max_line_length = unset
 
 [**.cabal]
 max_line_length = unset
+
+[test/Haskell/Template/TaskSpec.hs]
+max_line_length = 145

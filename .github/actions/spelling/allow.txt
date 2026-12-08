@@ -41,6 +41,8 @@ uncurry
 unlines
 Unsat
 Utf
+Wextra
+Wincomplete
 Witherable
 xit
 Xor

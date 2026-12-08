@@ -110,12 +110,12 @@ spec = do
     it "fails with forbidden warnings" $
       exceptionToString (gradeIO (toCode incompletePattern [useImport, tests]) useImport)
       `shouldReturn` [SI.__i|
-         Solution.hs:5:1: error:
+         Solution.hs:5:1: error: [GHC-62161] [-Wincomplete-patterns (in -Wextra), Werror=incomplete-patterns]
              Pattern match(es) are non-exhaustive
              In an equation for ‘incomplete’:
                  Patterns of type ‘[a]’ not matched: (_:_)
 
-         Solution.hs:6:1: error:
+         Solution.hs:6:1: error: [GHC-62161] [-Wincomplete-patterns (in -Wextra), Werror=incomplete-patterns]
              Pattern match(es) are non-exhaustive
              In an equation for ‘incomplete2’:
                  Patterns of type ‘[a]’ not matched: []
@@ -124,7 +124,7 @@ spec = do
     it "adds additional message when trying to pattern-match with variable occurring multiple times" $
       exceptionToString (gradeIO completedDefaultCode patternWithDuplicateVariable)
       `shouldReturn` [SI.__i|
-         Solution.hs:4:4: error:
+         Solution.hs:4:4: error: [GHC-10498]
              • Conflicting definitions for ‘x’
                Bound at: Solution.hs:4:4
                          Solution.hs:4:6
@@ -134,7 +134,7 @@ spec = do
     it "adds additional message when trying to use Prolog cons operator" $
       exceptionToString (gradeIO completedDefaultCode prologListCons)
       `shouldReturn` [SI.__i|
-         Solution.hs:4:15: error:
+         Solution.hs:4:15: error: [GHC-83865]
              • Couldn't match expected type ‘Bool’ with actual type ‘[a]’
              • In the expression: xs
                In a stmt of a list comprehension: xs
