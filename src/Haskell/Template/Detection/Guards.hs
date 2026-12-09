@@ -4,6 +4,8 @@ module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason 
 
 import Control.Applicative (asum)
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
+import Data.Generics (Data, cast, gmapQ)
+import Data.List.Extra (notNull)
 import Data.List.HT (splitEverywhere)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Traversable (mapAccumM)
@@ -15,6 +17,8 @@ import Haskell.Template.Detection.Helper (
   unwrapParens,
  )
 import Language.Haskell.Exts (
+  Alt (Alt),
+  Binds (BDecls),
   Decl (FunBind, PatBind),
   Exp (..),
   GuardedRhs (..),
@@ -217,15 +221,60 @@ extractFromModule
   -> [(Name (Scoped SrcSpanInfo), [IntermediateAST])]
 extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
   where
-    fromDecl (FunBind _ matches) = map fromMatch matches
-    fromDecl (PatBind _ (PVar _ name) rhs _) = [(name, fromRhs rhs)]
+    fromDecl (FunBind _ matches) = concatMap fromMatch matches
+    fromDecl (PatBind _ (PVar _ name) rhs localBinds) =
+      asDefinition name rhs
+        ++ caseAlternatives name rhs
+        ++ fromBinds localBinds
     fromDecl _ = []
 
     fromRhs (UnGuardedRhs _ _) = []
     fromRhs (GuardedRhss _ gRhss) = mapMaybe extractGuardQualifiers gRhss
 
-    fromMatch (Match _ name _ rhs _) = (name, fromRhs rhs)
-    fromMatch (InfixMatch _ _ name _ rhs _) = (name, fromRhs rhs)
+    asDefinition name rhs = [(name, guards) | let guards = fromRhs rhs, notNull guards]
+
+    fromMatch (Match _ name _ rhs localBinds) =
+      asDefinition name rhs
+        ++ caseAlternatives name rhs
+        ++ fromBinds localBinds
+    fromMatch (InfixMatch _ _ name _ rhs localBinds) =
+      asDefinition name rhs
+        ++ caseAlternatives name rhs
+        ++ fromBinds localBinds
+
+    caseAlternatives name rhs =
+      let (alternatives, nestedBinds) = nestedNodes rhs
+      in concatMap (fromAlternative name) alternatives
+           ++ concatMap (fromBinds . Just) nestedBinds
+
+    fromAlternative name (Alt _ _ rhs _) = asDefinition name rhs
+
+    fromBinds (Just (BDecls _ nestedDecls)) = concatMap fromDecl nestedDecls
+    fromBinds _ = []
+
+    nestedNodes
+      :: Rhs (Scoped SrcSpanInfo)
+      -> ([Alt (Scoped SrcSpanInfo)], [Binds (Scoped SrcSpanInfo)])
+    nestedNodes rhs =
+      let (alternatives, bindings) = collect rhs
+      in (alternatives [], bindings [])
+      where
+        collect
+          :: Data a
+          => a
+          -> ( [Alt (Scoped SrcSpanInfo)] -> [Alt (Scoped SrcSpanInfo)]
+             , [Binds (Scoped SrcSpanInfo)] -> [Binds (Scoped SrcSpanInfo)]
+             )
+        collect node =
+          case cast node :: Maybe (Binds (Scoped SrcSpanInfo)) of
+            Just binds -> (id, (binds :))
+            Nothing ->
+              let nested = foldr combine (id, id) $ gmapQ collect node
+              in case cast node :: Maybe (Exp (Scoped SrcSpanInfo)) of
+                   Just (Case _ _ alternatives) -> combine ((alternatives ++), id) nested
+                   _ -> nested
+
+        combine (alts1, binds1) (alts2, binds2) = (alts1 . alts2, binds1 . binds2)
 extractFromModule _ = error "Unexpected module type at extractFromModule"
 
 -- | Extracts all guard qualifiers from a guarded rhs.

@@ -713,3 +713,32 @@ f x
   | (isPrime x) = 2
 |]
       detect code `shouldReturn` [("f", [(Vacuous, "(isPrime x)")])]
+    it "should also consider guards in nested definitions (local definition)" $ do
+      let code =
+            [SI.i|module Main where
+f x = local x
+  where
+    local n
+      | n < 0  = 0
+      | n >= 0 = 1
+|]
+      detect code `shouldReturn` [("local", [(Redundant, "n >= 0")])]
+    it "should also consider guards in nested definitions (case-of)" $ do
+      let code =
+            [SI.i|module Main where
+f x = case x of
+  t | t < 0 -> 0
+    | t >= 0 -> 1
+|]
+      detect code `shouldReturn` [("f", [(Redundant, "t >= 0")])]
+    it "should find guards in let-bound definitions under their own names" $ do
+      let code =
+            [SI.i|module Main where
+f x =
+  let
+    local n = case n of
+      t | t < 0  -> 0
+        | t >= 0 -> 1
+  in local x
+|]
+      detect code `shouldReturn` [("local", [(Redundant, "t >= 0")])]
