@@ -17,6 +17,7 @@ import Control.Monad.Trans.Class (lift)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
+import Data.List.NonEmpty (NonEmpty, fromList)
 import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
@@ -97,7 +98,7 @@ data Reason = Redundant | Vacuous | ReplaceableWith (Maybe ParentKind) Bool
 
 The wrapped node may be a guard expression or a complete guard.
 -}
-type Source = Either (ScopedExp SrcSpanInfo) [Stmt (Scoped SrcSpanInfo)]
+type Source = Either (ScopedExp SrcSpanInfo) (NonEmpty (Stmt (Scoped SrcSpanInfo)))
 
 data ASTLayer child
   = ConjLayer Source [child]
@@ -246,13 +247,13 @@ with their 'Reason' and source syntax node.
 -}
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
-  -> IO [(Name (Scoped SrcSpanInfo), [(Reason, Source)])]
+  -> IO [(Name (Scoped SrcSpanInfo), NonEmpty (Reason, Source))]
 detectRedundantGuardCondition mod' =
   flip witherM (extractFromModule mod') $ \(name, constraints) -> do
     redundant <- checkForRedundancy constraints
     case redundant of
       [] -> pure Nothing
-      xs -> pure $ Just (name, xs)
+      xs -> pure $ Just (name, fromList xs)
 
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule
@@ -324,7 +325,7 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
     Just [] -> Nothing
     Just [x] -> Just x
-    Just xs -> Just $ Free (ConjLayer (Right statements) xs)
+    Just xs -> Just $ Free (ConjLayer (Right $ fromList statements) xs)
     Nothing -> Nothing
   where
     extractQualifier (Qualifier _ e) = Just $ Pure e

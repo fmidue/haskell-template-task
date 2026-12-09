@@ -4,6 +4,7 @@ module Haskell.Template.Detection.GuardsSpec where
 
 import Data.Bifunctor (Bifunctor (second), bimap)
 import Data.List (intercalate)
+import Data.List.NonEmpty (toList)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (
   ParentKind (..),
@@ -19,8 +20,8 @@ detect code = case parse code of
   ParseOk mod' -> do
     baseEnv <- loadBase
     redundant <- detectRedundantGuardCondition $ annotate baseEnv mod'
-    let prettyStatements = intercalate ", " . map prettyPrint
-    pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyStatements)))) redundant
+    let prettyStatements = intercalate ", " . map prettyPrint . toList
+    pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyStatements)) . toList)) redundant
   _ -> fail "failed to parse program"
 
 spec :: Spec
