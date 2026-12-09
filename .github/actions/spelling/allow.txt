@@ -1,6 +1,7 @@
 Aeson
 asum
 autotool
+BDecls
 Bifunctor
 bimap
 concat
@@ -37,6 +38,7 @@ scrutinee
 snd
 standalone
 thd
+UInt
 uncurry
 unlines
 Unsat
