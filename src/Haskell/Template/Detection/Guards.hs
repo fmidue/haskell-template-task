@@ -3,14 +3,18 @@
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ViewPatterns #-}
 
-module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
+module Haskell.Template.Detection.Guards (
+  detectRedundantGuardCondition,
+  ParentKind (..),
+  Reason (..),
+) where
 
 import Control.Applicative ((<|>))
 import Control.Monad (guard, join, liftM2, liftM3, void, (<=<))
 import Control.Monad.Free (Free (..), iter)
 import Control.Monad.State.Lazy (get, put, runStateT)
 import Control.Monad.Trans.Class (lift)
-import Data.Bifunctor (bimap)
+import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe)
@@ -82,8 +86,11 @@ import Z3.Monad (
   solverSetParams,
  )
 
+data ParentKind = Conjunction | Disjunction
+  deriving (Eq, Ord, Show)
+
 -- | Classification of a reported guard condition
-data Reason = Redundant | Vacuous | ReplaceableWith Bool
+data Reason = Redundant | Vacuous | ReplaceableWith (Maybe ParentKind) Bool
   deriving (Eq, Ord, Show)
 
 {- | The source syntax node associated with a finding.
@@ -111,16 +118,23 @@ intermediateToAST = iter combine . fmap translateLeaf
     combine (ConjLayer _ children) = sequence children >>= mkAnd
     combine (DisjLayer _ children) = sequence children >>= mkOr
 
--- | Return the result of replacing each leaf with True and False in turn.
+-- | Return each single-leaf replacement with the leaf's immediate parent kind.
 allReplacements
   :: IntermediateAST
-  -> [(IntermediateAST, (Bool, ScopedExp SrcSpanInfo))]
+  -> [(IntermediateAST, (Bool, ScopedExp SrcSpanInfo, Maybe ParentKind))]
 allReplacements ast =
   -- The first branch is unchanged. Every subsequent branch has a tag.
-  map (bimap join fromJust) $
-    drop 1 (runStateT (traverse replace ast) Nothing)
+  map (second fromJust) $
+    drop 1 (runStateT (iter descend (fmap replace ast) Nothing) Nothing)
   where
-    replace expr =
+    descend layer _ =
+      let childParent = Just (parentKind layer)
+      in Free <$> traverse ($ childParent) layer
+
+    parentKind (ConjLayer _ _) = Conjunction
+    parentKind (DisjLayer _ _) = Disjunction
+
+    replace expr parent =
       pure (Pure expr) <|> do
         used <- get
         guard (isNothing used)
@@ -129,7 +143,7 @@ allReplacements ast =
             [ (True, Free (ConjLayer (Left undefined) []))
             , (False, Free (DisjLayer undefined []))
             ]
-        put (Just (value, expr))
+        put (Just (value, expr, parent))
         pure tree
 
 -- | Recursively expand supported conjunctions and disjunctions.
@@ -214,11 +228,11 @@ checkForRedundancy guards = do
                 if wholeGuardIsRedundant
                   then pure [(Redundant, currentGuardSource)]
                   else do
-                    flip witherM (allReplacements r) $ \(ast, (value, replaced)) -> do
+                    flip witherM (allReplacements r) $ \(ast, (value, replaced, parentKind)) -> do
                       res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
                       if res
-                        then pure $ Just (ReplaceableWith value, Left replaced)
+                        then pure $ Just (ReplaceableWith parentKind value, Left replaced)
                         else pure Nothing
 
       pure (currentGuardNegated : skippedNegatively, findings)

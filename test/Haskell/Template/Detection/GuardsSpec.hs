@@ -5,7 +5,11 @@ module Haskell.Template.Detection.GuardsSpec where
 import Data.Bifunctor (Bifunctor (second), bimap)
 import Data.List (intercalate)
 import qualified Data.String.Interpolate as SI (i)
-import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
+import Haskell.Template.Detection.Guards (
+  ParentKind (..),
+  Reason (..),
+  detectRedundantGuardCondition,
+ )
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldReturn)
@@ -42,9 +46,9 @@ test t
         `shouldReturn` [
                          ( "test"
                          ,
-                           [ (ReplaceableWith True, "t >= 0")
-                           , (ReplaceableWith True, "t >= 3")
-                           , (ReplaceableWith True, "t >= 0")
+                           [ (ReplaceableWith (Just Conjunction) True, "t >= 0")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 3")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 0")
                            ]
                          )
                        ]
@@ -103,9 +107,9 @@ test t
         `shouldReturn` [
                          ( "test"
                          ,
-                           [ (ReplaceableWith True, "t >= 4")
-                           , (ReplaceableWith True, "t >= 9")
-                           , (ReplaceableWith True, "t >= 4")
+                           [ (ReplaceableWith (Just Conjunction) True, "t >= 4")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 9")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 4")
                            ]
                          )
                        ]
@@ -121,9 +125,9 @@ test t
         `shouldReturn` [
                          ( "test"
                          ,
-                           [ (ReplaceableWith True, "t >= 4")
-                           , (ReplaceableWith True, "t >= 9")
-                           , (ReplaceableWith True, "t >= 4")
+                           [ (ReplaceableWith (Just Conjunction) True, "t >= 4")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 9")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 4")
                            ]
                          )
                        ]
@@ -139,9 +143,9 @@ test t
         `shouldReturn` [
                          ( "test"
                          ,
-                           [ (ReplaceableWith True, "t >= 4")
-                           , (ReplaceableWith True, "t >= 9")
-                           , (ReplaceableWith True, "t >= 4")
+                           [ (ReplaceableWith (Just Conjunction) True, "t >= 4")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 9")
+                           , (ReplaceableWith (Just Conjunction) True, "t >= 4")
                            ]
                          )
                        ]
@@ -152,7 +156,7 @@ test t
   | t < sum [1,1,2] = 0
   | t >= 4 && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t >= 4")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t >= 4")])]
     it "should find redundant guard condition (manual sum)" $ do
       let code =
             [SI.i|module Main where
@@ -160,7 +164,7 @@ test t
   | t < 1 + 1 + 2 = 0
   | t >= 4 && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t >= 4")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t >= 4")])]
     it "should find redundant guard condition (product application)" $ do
       let code =
             [SI.i|module Main where
@@ -168,7 +172,7 @@ test t
   | t < 4 = 0
   | t >= product [2, 2] && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t >= product [2, 2]")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t >= product [2, 2]")])]
     it "should find redundant guard condition (infix div application)" $ do
       let code =
             [SI.i|module Main where
@@ -240,7 +244,7 @@ test t
   | t < 0, t < -5 = 0
   | t >= 0 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t < 0")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t < 0")])]
     it "reports redundant conditions in a single guard (conjunction)" $ do
       let code =
             [SI.i|module Main where
@@ -248,7 +252,7 @@ test t
   | t < 0 && t < -5 = 0
   | t >= 0 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t < 0")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t < 0")])]
     it "reports redundant conditions within a single guard" $ do
       let code =
             [SI.i|module Main where
@@ -256,7 +260,7 @@ test t
   | t < 0 = 0
   | t <= 10 && t <= 20 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t <= 20")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t <= 20")])]
     it "should find redundant guard condition (equation)" $ do
       let code =
             [SI.i|module Main where
@@ -264,7 +268,7 @@ test t
   | t < 4 = 0
   | t - 2 >= 2 && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t - 2 >= 2")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t - 2 >= 2")])]
     it "should find redundant guard condition (switched argument order)" $ do
       let code =
             [SI.i|module Main where
@@ -272,7 +276,7 @@ test t
   | t < 4 = 0
   | 4 <= t && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "4 <= t")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "4 <= t")])]
     it "should find redundant guard condition (two variables)" $ do
       let code =
             [SI.i|module Main where
@@ -280,7 +284,15 @@ test t s
   | t < 4 || t == s = 0
   | 4 <= t && s /= t && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "s /= t"), (ReplaceableWith True, "4 <= t")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith (Just Conjunction) True, "s /= t")
+                           , (ReplaceableWith (Just Conjunction) True, "4 <= t")
+                           ]
+                         )
+                       ]
     it "should find redundant guard condition (with gap)" $ do
       let code =
             [SI.i|module Main where
@@ -533,7 +545,7 @@ test t
   | t < 4 = 0
   | t >= 4, isPrime t = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t >= 4")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t >= 4")])]
     it "should detect redundancy in a guard with a let-expression" $ do
       let code =
             [SI.i|module Main where
@@ -541,7 +553,7 @@ test t
   | t < 4 = 0
   | t >= 4, (let p = True in p) = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "t >= 4")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Conjunction) True, "t >= 4")])]
     it "should correctly identity redundant sub-expression of disjunction" $ do
       let code =
             [SI.i|module Main where
@@ -549,13 +561,13 @@ test t
   | t < 4 = 0
   | t <= 3 || t >= 5 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith False, "t <= 3")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Disjunction) False, "t <= 3")])]
     it "should correctly identity redundant disjunct in single guard" $ do
       let code =
             [SI.i|module Main where
 test t | t /= t || t > 5 = 0
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith False, "t /= t")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith (Just Disjunction) False, "t /= t")])]
     it "should report redundancy after a disjunction with an unknown branch" $ do
       let code =
             [SI.i|module Main where
@@ -620,10 +632,10 @@ f x
         `shouldReturn` [
                          ( "f"
                          ,
-                           [ (ReplaceableWith False, "x < 20")
-                           , (ReplaceableWith True, "x > 10")
-                           , (ReplaceableWith False, "x > 10")
-                           , (ReplaceableWith True, "x >= 0")
+                           [ (ReplaceableWith (Just Disjunction) False, "x < 20")
+                           , (ReplaceableWith (Just Disjunction) True, "x > 10")
+                           , (ReplaceableWith (Just Disjunction) False, "x > 10")
+                           , (ReplaceableWith (Just Disjunction) True, "x >= 0")
                            ]
                          )
                        ]
