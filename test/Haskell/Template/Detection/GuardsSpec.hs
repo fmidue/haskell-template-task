@@ -705,3 +705,11 @@ test t
   | t < 0 = 1
 |]
       detect code `shouldReturn` [("test", [(Redundant, "True, True, True"), (Vacuous, "t < 0")])]
+    it "should ignore redundant parentheses" $ do
+      let code =
+            [SI.i|module Main where
+f x
+  | isPrime x   = 1
+  | (isPrime x) = 2
+|]
+      detect code `shouldReturn` [("f", [(Vacuous, "(isPrime x)")])]
