@@ -2,7 +2,6 @@
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
-import Control.Applicative (asum)
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
@@ -61,6 +60,7 @@ import Z3.Monad (
   mkMul,
   mkNot,
   mkOr,
+  mkParams,
   mkRational,
   mkReal2Int,
   mkRealVar,
@@ -69,6 +69,10 @@ import Z3.Monad (
   mkTrue,
   mkUnaryMinus,
   mkXor,
+  paramsSetUInt,
+  solverPop,
+  solverPush,
+  solverSetParams,
  )
 
 -- | Classification of a reported guard condition
@@ -154,50 +158,46 @@ isWrappedTruthfulExpression _ = False
 
 -- | Returns a list of redundant or vacuous guards or guard conditions
 checkForRedundancy :: [IntermediateAST] -> IO [(Reason, Source)]
-checkForRedundancy = fmap (concat . snd) . mapAccumM checking (pure []) . map expandIntermediateAST
+checkForRedundancy guards = do
+  (_, findings) <- evalZ3 $ do
+    setSolverTimeout
+    mapAccumM checking [] (map expandIntermediateAST guards)
+  pure $ concat findings
   where
-    checking :: Z3 [AST] -> IntermediateAST -> IO (Z3 [AST], [(Reason, Source)])
+    checking :: [AST] -> IntermediateAST -> Z3 ([AST], [(Reason, Source)])
     checking skippedNegatively r = do
-      let
-        known = mkAnd =<< skippedNegatively
-        currentGuard = intermediateToAST r
-        currentGuardNegated = mkNot =<< currentGuard
-        currentGuardSource = intermediateSource r
+      known <- mkAnd skippedNegatively
+      currentGuard <- intermediateToAST r
+      currentGuardNegated <- mkNot currentGuard
+      let currentGuardSource = intermediateSource r
 
-      maybeResults <-
-        asum
-          <$> sequence
-            [ -- check if whole guard is vacuous
-              do
-                guardIsSuperfluous <- prove $ join $ mkImplies <$> known <*> currentGuardNegated
-                if guardIsSuperfluous
-                  then pure $ Just [(Vacuous, currentGuardSource)]
-                  else pure Nothing
-            , -- check if whole guard is just 'True' or 'otherwise'
-              do
-                if isWrappedTruthfulExpression r
-                  then pure $ Just []
-                  else pure Nothing
-            , -- check if whole guard is redundant
-              do
-                wholeGuardIsRedundant <- prove $ join $ mkImplies <$> known <*> currentGuard
+      guardIsSuperfluous <- prove =<< mkImplies known currentGuardNegated
+      findings <-
+        if guardIsSuperfluous
+          then pure [(Vacuous, currentGuardSource)]
+          else
+            if isWrappedTruthfulExpression r
+              then pure []
+              else do
+                wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
 
                 if wholeGuardIsRedundant
-                  then pure $ Just [(Redundant, currentGuardSource)]
-                  else pure Nothing
-            , -- check if a single atom is redundant
-              do
-                result <- flip witherM (allReplacements r) $ \(value, repl, ast) -> do
-                  res <- prove $ join $ mkImplies <$> known <*> join (mkEq <$> currentGuard <*> intermediateToAST ast)
+                  then pure [(Redundant, currentGuardSource)]
+                  else do
+                    flip witherM (allReplacements r) $ \(value, repl, ast) -> do
+                      res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
-                  if res
-                    then pure $ Just (ReplaceableWith value, Left repl)
-                    else pure Nothing
+                      if res
+                        then pure $ Just (ReplaceableWith value, Left repl)
+                        else pure Nothing
 
-                pure $ Just result
-            ]
+      pure (currentGuardNegated : skippedNegatively, findings)
 
-      pure ((:) <$> currentGuardNegated <*> skippedNegatively, fromMaybe [] maybeResults)
+    setSolverTimeout = do
+      params <- mkParams
+      timeout <- mkStringSymbol "timeout"
+      paramsSetUInt params timeout 5000
+      solverSetParams params
 
 {- | Finds redundant or vacuous guards or guard conditions in a scoped Haskell module.
 
@@ -452,11 +452,12 @@ combineMaybeArithExprs onInt f l r = liftM2 (\a b -> join $ liftM2 f a b) (toZ3 
     toZ3 v = (if onInt then (mkReal2Int =<<) else id) <$> arithAstToZ3 v
 
 -- | Tries to prove if a given proposition in form of a z3 ast is valid. Returns `True` when it's certain.
-prove :: Z3 AST -> IO Bool
+prove :: AST -> Z3 Bool
 prove prop = do
-  res <- evalZ3 $ do
-    assert =<< mkNot =<< prop
-    check
+  solverPush
+  assert =<< mkNot prop
+  res <- check
+  solverPop 1
   case res of
     Unsat -> pure True
     _ -> pure False
