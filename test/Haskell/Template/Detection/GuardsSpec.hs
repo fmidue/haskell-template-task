@@ -3,7 +3,8 @@
 module Haskell.Template.Detection.GuardsSpec where
 
 import Data.Bifunctor (Bifunctor (second), bimap)
-import Data.List (intercalate)
+import Data.Either (isRight)
+import Data.List (intercalate, isInfixOf)
 import Data.List.NonEmpty (toList)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (
@@ -11,9 +12,11 @@ import Haskell.Template.Detection.Guards (
   Reason (..),
   detectRedundantGuardCondition,
  )
+import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
+import Haskell.Template.Task (FSolutionConfig (..), SolutionConfigOpt, Status (..))
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
-import Test.Hspec (Spec, describe, it, shouldReturn)
+import Test.Hspec (Spec, describe, it, shouldReturn, shouldSatisfy)
 
 detect :: String -> IO [(String, [(Reason, String)])]
 detect code = case parse code of
@@ -24,8 +27,114 @@ detect code = case parse code of
     pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyStatements)) . toList)) redundant
   _ -> fail "failed to parse program"
 
+guardConfig :: Status -> SolutionConfigOpt
+guardConfig guardStatus = adjustedDefaultConfig {detectGuard = Just guardStatus}
+
+guardTaskConfig :: Status -> String
+guardTaskConfig guardStatus =
+  encodeConfig (guardConfig guardStatus)
+    ++ [SI.i|
+---
+module Solution where
+import Test.HUnit (Test (..), assertFailure)
+
+classify :: Int -> Int
+classify n = undefined
+
+test :: [Test]
+test = undefined
+---
+module SampleSolution where
+import Test.HUnit (Test (..), assertFailure)
+
+classify :: Int -> Int
+classify n = n
+
+test :: [Test]
+test = []
+|]
+
+guardModule :: String -> String -> String
+guardModule additionalDefinitions testBody =
+  [SI.i|module Solution where
+import Test.HUnit (Test (..), assertFailure)
+
+classify :: Int -> Int
+classify n
+  | n < 0 = 0
+  | n >= 0 = 1
+#{additionalDefinitions}
+
+test :: [Test]
+test = #{testBody}|]
+
 spec :: Spec
-spec =
+spec = do
+  describe "grading" $ do
+    it "provides redundant guard suggestions when configured" $ do
+      result <- evaluateGrade (guardTaskConfig Hint) (guardModule "" "[]")
+
+      result `shouldSatisfy` \(mResult, infos) ->
+        isRight mResult
+          && any
+            (\info -> "seems redundant." `isInfixOf` info && "n >= 0" `isInfixOf` info)
+            infos
+    it "doesn't provide redundant guard suggestions when configured to Ignore" $ do
+      result <- evaluateGrade (guardTaskConfig Ignore) (guardModule "" "[]")
+
+      result `shouldSatisfy` \(mResult, infos) ->
+        isRight mResult
+          && not (any ("seems redundant." `isInfixOf`) infos)
+    it "rejects redundant guards before running further checks when configured to Reject" $ do
+      result <-
+        evaluateGrade
+          (guardTaskConfig Reject)
+          (guardModule "" "[TestCase (assertFailure \"later test ran\")]")
+
+      result `shouldSatisfy` \(mResult, _) -> case mResult of
+        Left err ->
+          "seems redundant." `isInfixOf` err
+            && not ("later test ran" `isInfixOf` err)
+        Right _ -> False
+    it "provides all guard feedback forms" $ do
+      let additionalDefinitions =
+            [SI.i|
+vacuous n
+  | n < 0 = 0
+  | n < 0 = 1
+
+conjunction n
+  | n < 0 = 0
+  | n >= 0 && n < 10 = 1
+
+disjunction n
+  | n < 0 = 0
+  | n < 0 || n >= 0 = 1
+
+vacuousCommaGuard n
+  | n < 0, n >= 0 = 0|]
+      result <- evaluateGrade (guardTaskConfig Hint) (guardModule additionalDefinitions "[]")
+
+      result `shouldSatisfy` \(mResult, infos) ->
+        let hasFeedback source message =
+              any
+                (\info -> source `isInfixOf` info && message `isInfixOf` info)
+                infos
+        in isRight mResult
+             && hasFeedback "The atom n >= 0" "seems redundant."
+             && hasFeedback "The atom n < 0" "seems vacuous i.e. this definition will not be used."
+             && hasFeedback
+               "The guard n < 0, n >= 0"
+               "seems vacuous i.e. this definition will not be used."
+             && hasFeedback
+               "The atom n >= 0"
+               "replaceable with True inside it's parent conjunction."
+             && hasFeedback
+               "The atom n < 0"
+               "replaceable with False inside it's parent disjunction."
+             && hasFeedback
+               "The atom n >= 0"
+               "replaceable with True inside it's parent disjunction."
   describe "redundant guard condition detection" $ do
     it "should find one redundant guard condition" $ do
       let code =
