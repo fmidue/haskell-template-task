@@ -91,7 +91,7 @@ data ParentKind = Conjunction | Disjunction
   deriving (Eq, Ord, Show)
 
 -- | Classification of a reported guard condition
-data Reason = Redundant | Vacuous | ReplaceableWith (Maybe ParentKind) Bool
+data Reason = Vacuous | ReplaceableWith (Maybe ParentKind) Bool
   deriving (Eq, Ord, Show)
 
 {- | The source syntax node associated with a finding.
