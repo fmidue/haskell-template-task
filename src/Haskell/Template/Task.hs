@@ -86,12 +86,15 @@ import System.FilePath (
   )
 import Test.HUnit                       (Counts (..))
 import Text.PrettyPrint.Leijen.Text
-  (Doc, (<+>), empty, int, linebreak, nest, punctuate, text, vcat, indent, (<$$>), enclose)
+  (Doc, (<+>), empty, int, linebreak, nest, punctuate, text, vcat, indent, (<$$>), enclose, hsep)
 import Text.Read                        (readMaybe)
 import Text.Regex.PCRE.Heavy            (re, sub, (=~))
 import Language.Haskell.Names           (loadBase, annotate)
 import Haskell.Template.Detection.Maybe       (collectIfsWithMaybeChecks)
 import Data.Generics (everything, mkQ)
+import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..), ParentKind (..))
+import qualified Data.List.NonEmpty as NE (toList, head)
+import Haskell.Template.Detection.Helper (unscope)
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
@@ -144,6 +147,9 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \#                        otherwise is optional but can only be set to false
 \#    additionalMessage - potential message to show; defaults to no message,
 \#                        and cannot be set to anything if status is set to Ignore
+\#
+\# detectGuard                 - status to use for findings by the guards checker; supports the same options as
+\#                               the status field of detectOpportunitiesToUseCaseOfWithMaybe
 \#
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
@@ -318,6 +324,7 @@ data FSolutionConfig m = SolutionConfig {
     configHlintSuggestions      :: m [String],
     configLanguageExtensions    :: m [E.Extension],
     detectOpportunitiesToUseCaseOfWithMaybe :: m (FCaseOfWithMaybeConfig m),
+    detectGuard                 :: m Status,
     maxLineLength               :: m (Maybe Natural),
     provideSampleSolution       :: m Bool,
     messageOnCloningSampleSolution :: m (Maybe String),
@@ -363,6 +370,7 @@ emptySolutionConfig = SolutionConfig {
     configHlintSuggestions                  = Nothing,
     configLanguageExtensions                = Nothing,
     detectOpportunitiesToUseCaseOfWithMaybe = Nothing,
+    detectGuard                             = Nothing,
     maxLineLength                           = Nothing,
     provideSampleSolution                   = Nothing,
     messageOnCloningSampleSolution          = Nothing,
@@ -393,6 +401,7 @@ defaultSolutionConfig = SolutionConfig {
       offerReplacement = Just True,
       additionalMessage = Just Nothing
     },
+    detectGuard                 = Nothing,
     maxLineLength               = Just Nothing,
     provideSampleSolution       = Just False,
     messageOnCloningSampleSolution = Just Nothing,
@@ -419,6 +428,7 @@ toSolutionConfigOpt SolutionConfig {..} = runIdentity $ SolutionConfig
   <*> fmap Just configHlintSuggestions
   <*> fmap Just configLanguageExtensions
   <*> fmap (Just . toCaseOfWithMaybeConfigOpt) detectOpportunitiesToUseCaseOfWithMaybe
+  <*> fmap Just detectGuard
   <*> fmap Just maxLineLength
   <*> fmap Just provideSampleSolution
   <*> fmap Just messageOnCloningSampleSolution
@@ -444,6 +454,7 @@ toMaybeSolutionConfig SolutionConfig{..} = SolutionConfig
       <*> fmap Identity configHlintSuggestions
       <*> fmap Identity configLanguageExtensions
       <*> fmap Identity (detectOpportunitiesToUseCaseOfWithMaybe >>= toMaybeCaseOfWithMaybeConfig)
+      <*> fmap Identity detectGuard
       <*> fmap Identity maxLineLength
       <*> fmap Identity provideSampleSolution
       <*> fmap Identity messageOnCloningSampleSolution
@@ -472,6 +483,7 @@ combineConfigs x y = SolutionConfig {
           = combineDetectOpportunitiesToUseCaseOfWithMaybe
               (detectOpportunitiesToUseCaseOfWithMaybe x)
               (detectOpportunitiesToUseCaseOfWithMaybe y),
+        detectGuard                 = detectGuard                 x <|> detectGuard                 y,
         maxLineLength               = maxLineLength               x <|> maxLineLength               y,
         provideSampleSolution       = provideSampleSolution       x <|> provideSampleSolution       y,
         messageOnCloningSampleSolution = messageOnCloningSampleSolution x <|> messageOnCloningSampleSolution y,
@@ -599,6 +611,7 @@ check reject inform path i = do
               , offerReplacement = Identity True
               , additionalMessage = Identity Nothing
               }
+            , detectGuard = Identity Reject
             , maxLineLength
             , provideSampleSolution
             , messageOnCloningSampleSolution
@@ -809,6 +822,37 @@ getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts (E.Module l mHead p
     , maybe empty (enclose linebreak linebreak . string) $ runIdentity additionalMessage
     ]
 getMaybeFeedback _ _ _ _ = error "unexpected Module type at getMaybeFeedback"
+
+getGuardsFeedback
+  :: MonadIO m
+  => (Doc -> m a)
+  -> E.Module E.SrcSpanInfo
+  -> m [a]
+getGuardsFeedback documentInfo ast = do
+  env <- liftIO loadBase
+  results <- liftIO $ detectRedundantGuardCondition (annotate env ast)
+  infos <- sequence $ flip map results $ \(definitionName,findings) -> do
+    sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
+      let
+        line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ either E.ann (E.ann . NE.head) source
+        element = case source of
+          Left e -> "atom " ++ E.prettyPrint e
+          Right g -> "guard " ++ intercalate ", " (map E.prettyPrint $ NE.toList g)
+        reasonNote = case reason of
+          Vacuous -> "seems vacuous i.e. this definition will not be used."
+          ReplaceableWith Nothing True -> "seems redundant."
+          ReplaceableWith (Just parent) value -> "seems to be replaceable with " ++ show value ++ " inside it's parent " ++ case parent of
+            Conjunction -> "conjunction."
+            Disjunction -> "disjunction."
+          _ -> error "This case should not occur"
+
+      documentInfo $ hsep
+        [ string $ "The " ++ element
+        , string $ "in your definition for '" ++ E.prettyPrint definitionName  ++ "' on line " ++ show line
+        , string reasonNote
+        ]
+
+  pure $ concat infos
 
 editFeedback :: String -> String
 editFeedback xs = case elemIndex ':' xs of
@@ -1216,6 +1260,10 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == runIdentity (status maybeDetectionConfig)) $
       get >>= lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts
+
+    -- Reject if checks on guards return findings
+    when (Reject == runIdentity detectGuard) $
+      get >>= lift . void . getGuardsFeedback rejectWithHint
   ,
     lift $ do
     -- Reject if test suite fails for submission.
@@ -1232,6 +1280,10 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     -- Display suggestions involving checks on maybe values if configured as hints.
     when (Hint == runIdentity (status maybeDetectionConfig)) $
       get >>= lift . void . getMaybeFeedback inform maybeDetectionConfig exts
+
+    -- Display findings from guard checks
+    when (Hint == runIdentity detectGuard) $
+      get >>= lift . void . getGuardsFeedback inform
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe

@@ -8,6 +8,7 @@ module Haskell.Template.Detection.Helper (
   qActScopedName,
   qOpActName',
   hasName,
+  unscope,
 ) where
 
 import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..), QOp (..))
@@ -65,3 +66,7 @@ qOpActName' (QConOp _ (qActName -> res)) = res
 hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
 hasName mModuleName gName (qActName -> Just (modName, name)) = modName == mModuleName && name == gName
 hasName _ _ _ = False
+
+-- | Extract a value out of the Scoped constructor
+unscope :: Scoped a -> a
+unscope (Scoped _ l) = l
