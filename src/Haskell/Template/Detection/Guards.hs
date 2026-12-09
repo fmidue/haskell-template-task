@@ -6,6 +6,7 @@ import Control.Applicative (asum)
 import Control.Monad (join, liftM2, liftM3, void, (<=<))
 import Data.List.HT (splitEverywhere)
 import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
   qActName,
@@ -149,11 +150,10 @@ isWrappedTruthfulExpression _ = False
 
 -- | Returns a list of redundant or vacuous guards or guard conditions
 checkForRedundancy :: [IntermediateAST] -> IO [(Reason, Source)]
-checkForRedundancy = checking (pure []) . map expandIntermediateAST
+checkForRedundancy = fmap (concat . snd) . mapAccumM checking (pure []) . map expandIntermediateAST
   where
-    checking :: Z3 [AST] -> [IntermediateAST] -> IO [(Reason, Source)]
-    checking _ [] = pure []
-    checking skippedNegatively (r : remaining) = do
+    checking :: Z3 [AST] -> IntermediateAST -> IO (Z3 [AST], [(Reason, Source)])
+    checking skippedNegatively r = do
       let
         known = mkAnd =<< skippedNegatively
         currentGuard = intermediateToAST r
@@ -193,12 +193,7 @@ checkForRedundancy = checking (pure []) . map expandIntermediateAST
                 pure $ Just result
             ]
 
-      restResults <-
-        checking
-          ((:) <$> currentGuardNegated <*> skippedNegatively)
-          remaining
-
-      return $ fromMaybe [] maybeResults ++ restResults
+      pure ((:) <$> currentGuardNegated <*> skippedNegatively, fromMaybe [] maybeResults)
 
 {- | Finds redundant or vacuous guards or guard conditions in a scoped Haskell module.
 
