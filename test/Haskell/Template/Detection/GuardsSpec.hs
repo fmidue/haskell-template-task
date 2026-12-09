@@ -8,7 +8,7 @@ import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
-import Test.Hspec (Spec, describe, it, shouldNotReturn, shouldReturn)
+import Test.Hspec (Spec, describe, it, shouldReturn)
 
 detect :: String -> IO [(String, [(Reason, String)])]
 detect code = case parse code of
@@ -405,7 +405,7 @@ test t | t < 0 || t >= 0 = 0
             [SI.i|module Main where
 test t | True = 0
 |]
-      detect code `shouldNotReturn` [("test", [(Redundant, "True")])]
+      detect code `shouldReturn` []
     it "should report a never-satisfied guard between other guards" $ do
       let code =
             [SI.i|module Main where
