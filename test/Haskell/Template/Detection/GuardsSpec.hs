@@ -43,8 +43,8 @@ test t
                          ( "test"
                          ,
                            [ (ReplaceableWith True, "t >= 0")
-                           , (ReplaceableWith True, "t >= 0")
                            , (ReplaceableWith True, "t >= 3")
+                           , (ReplaceableWith True, "t >= 0")
                            ]
                          )
                        ]
@@ -104,8 +104,8 @@ test t
                          ( "test"
                          ,
                            [ (ReplaceableWith True, "t >= 4")
-                           , (ReplaceableWith True, "t >= 4")
                            , (ReplaceableWith True, "t >= 9")
+                           , (ReplaceableWith True, "t >= 4")
                            ]
                          )
                        ]
@@ -122,8 +122,8 @@ test t
                          ( "test"
                          ,
                            [ (ReplaceableWith True, "t >= 4")
-                           , (ReplaceableWith True, "t >= 4")
                            , (ReplaceableWith True, "t >= 9")
+                           , (ReplaceableWith True, "t >= 4")
                            ]
                          )
                        ]
@@ -140,8 +140,8 @@ test t
                          ( "test"
                          ,
                            [ (ReplaceableWith True, "t >= 4")
-                           , (ReplaceableWith True, "t >= 4")
                            , (ReplaceableWith True, "t >= 9")
+                           , (ReplaceableWith True, "t >= 4")
                            ]
                          )
                        ]
@@ -280,7 +280,7 @@ test t s
   | t < 4 || t == s = 0
   | 4 <= t && s /= t && t < 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(ReplaceableWith True, "4 <= t"), (ReplaceableWith True, "s /= t")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith True, "s /= t"), (ReplaceableWith True, "4 <= t")])]
     it "should find redundant guard condition (with gap)" $ do
       let code =
             [SI.i|module Main where
@@ -620,10 +620,10 @@ f x
         `shouldReturn` [
                          ( "f"
                          ,
-                           [ (ReplaceableWith True, "x >= 0")
+                           [ (ReplaceableWith False, "x < 20")
                            , (ReplaceableWith True, "x > 10")
                            , (ReplaceableWith False, "x > 10")
-                           , (ReplaceableWith False, "x < 20")
+                           , (ReplaceableWith True, "x >= 0")
                            ]
                          )
                        ]

@@ -46,6 +46,7 @@ library
     , extra
     , file-embed
     , filepath
+    , free
     , haskell-names
     , haskell-src-exts
     , haskell-template-task-raw
@@ -57,7 +58,6 @@ library
     , syb
     , text
     , transformers
-    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml
@@ -93,6 +93,7 @@ test-suite haskell-template-task-test
     , extra
     , file-embed
     , filepath
+    , free
     , haskell-names
     , haskell-src-exts
     , haskell-template-task
@@ -108,7 +109,6 @@ test-suite haskell-template-task-test
     , temporary
     , text
     , transformers
-    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml

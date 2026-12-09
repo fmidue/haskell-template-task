@@ -1,12 +1,19 @@
+{-# LANGUAGE DeriveTraversable #-}
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ViewPatterns #-}
 
 module Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..)) where
 
-import Control.Monad (join, liftM2, liftM3, void, (<=<))
+import Control.Applicative ((<|>))
+import Control.Monad (guard, join, liftM2, liftM3, void, (<=<))
+import Control.Monad.Free (Free (..), iter)
+import Control.Monad.State.Lazy (get, put, runStateT)
+import Control.Monad.Trans.Class (lift)
+import Data.Bifunctor (bimap)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
-import Data.List.HT (splitEverywhere)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
@@ -85,76 +92,99 @@ The wrapped node may be a guard expression or a complete guard.
 -}
 type Source = Either (ScopedExp SrcSpanInfo) [Stmt (Scoped SrcSpanInfo)]
 
-data IntermediateAST
-  = Pure (ScopedExp SrcSpanInfo)
-  | Conj Source [IntermediateAST]
-  | Disj (ScopedExp SrcSpanInfo) [IntermediateAST]
+data ASTLayer child
+  = ConjLayer Source [child]
+  | DisjLayer (ScopedExp SrcSpanInfo) [child]
+  deriving (Foldable, Functor, Traversable)
 
--- | Returns the Z3 AST for a given intermediate ast
+type IntermediateAST = Free ASTLayer (ScopedExp SrcSpanInfo)
+
+-- | Convert an intermediate tree to a Z3 AST.
 intermediateToAST :: IntermediateAST -> Z3 AST
-intermediateToAST intermediate =
-  case intermediateToASTMaybe intermediate of
-    Just ast -> ast
-    Nothing -> case intermediateSource intermediate of
-      Left expr -> unknownExpressionToAST expr
-      Right source -> mkBoolVar =<< mkStringSymbol (show source)
+intermediateToAST = iter combine . fmap translateLeaf
   where
-    intermediateToASTMaybe :: IntermediateAST -> Maybe (Z3 AST)
-    intermediateToASTMaybe (Pure expr) = astToZ3 expr
-    intermediateToASTMaybe (Conj _ ws) = combineConjunctions ws
-    intermediateToASTMaybe (Disj _ ws) = Just $ mkOr =<< mapM intermediateToAST ws
+    translateLeaf :: ScopedExp SrcSpanInfo -> Z3 AST
+    translateLeaf expr =
+      fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
 
-    combineConjunctions :: [IntermediateAST] -> Maybe (Z3 AST)
-    combineConjunctions [] = Just mkTrue
-    combineConjunctions ws = Just $ mkAnd =<< mapM intermediateToAST ws
+    combine :: ASTLayer (Z3 AST) -> Z3 AST
+    combine (ConjLayer _ children) = sequence children >>= mkAnd
+    combine (DisjLayer _ children) = sequence children >>= mkOr
 
--- | Returns each atom paired with an AST where only that atom is replaced with True and False.
-allReplacements :: IntermediateAST -> [(Bool, ScopedExp SrcSpanInfo, IntermediateAST)]
-allReplacements intermediate = case intermediate of
-  Pure expr -> [(True, expr, Conj (Left undefined) []), (False, expr, Disj undefined [])]
-  Conj source conditions -> replacements (Conj source) conditions
-  Disj source conditions -> replacements (Disj source) conditions
+-- | Return the result of replacing each leaf with True and False in turn.
+allReplacements
+  :: IntermediateAST
+  -> [(IntermediateAST, (Bool, ScopedExp SrcSpanInfo))]
+allReplacements ast =
+  -- The first branch is unchanged. Every subsequent branch has a tag.
+  map (bimap join fromJust) $
+    drop 1 (runStateT (traverse replace ast) Nothing)
   where
-    replacements con conditions =
-      [ (value, replacedExpr, con (prefix ++ replaced : postfix))
-      | (prefix, current, postfix) <- splitEverywhere conditions
-      , (value, replacedExpr, replaced) <- allReplacements current
-      ]
+    replace expr =
+      pure (Pure expr) <|> do
+        used <- get
+        guard (isNothing used)
+        (value, tree) <-
+          lift
+            [ (True, Free (ConjLayer (Left undefined) []))
+            , (False, Free (DisjLayer undefined []))
+            ]
+        put (Just (value, expr))
+        pure tree
 
--- | Recursively expands supported conjunctions and disjunctions.
+-- | Recursively expand supported conjunctions and disjunctions.
 expandIntermediateAST :: IntermediateAST -> IntermediateAST
-expandIntermediateAST original@(Pure expr) =
-  fromMaybe original (unwrap expr)
+expandIntermediateAST = (>>= expandExpr)
   where
-    wrap = expandIntermediateAST . Pure
-
-    unwrap source =
+    expandExpr :: ScopedExp SrcSpanInfo -> IntermediateAST
+    expandExpr source =
       case unwrapParens source of
         InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
-          Just $ Conj (Left source) [wrap left, wrap right]
+          conjunction [left, right]
         InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "||")) right ->
-          Just $ Disj source [wrap left, wrap right]
-        App _ (Var _ (qActName -> Just (Just "GHC.List", "and"))) (unwrapParens -> List _ conditions) ->
-          Just $ Conj (Left source) (map wrap conditions)
-        App _ (Var _ (qActName -> Just (Just "GHC.List", "or"))) (unwrapParens -> List _ conditions) ->
-          Just $ Disj source (map wrap conditions)
-        _ -> Nothing
-expandIntermediateAST (Conj s es) = Conj s $ map expandIntermediateAST es
-expandIntermediateAST (Disj s es) = Disj s $ map expandIntermediateAST es
+          disjunction [left, right]
+        App
+          _
+          (Var _ (qActName -> Just (Just "GHC.List", "and")))
+          (unwrapParens -> List _ conditions) ->
+            conjunction conditions
+        App
+          _
+          (Var _ (qActName -> Just (Just "GHC.List", "or")))
+          (unwrapParens -> List _ conditions) ->
+            disjunction conditions
+        _ ->
+          Pure source
+      where
+        conjunction children =
+          Free (ConjLayer (Left source) (map expandExpr children))
+        disjunction children =
+          Free (DisjLayer source (map expandExpr children))
 
--- | Returns the source syntax node represented by an intermediate expression.
+-- | Return the source syntax represented by the root.
 intermediateSource :: IntermediateAST -> Source
-intermediateSource (Pure stmt) = Left stmt
-intermediateSource (Conj e _) = e
-intermediateSource (Disj e _) = Left e
+intermediateSource = atRoot Left sourceOfLayer
+  where
+    sourceOfLayer (ConjLayer source _) = source
+    sourceOfLayer (DisjLayer source _) = Left source
 
--- | Returns 'True' for literal truth conditions recognized by the detector.
+-- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
-isWrappedTruthfulExpression
-  (Pure (unwrapParens -> Var _ (qActName -> Just (Just "GHC.Base", "otherwise")))) = True
-isWrappedTruthfulExpression
-  (Pure (unwrapParens -> Con _ (qActName -> Just (Just "GHC.Types", "True")))) = True
-isWrappedTruthfulExpression _ = False
+isWrappedTruthfulExpression = atRoot isTruthfulLeaf (const False)
+  where
+    isTruthfulLeaf expr =
+      case unwrapParens expr of
+        Var _ (qActName -> Just (Just "GHC.Base", "otherwise")) -> True
+        Con _ (qActName -> Just (Just "GHC.Types", "True")) -> True
+        _ -> False
+
+atRoot
+  :: Functor f
+  => (a -> r)
+  -> (forall child. f child -> r)
+  -> Free f a
+  -> r
+atRoot onLeaf onNode = iter onNode . fmap onLeaf
 
 -- | Returns a list of redundant or vacuous guards or guard conditions
 checkForRedundancy :: [IntermediateAST] -> IO [(Reason, Source)]
@@ -184,11 +214,11 @@ checkForRedundancy guards = do
                 if wholeGuardIsRedundant
                   then pure [(Redundant, currentGuardSource)]
                   else do
-                    flip witherM (allReplacements r) $ \(value, repl, ast) -> do
+                    flip witherM (allReplacements r) $ \(ast, (value, replaced)) -> do
                       res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
                       if res
-                        then pure $ Just (ReplaceableWith value, Left repl)
+                        then pure $ Just (ReplaceableWith value, Left replaced)
                         else pure Nothing
 
       pure (currentGuardNegated : skippedNegatively, findings)
@@ -285,7 +315,7 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
     Just [] -> Nothing
     Just [x] -> Just x
-    Just xs -> Just $ Conj (Right statements) xs
+    Just xs -> Just $ Free (ConjLayer (Right statements) xs)
     Nothing -> Nothing
   where
     extractQualifier (Qualifier _ e) = Just $ Pure e
