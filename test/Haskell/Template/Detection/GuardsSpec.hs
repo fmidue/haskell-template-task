@@ -33,7 +33,7 @@ test t
   | t < 0 = 0
   | t >= 0 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 0")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t >= 0")])]
     it "should find multiple redundant guard conditions" $ do
       let code =
             [SI.i|module Main where
@@ -86,7 +86,7 @@ test t
   | t < 0 || t > 0 = 0
   | t == 0 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t == 0")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t == 0")])]
     it "should not find redundant guard conditions (otherwise)" $ do
       let code =
             [SI.i|module Main where
@@ -180,7 +180,7 @@ test t
   | t `div` 2 == 4 = 0
   | t /= 8 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t /= 8")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t /= 8")])]
     it "should find redundant guard condition (prefix div application" $ do
       let code =
             [SI.i|module Main where
@@ -188,7 +188,7 @@ test t
   | div t 2 == 4 = 0
   | t /= 8 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t /= 8")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t /= 8")])]
     it "should find redundant guard condition (prefix div application" $ do
       let code =
             [SI.i|module Main where
@@ -196,7 +196,7 @@ test t
   | div t 2 == 4 = 0
   | t /= 9 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t /= 9")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t /= 9")])]
     it "should find redundant guard condition ( / application)" $ do
       let code =
             [SI.i|module Main where
@@ -204,7 +204,7 @@ test t
   | t / 2 == 4 = 0
   | t /= 8 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t /= 8")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t /= 8")])]
     it "shouldn't find redundant guard condition ( / application)" $ do
       let code =
             [SI.i|module Main where
@@ -220,7 +220,7 @@ test xs
   | null xs = 0
   | length xs >= 1 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "length xs >= 1")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "length xs >= 1")])]
     it "should find redundant guard condition (not application)" $ do
       let code =
             [SI.i|module Main where
@@ -228,7 +228,7 @@ test xs
   | null xs = 0
   | not (null xs) = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "not (null xs)")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "not (null xs)")])]
     it "should ignore generators" $ do
       let code =
             [SI.i|module Main where
@@ -301,7 +301,7 @@ test t
   | t >= 4 = 1
   | t < 9 = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t < 9")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t < 9")])]
     it "detects that second guard is redundant based on skipped first guard" $ do
       let code =
             [SI.i|module Main where
@@ -309,7 +309,15 @@ test t
   | t > 3 = 0
   | t <= 3 && t < 5 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t <= 3 && t < 5")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith (Just Conjunction) True, "t < 5")
+                           , (ReplaceableWith (Just Conjunction) True, "t <= 3")
+                           ]
+                         )
+                       ]
     it "should find redundant guard conditions" $ do
       let code =
             [SI.i|module Main where
@@ -318,7 +326,7 @@ test t
   | t >= 4 = 1
   | t >= 9 = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "t >= 9")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t >= 4"), (Vacuous, "t >= 9")])]
     it "should mark every condition vacuous after otherwise" $ do
       let code =
             [SI.i|module Main where
@@ -345,7 +353,7 @@ test t
   | t >= 4 = 1
   | otherwise = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "otherwise")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t >= 4"), (Vacuous, "otherwise")])]
     it "should treat True like otherwise" $ do
       let code =
             [SI.i|module Main where
@@ -362,7 +370,7 @@ test t
   | t >= 4 = 1
   | True = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "True")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t >= 4"), (Vacuous, "True")])]
     it "should find redundant disjunction in guard" $ do
       let code =
             [SI.i|module Main where
@@ -370,7 +378,16 @@ test t
   | t < 4 = 0
   | t >= 4 || t >= 5 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4 || t >= 5")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith (Just Disjunction) True, "t >= 5")
+                           , (ReplaceableWith (Just Disjunction) False, "t >= 5")
+                           , (ReplaceableWith (Just Disjunction) True, "t >= 4")
+                           ]
+                         )
+                       ]
     it "should find redundant disjunction in guard" $ do
       let code =
             [SI.i|module Main where
@@ -378,7 +395,16 @@ test t
   | t < 4 = 0
   | t >= 3 || t >= 5 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 3 || t >= 5")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith (Just Disjunction) True, "t >= 5")
+                           , (ReplaceableWith (Just Disjunction) False, "t >= 5")
+                           , (ReplaceableWith (Just Disjunction) True, "t >= 3")
+                           ]
+                         )
+                       ]
     it "should mark every condition vacuous after True" $ do
       let code =
             [SI.i|module Main where
@@ -411,7 +437,15 @@ test t
             [SI.i|module Main where
 test t | t < 0 || t >= 0 = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t < 0 || t >= 0")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith (Just Disjunction) True, "t >= 0")
+                           , (ReplaceableWith (Just Disjunction) True, "t < 0")
+                           ]
+                         )
+                       ]
     it "doesn't report True as redundant when it's the sole condition in a single guard" $ do
       let code =
             [SI.i|module Main where
@@ -472,7 +506,7 @@ f list
   | length list == 1 = False
   | otherwise = False
 |]
-      detect code `shouldReturn` [("f", [(Redundant, "length list == 1"), (Vacuous, "otherwise")])]
+      detect code `shouldReturn` [("f", [(ReplaceableWith Nothing True, "length list == 1"), (Vacuous, "otherwise")])]
     it "correctly works with lists" $ do
       let code =
             [SI.i|module Main where
@@ -481,7 +515,7 @@ f list
   | length list >= 2 = f (drop 2 list)
   | length list == 1 = False
 |]
-      detect code `shouldReturn` [("f", [(Redundant, "length list == 1")])]
+      detect code `shouldReturn` [("f", [(ReplaceableWith Nothing True, "length list == 1")])]
     it "should ignore the whole guard when a generator exists" $ do
       let code =
             [SI.i|module Main where
@@ -575,7 +609,7 @@ test t
   | t < 4 || isPrime t = 0
   | t >= 4 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t >= 4")])]
     it "should still find redundant conditions when unknown values are used" $ do
       let code =
             [SI.i|module Main where
@@ -583,7 +617,7 @@ test t
   | isPrime t = 0
   | not (isPrime t) = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "not (isPrime t)")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "not (isPrime t)")])]
     it "should not find redundant conditions when unknown values with different bindings are used" $ do
       let code =
             [SI.i|module Main where
@@ -601,7 +635,7 @@ test
   | t >= 4 = 1
   | True = 2
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 4"), (Vacuous, "True")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t >= 4"), (Vacuous, "True")])]
     it "ignores let-expressions (comma-separated)" $ do
       let code =
             [SI.i|module Main where
@@ -664,42 +698,42 @@ test t
 test :: Integer -> Integer
 test t | div 5 (-2) == -3 = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "div 5 (-2) == (-3)")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "div 5 (-2) == (-3)")])]
     it "uses Haskell's div interpretation" $ do
       let code =
             [SI.i|module Main where
 test :: Integer -> Integer
 test t | div (-5) (-2) == 2 = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "div (-5) (-2) == 2")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "div (-5) (-2) == 2")])]
     it "uses Haskell's mod interpretation" $ do
       let code =
             [SI.i|module Main where
 test :: Integer -> Integer
 test t | mod 7 (-2) == -1 = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "mod 7 (-2) == (-1)")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "mod 7 (-2) == (-1)")])]
     it "uses Haskell's mod interpretation" $ do
       let code =
             [SI.i|module Main where
 test :: Integer -> Integer
 test t | mod (-7) (-2) == -1 = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "mod (-7) (-2) == (-1)")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "mod (-7) (-2) == (-1)")])]
     it "uses Haskell's rem interpretation" $ do
       let code =
             [SI.i|module Main where
 test :: Integer -> Integer
 test t | rem 55 (-7) == 6 = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "rem 55 (-7) == 6")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "rem 55 (-7) == 6")])]
     it "uses Haskell's rem interpretation" $ do
       let code =
             [SI.i|module Main where
 test :: Integer -> Integer
 test t | rem (-55) 7 == -6 = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "rem (-55) 7 == (-6)")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "rem (-55) 7 == (-6)")])]
     it "only prints the whole guard instead of the full row" $ do
       let code =
             [SI.i|module Main where
@@ -708,7 +742,7 @@ test t
   | t >= 0 = 1
   | True, True, True = 0
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "t >= 0"), (Vacuous, "True, True, True")])]
+      detect code `shouldReturn` [("test", [(ReplaceableWith Nothing True, "t >= 0"), (Vacuous, "True, True, True")])]
     it "only prints the whole guard instead of the full row" $ do
       let code =
             [SI.i|module Main where
@@ -716,7 +750,17 @@ test t
   | True, True, True = 0
   | t < 0 = 1
 |]
-      detect code `shouldReturn` [("test", [(Redundant, "True, True, True"), (Vacuous, "t < 0")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (ReplaceableWith (Just Conjunction) True, "True")
+                           , (ReplaceableWith (Just Conjunction) True, "True")
+                           , (ReplaceableWith (Just Conjunction) True, "True")
+                           , (Vacuous, "t < 0")
+                           ]
+                         )
+                       ]
     it "should ignore redundant parentheses" $ do
       let code =
             [SI.i|module Main where
@@ -734,7 +778,7 @@ f x = local x
       | n < 0  = 0
       | n >= 0 = 1
 |]
-      detect code `shouldReturn` [("local", [(Redundant, "n >= 0")])]
+      detect code `shouldReturn` [("local", [(ReplaceableWith Nothing True, "n >= 0")])]
     it "should also consider guards in nested definitions (case-of)" $ do
       let code =
             [SI.i|module Main where
@@ -742,7 +786,7 @@ f x = case x of
   t | t < 0 -> 0
     | t >= 0 -> 1
 |]
-      detect code `shouldReturn` [("f", [(Redundant, "t >= 0")])]
+      detect code `shouldReturn` [("f", [(ReplaceableWith Nothing True, "t >= 0")])]
     it "should find guards in let-bound definitions under their own names" $ do
       let code =
             [SI.i|module Main where
@@ -753,4 +797,4 @@ f x =
         | t >= 0 -> 1
   in local x
 |]
-      detect code `shouldReturn` [("local", [(Redundant, "t >= 0")])]
+      detect code `shouldReturn` [("local", [(ReplaceableWith Nothing True, "t >= 0")])]

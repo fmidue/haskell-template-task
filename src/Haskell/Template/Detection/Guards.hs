@@ -223,17 +223,12 @@ checkForRedundancy guards = do
             if isWrappedTruthfulExpression r
               then pure []
               else do
-                wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
+                flip witherM (allReplacements r) $ \(ast, (value, replaced, parentKind)) -> do
+                  res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
-                if wholeGuardIsRedundant
-                  then pure [(Redundant, currentGuardSource)]
-                  else do
-                    flip witherM (allReplacements r) $ \(ast, (value, replaced, parentKind)) -> do
-                      res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
-
-                      if res
-                        then pure $ Just (ReplaceableWith parentKind value, Left replaced)
-                        else pure Nothing
+                  if res
+                    then pure $ Just (ReplaceableWith parentKind value, Left replaced)
+                    else pure Nothing
 
       pure (currentGuardNegated : skippedNegatively, findings)
 
