@@ -124,17 +124,16 @@ allChildAtomReplacements (Free topLayer) =
   map (second fromJust) $
     drop 1 (runStateT (descend (iter descend . fmap replace <$> topLayer) undefined) Nothing)
   where
-    descend layer = const (Free <$> traverse ($ parentIsConjunction layer) layer)
+    descend layer = const (Free <$> traverse ($ neutralElement layer) layer)
 
-    parentIsConjunction (ConjLayer _ _) = True
-    parentIsConjunction _               = False
+    neutralElement (ConjLayer _ _) = Free $ ConjLayer (Left undefined) []
+    neutralElement _               = Free $ DisjLayer undefined []
 
-    replace expr conjunctionAsParent =
+    replace expr theNeutralElement =
       pure (Pure expr) <|> do
-        used <- get
-        guard (isNothing used)
+        guard . isNothing =<< get
         put (Just expr)
-        pure $ Free $ if conjunctionAsParent then ConjLayer (Left undefined) [] else DisjLayer undefined []
+        pure theNeutralElement
 
 -- | Recursively expand supported conjunctions and disjunctions.
 expandIntermediateAST :: IntermediateAST -> IntermediateAST
