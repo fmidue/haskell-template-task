@@ -86,9 +86,6 @@ import Z3.Monad (
   solverSetParams,
  )
 
-data ParentKind = Conjunction | Disjunction
-  deriving (Eq, Ord, Show)
-
 -- | Classification of a reported guard condition
 data Reason = Redundant | Vacuous
   deriving (Eq, Ord, Show)
@@ -118,7 +115,6 @@ intermediateToAST = iter combine . fmap translateLeaf
     combine (ConjLayer _ children) = sequence children >>= mkAnd
     combine (DisjLayer _ children) = sequence children >>= mkOr
 
--- | Return each single-leaf replacement.
 allChildAtomReplacements
   :: IntermediateAST
   -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
@@ -128,22 +124,17 @@ allChildAtomReplacements (Free topLayer) =
   map (second fromJust) $
     drop 1 (runStateT (descend (iter descend . fmap replace <$> topLayer) undefined) Nothing)
   where
-    descend layer = const (Free <$> traverse ($ parentKind layer) layer)
+    descend layer = const (Free <$> traverse ($ parentIsConjunction layer) layer)
 
-    parentKind (ConjLayer _ _) = Conjunction
-    parentKind (DisjLayer _ _) = Disjunction
+    parentIsConjunction (ConjLayer _ _) = True
+    parentIsConjunction _               = False
 
-    replace expr parent =
+    replace expr conjunctionAsParent =
       pure (Pure expr) <|> do
         used <- get
         guard (isNothing used)
-        tree <-
-          lift
-            ( ([Free (ConjLayer (Left undefined) []) | parent == Conjunction])
-                ++ ([Free (DisjLayer undefined []) | parent == Disjunction])
-            )
         put (Just expr)
-        pure tree
+        pure $ Free $ if conjunctionAsParent then ConjLayer (Left undefined) [] else DisjLayer undefined []
 
 -- | Recursively expand supported conjunctions and disjunctions.
 expandIntermediateAST :: IntermediateAST -> IntermediateAST
