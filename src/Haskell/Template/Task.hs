@@ -865,7 +865,7 @@ getHlintFeedback documentInfo dir file exts groups rules limit hints = case hint
       hintLimit [documentInfo $ string $ editFeedback $ show comment | comment <- feedbackIdeas]
 
 getMaybeFeedback
-  :: MonadIO m
+  :: Monad m
   => (Doc -> m a)
   -> CaseOfWithMaybeConfig
   -> E.Module (Scoped E.SrcSpanInfo)
