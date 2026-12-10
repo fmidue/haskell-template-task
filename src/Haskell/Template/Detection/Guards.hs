@@ -45,6 +45,7 @@ import Language.Haskell.Names (
   NameInfo,
   Scoped (..),
  )
+import System.Timeout (timeout)
 import Witherable (witherM)
 import Z3.Monad (
   AST,
@@ -226,8 +227,8 @@ checkForRedundancy guards = do
 
     setSolverTimeout = do
       params <- mkParams
-      timeout <- mkStringSymbol "timeout"
-      paramsSetUInt params timeout 5000
+      to <- mkStringSymbol "timeout"
+      paramsSetUInt params to 5000
       solverSetParams params
 
 {- | Finds redundant or vacuous guards or guard conditions in a scoped Haskell module.
@@ -239,12 +240,16 @@ with their 'Reason' and source syntax node.
 detectRedundantGuardCondition
   :: Module (Scoped SrcSpanInfo)
   -> IO [(Name (Scoped SrcSpanInfo), NonEmpty (Reason, Source))]
-detectRedundantGuardCondition mod' =
-  flip witherM (extractFromModule mod') $ \(name, constraints) -> do
-    redundant <- checkForRedundancy constraints
-    case redundant of
-      [] -> pure Nothing
-      xs -> pure $ Just (name, fromList xs)
+detectRedundantGuardCondition mod' = do
+  result <-
+    -- 10 second timeout
+    timeout (10 * 1000000) $
+      flip witherM (extractFromModule mod') $ \(name, constraints) -> do
+        redundant <- checkForRedundancy constraints
+        case redundant of
+          [] -> pure Nothing
+          xs -> pure $ Just (name, fromList xs)
+  pure $ fromMaybe [] result
 
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule
