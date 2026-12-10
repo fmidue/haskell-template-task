@@ -209,7 +209,7 @@ checkForRedundancy :: Bool -> [IntermediateAST] -> IO [(Reason, Source)]
 checkForRedundancy onlyFirstFinding guards = do
   (_, findings) <- evalZ3 $ do
     setSolverTimeout
-    mapAccumM checking [] (map expandIntermediateAST guards)
+    mapAccumM checking [] guards
   pure $ concat findings
   where
     checking :: [AST] -> IntermediateAST -> Z3 ([AST], [(Reason, Source)])
@@ -341,7 +341,7 @@ extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
   -> Maybe IntermediateAST
 extractGuardQualifiers (GuardedRhs _ statements _) =
-  case mapM extractQualifier statements of
+  expandIntermediateAST <$> case mapM extractQualifier statements of
     Just [] -> Nothing
     Just [x] -> Just x
     Just (x : y : xs) ->
