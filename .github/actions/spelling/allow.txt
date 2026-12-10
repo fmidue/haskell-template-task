@@ -8,6 +8,7 @@ concat
 Disj
 elems
 FCase
+FGuard
 finalise
 fmap
 fmidue
