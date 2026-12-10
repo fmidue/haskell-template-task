@@ -52,7 +52,7 @@ import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
-import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
+import Control.Monad.State.Strict       (StateT (..), evalStateT, put, execStateT, gets)
 import Control.Monad.Trans.Class        (MonadTrans (..))
 import Data.Aeson
   (Options (fieldLabelModifier), rejectUnknownFields, defaultOptions, genericParseJSON, genericToJSON, Value (..))
@@ -1302,7 +1302,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
-    get >>= (lift . matchTemplate reject config 2 exts template submission) . fst
+    gets fst >>= (lift . matchTemplate reject config 2 exts template submission)
   ,
     lift $
     do
@@ -1331,11 +1331,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == runIdentity (status maybeDetectionConfig)) $
-      get >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts) . snd
+      gets snd >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts)
 
     -- Reject if checks on guards return findings
     when (Reject == runIdentity (guardStatus $ runIdentity detectGuard)) $
-      get >>= (lift . void . getGuardsFeedback rejectWithHint (runIdentity detectGuard)) . snd
+      gets snd >>= (lift . void . getGuardsFeedback rejectWithHint (runIdentity detectGuard))
   ,
     lift $ do
     -- Reject if test suite fails for submission.
@@ -1351,11 +1351,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Display suggestions involving checks on maybe values if configured as hints.
     when (Hint == runIdentity (status maybeDetectionConfig)) $
-      get >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig exts) . snd
+      gets snd >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig exts)
 
     -- Display findings from guard checks
     when (Hint == runIdentity (guardStatus $ runIdentity detectGuard)) $
-      get >>= (lift . void . getGuardsFeedback inform (runIdentity detectGuard)) . snd
+      gets snd >>= (lift . void . getGuardsFeedback inform (runIdentity detectGuard))
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
