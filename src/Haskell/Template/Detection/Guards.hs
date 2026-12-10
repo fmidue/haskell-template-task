@@ -97,9 +97,11 @@ The wrapped node may be a guard expression or a complete guard.
 type Source = Either (ScopedExp SrcSpanInfo) (NonEmpty (Stmt (Scoped SrcSpanInfo)))
 
 data ASTLayer child
-  = ConjLayer Source [child]
-  | DisjLayer (ScopedExp SrcSpanInfo) [child]
+  = ConjLayer Source (NonSingleton child)
+  | DisjLayer (ScopedExp SrcSpanInfo) (NonSingleton child)
   deriving (Foldable, Functor, Traversable)
+
+type NonSingleton a = Maybe (a, a, [a])
 
 type IntermediateAST = Free ASTLayer (ScopedExp SrcSpanInfo)
 
@@ -112,8 +114,12 @@ intermediateToAST = iter combine . fmap translateLeaf
       fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
 
     combine :: ASTLayer (Z3 AST) -> Z3 AST
-    combine (ConjLayer _ children) = sequence children >>= mkAnd
-    combine (DisjLayer _ children) = sequence children >>= mkOr
+    combine (ConjLayer _ Nothing) = mkAnd []
+    combine (ConjLayer _ (Just (first, secondChild, rest))) =
+      sequence (first : secondChild : rest) >>= mkAnd
+    combine (DisjLayer _ Nothing) = mkOr []
+    combine (DisjLayer _ (Just (first, secondChild, rest))) =
+      sequence (first : secondChild : rest) >>= mkOr
 
 -- | Generate variants by replacing each child atom with its connective's neutral element.
 childAtomNeutralElementReplacements
@@ -127,8 +133,8 @@ childAtomNeutralElementReplacements (Free topLayer) =
   where
     descend layer = const (Free <$> traverse ($ neutralElement layer) layer)
 
-    neutralElement (ConjLayer _ _) = Free $ ConjLayer undefined []
-    neutralElement _ = Free $ DisjLayer undefined []
+    neutralElement (ConjLayer _ _) = Free $ ConjLayer undefined Nothing
+    neutralElement _ = Free $ DisjLayer undefined Nothing
 
     replace expr theNeutralElement =
       pure (Pure expr) <|> do
@@ -161,9 +167,17 @@ expandIntermediateAST = (>>= expandExpr)
           Pure source
       where
         conjunction children =
-          Free (ConjLayer (Left source) (map expandExpr children))
+          case map expandExpr children of
+            [] -> Free (ConjLayer (Left source) Nothing)
+            [child] -> child
+            first : secondChild : rest ->
+              Free (ConjLayer (Left source) (Just (first, secondChild, rest)))
         disjunction children =
-          Free (DisjLayer source (map expandExpr children))
+          case map expandExpr children of
+            [] -> Free (DisjLayer source Nothing)
+            [child] -> child
+            first : secondChild : rest ->
+              Free (DisjLayer source (Just (first, secondChild, rest)))
 
 -- | Return the source syntax represented by the root.
 intermediateSource :: IntermediateAST -> Source
@@ -330,7 +344,8 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
     Just [] -> Nothing
     Just [x] -> Just x
-    Just xs -> Just $ Free (ConjLayer (Right $ fromList statements) xs)
+    Just (x : y : xs) ->
+      Just $ Free (ConjLayer (Right $ fromList statements) (Just (x, y, xs)))
     Nothing -> Nothing
   where
     extractQualifier (Qualifier _ e) = Just $ Pure e
