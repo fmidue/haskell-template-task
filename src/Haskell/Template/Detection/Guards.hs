@@ -244,22 +244,21 @@ per guard.
 
 The result contains only definitions for which at least one finding is proven.
 Each definition is paired with its name and the reported conditions, together
-with their 'Reason' and source syntax node.
+with their 'Reason' and source syntax node. The result is 'Nothing' if analysis
+times out, or 'Just' otherwise.
 -}
 detectRedundantGuardCondition
   :: Bool
   -> Module (Scoped SrcSpanInfo)
-  -> IO [(Name (Scoped SrcSpanInfo), NonEmpty (Reason, Source))]
+  -> IO (Maybe [(Name (Scoped SrcSpanInfo), NonEmpty (Reason, Source))])
 detectRedundantGuardCondition onlyFirstFinding mod' = do
-  result <-
-    -- 10 second timeout
-    timeout (10 * 1000000) $
-      flip witherM (extractFromModule mod') $ \(name, constraints) -> do
-        redundant <- checkForRedundancy onlyFirstFinding constraints
-        case redundant of
-          [] -> pure Nothing
-          xs -> pure $ Just (name, fromList xs)
-  pure $ fromMaybe [] result
+  -- 10 second timeout
+  timeout (10 * 1000000) $
+    flip witherM (extractFromModule mod') $ \(name, constraints) -> do
+      redundant <- checkForRedundancy onlyFirstFinding constraints
+      case redundant of
+        [] -> pure Nothing
+        xs -> pure $ Just (name, fromList xs)
 
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule

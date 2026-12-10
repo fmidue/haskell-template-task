@@ -26,7 +26,8 @@ detect :: String -> IO [(String, [(Reason, String)])]
 detect code = case parse code of
   ParseOk mod' -> do
     baseEnv <- loadBase
-    redundant <- detectRedundantGuardCondition False $ annotate baseEnv mod'
+    result <- detectRedundantGuardCondition False $ annotate baseEnv mod'
+    redundant <- maybe (fail "guard condition detection timed out") pure result
     let prettyStatements = intercalate ", " . map prettyPrint . toList
     pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyStatements)) . toList)) redundant
   _ -> fail "failed to parse program"

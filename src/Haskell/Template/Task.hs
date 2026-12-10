@@ -883,12 +883,14 @@ getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts ast = do
 
 getGuardsFeedback
   :: MonadIO m
-  => (Doc -> m a)
+  => (forall b. Doc -> m b)
+  -> (Doc -> m a)
   -> GuardConfig
   -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
-getGuardsFeedback documentInfo GuardConfig{..} ast = do
-  results <- liftIO $ detectRedundantGuardCondition (runIdentity onlyFirstFinding) ast
+getGuardsFeedback reject documentInfo GuardConfig{..} ast = do
+  result <- liftIO $ detectRedundantGuardCondition (runIdentity onlyFirstFinding) ast
+  results <- maybe (reject "Guard condition analysis timed out after 10 seconds.") pure result
   infos <- sequence $ flip map results $ \(definitionName,findings) -> do
     sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
       let
@@ -1336,7 +1338,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Reject if checks on guards return findings
     when (Reject == runIdentity (guardStatus $ runIdentity detectGuard)) $
-      gets snd >>= (lift . void . getGuardsFeedback rejectWithHint (runIdentity detectGuard))
+      gets snd >>= (lift . void . getGuardsFeedback reject rejectWithHint (runIdentity detectGuard))
   ,
     lift $ do
     -- Reject if test suite fails for submission.
@@ -1356,7 +1358,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Display findings from guard checks
     when (Hint == runIdentity (guardStatus $ runIdentity detectGuard)) $
-      gets snd >>= (lift . void . getGuardsFeedback inform (runIdentity detectGuard))
+      gets snd >>= (lift . void . getGuardsFeedback reject inform (runIdentity detectGuard))
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
