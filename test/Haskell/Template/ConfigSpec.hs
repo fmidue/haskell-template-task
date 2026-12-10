@@ -57,6 +57,18 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
 
 spec :: Spec
 spec = describe "Task config" $ do
+  describe "detectGuard" $ do
+    it "should reject config where status is not specified" $ do
+      result <-
+        evaluateCheck
+          $ flip encode Nothing
+          $ adjustedDefaultConfig {
+            detectGuard = detectGuard defaultSolutionConfig
+            }
+
+      result `shouldSatisfy` \(mRejection, _) -> case mRejection of
+        Right () -> False
+        Left errorMsg -> "There is a required configuration parameter missing" `isInfixOf` errorMsg
   describe "detectOpportunitiesToUseCaseOfWithMaybe" $ do
     it "should reject config where status is not specified" $ do
       result <-
