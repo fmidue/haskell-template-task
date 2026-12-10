@@ -16,6 +16,7 @@ import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Task (
   FCaseOfWithMaybeConfig (..),
+  FGuardConfig (..),
   FSolutionConfig (..),
   SolutionConfigOpt,
   Status (..),
@@ -41,7 +42,10 @@ adjustedDefaultConfig =
             , offerReplacement = Just False
             , additionalMessage = Just Nothing
             }
-    , detectGuard = Just Ignore
+    , detectGuard = Just $ GuardConfig {
+        guardStatus = Just Ignore
+        , onlyFirstFinding = Just True
+        }
     }
 
 evaluateGrade :: String -> String -> IO (Either String Bool, [String])

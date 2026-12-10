@@ -12,7 +12,12 @@ import Haskell.Template.Detection.Guards (
   detectRedundantGuardCondition,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
-import Haskell.Template.Task (FSolutionConfig (..), SolutionConfigOpt, Status (..))
+import Haskell.Template.Task (
+  FGuardConfig (..),
+  FSolutionConfig (..),
+  SolutionConfigOpt,
+  Status (..),
+ )
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldReturn, shouldSatisfy)
@@ -21,17 +26,31 @@ detect :: String -> IO [(String, [(Reason, String)])]
 detect code = case parse code of
   ParseOk mod' -> do
     baseEnv <- loadBase
-    redundant <- detectRedundantGuardCondition $ annotate baseEnv mod'
+    redundant <- detectRedundantGuardCondition False $ annotate baseEnv mod'
     let prettyStatements = intercalate ", " . map prettyPrint . toList
     pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyStatements)) . toList)) redundant
   _ -> fail "failed to parse program"
 
 guardConfig :: Status -> SolutionConfigOpt
-guardConfig guardStatus = adjustedDefaultConfig {detectGuard = Just guardStatus}
+guardConfig = guardConfigWithFirstFinding True
+
+guardConfigWithFirstFinding :: Bool -> Status -> SolutionConfigOpt
+guardConfigWithFirstFinding onlyFirst statusValue =
+  adjustedDefaultConfig {
+    detectGuard =
+      Just $
+        GuardConfig {
+          guardStatus = Just statusValue
+          , onlyFirstFinding = Just onlyFirst
+          }
+    }
 
 guardTaskConfig :: Status -> String
-guardTaskConfig guardStatus =
-  encodeConfig (guardConfig guardStatus)
+guardTaskConfig = guardTaskConfigWithFirstFinding True
+
+guardTaskConfigWithFirstFinding :: Bool -> Status -> String
+guardTaskConfigWithFirstFinding onlyFirst statusValue =
+  encodeConfig (guardConfigWithFirstFinding onlyFirst statusValue)
     ++ [SI.i|
 ---
 module Solution where
@@ -136,6 +155,21 @@ vacuousCommaGuard n
              && hasFeedback
                "The guard n < 0, n >= 0"
                "seems vacuous i.e. the right-hand side of this definition will never be used."
+    it "reports all redundant atoms when configured" $ do
+      let additionalDefinitions =
+            [SI.i|
+duplicate n
+  | n < 4 = 0
+  | n >= 4 && n >= 4 && n < 9 = 1
+|]
+      result <-
+        evaluateGrade
+          (guardTaskConfigWithFirstFinding False Hint)
+          (guardModule additionalDefinitions "[]")
+
+      result `shouldSatisfy` \(mResult, infos) ->
+        isRight mResult
+          && length (filter ("An atom n >= 4" `isInfixOf`) infos) == 2
   describe "redundant guard condition detection" $ do
     it "should find one redundant guard condition" $ do
       let code =

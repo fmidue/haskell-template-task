@@ -32,6 +32,8 @@ module Haskell.Template.Task (
   getMaybeFeedback,
   FCaseOfWithMaybeConfig (..),
   CaseOfWithMaybeConfigOpt,
+  FGuardConfig (..),
+  GuardConfigOpt,
   Status (..),
   ) where
 
@@ -52,7 +54,8 @@ import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
 import Control.Monad.State.Strict       (StateT (..), evalStateT, get, put, execStateT)
 import Control.Monad.Trans.Class        (MonadTrans (..))
-import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value (..))
+import Data.Aeson
+  (Options (fieldLabelModifier), rejectUnknownFields, defaultOptions, genericParseJSON, genericToJSON, Value (..))
 import Data.Functor.Identity            (Identity (..))
 import Data.List
   (delete, elemIndex, groupBy, intercalate, isInfixOf, isPrefixOf,
@@ -149,8 +152,12 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \#    additionalMessage - potential message to show; defaults to no message,
 \#                        and cannot be set to anything if status is set to Ignore
 \#
-\# detectGuard                 - status to use for findings by the guards checker; supports the same options as
-\#                               the status field of detectOpportunitiesToUseCaseOfWithMaybe
+\# detectGuard                 - configuration for the guards checker
+\#    status                   - status of the checker; can be one of:
+\#                                 Ignore: disable the detection
+\#                                 Hint: display findings but don't reject
+\#                                 Reject: reject the submission when a finding is detected
+\#    onlyFirstFinding         - whether to report only the first finding per guard; defaults to true
 \#
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
@@ -308,6 +315,49 @@ combineCaseOfWithMaybeConfigs x y = CaseOfWithMaybeConfig {
   additionalMessage = additionalMessage x <|> (if status x == Just Ignore then Just Nothing else additionalMessage y)
   }
 
+data FGuardConfig m = GuardConfig {
+    guardStatus :: m Status,
+    onlyFirstFinding :: m Bool
+  } deriving Generic
+
+type GuardConfigOpt = FGuardConfig Maybe
+
+deriving instance Show GuardConfigOpt
+
+guardConfigJSONOptions :: Options
+guardConfigJSONOptions = defaultOptions {
+  rejectUnknownFields = True,
+  fieldLabelModifier = \field -> if field == "guardStatus" then "status" else field
+  }
+
+instance ToJSON GuardConfigOpt where
+  toJSON = genericToJSON guardConfigJSONOptions
+
+instance FromJSON GuardConfigOpt where
+  parseJSON = genericParseJSON guardConfigJSONOptions
+
+type GuardConfig = FGuardConfig Identity
+
+deriving instance Show GuardConfig
+
+toGuardConfigOpt :: GuardConfig -> GuardConfigOpt
+toGuardConfigOpt GuardConfig{..} = runIdentity $
+  GuardConfig
+    <$> fmap Just guardStatus
+    <*> fmap Just onlyFirstFinding
+
+toMaybeGuardConfig :: GuardConfigOpt -> Maybe GuardConfig
+toMaybeGuardConfig GuardConfig{..} =
+  GuardConfig
+    <$> fmap Identity guardStatus
+    <*> fmap Identity onlyFirstFinding
+
+combineGuardConfigs :: GuardConfigOpt -> GuardConfigOpt -> GuardConfigOpt
+combineGuardConfigs x y = GuardConfig {
+  guardStatus = guardStatus x <|> guardStatus y,
+  onlyFirstFinding = onlyFirstFinding x <|> onlyFirstFinding y
+  }
+
 data FSolutionConfig m = SolutionConfig {
     allowAdding                 :: m Bool,
     allowModifying              :: m Bool,
@@ -325,7 +375,7 @@ data FSolutionConfig m = SolutionConfig {
     configHlintSuggestions      :: m [String],
     configLanguageExtensions    :: m [E.Extension],
     detectOpportunitiesToUseCaseOfWithMaybe :: m (FCaseOfWithMaybeConfig m),
-    detectGuard                 :: m Status,
+    detectGuard                 :: m (FGuardConfig m),
     maxLineLength               :: m (Maybe Natural),
     provideSampleSolution       :: m Bool,
     messageOnCloningSampleSolution :: m (Maybe String),
@@ -402,7 +452,10 @@ defaultSolutionConfig = SolutionConfig {
       offerReplacement = Just True,
       additionalMessage = Just Nothing
     },
-    detectGuard                 = Nothing,
+    detectGuard                 = Just $ GuardConfig {
+      guardStatus = Nothing,
+      onlyFirstFinding = Just True
+    },
     maxLineLength               = Just Nothing,
     provideSampleSolution       = Just False,
     messageOnCloningSampleSolution = Just Nothing,
@@ -429,7 +482,7 @@ toSolutionConfigOpt SolutionConfig {..} = runIdentity $ SolutionConfig
   <*> fmap Just configHlintSuggestions
   <*> fmap Just configLanguageExtensions
   <*> fmap (Just . toCaseOfWithMaybeConfigOpt) detectOpportunitiesToUseCaseOfWithMaybe
-  <*> fmap Just detectGuard
+  <*> fmap (Just . toGuardConfigOpt) detectGuard
   <*> fmap Just maxLineLength
   <*> fmap Just provideSampleSolution
   <*> fmap Just messageOnCloningSampleSolution
@@ -455,7 +508,7 @@ toMaybeSolutionConfig SolutionConfig{..} = SolutionConfig
       <*> fmap Identity configHlintSuggestions
       <*> fmap Identity configLanguageExtensions
       <*> fmap Identity (detectOpportunitiesToUseCaseOfWithMaybe >>= toMaybeCaseOfWithMaybeConfig)
-      <*> fmap Identity detectGuard
+      <*> fmap Identity (detectGuard >>= toMaybeGuardConfig)
       <*> fmap Identity maxLineLength
       <*> fmap Identity provideSampleSolution
       <*> fmap Identity messageOnCloningSampleSolution
@@ -484,7 +537,9 @@ combineConfigs x y = SolutionConfig {
           = combineDetectOpportunitiesToUseCaseOfWithMaybe
               (detectOpportunitiesToUseCaseOfWithMaybe x)
               (detectOpportunitiesToUseCaseOfWithMaybe y),
-        detectGuard                 = detectGuard                 x <|> detectGuard                 y,
+        detectGuard                 = combineDetectGuard
+          (detectGuard x)
+          (detectGuard y),
         maxLineLength               = maxLineLength               x <|> maxLineLength               y,
         provideSampleSolution       = provideSampleSolution       x <|> provideSampleSolution       y,
         messageOnCloningSampleSolution = messageOnCloningSampleSolution x <|> messageOnCloningSampleSolution y,
@@ -497,6 +552,9 @@ combineConfigs x y = SolutionConfig {
           = Just $ combineCaseOfWithMaybeConfigs a b
         combineDetectOpportunitiesToUseCaseOfWithMaybe Nothing b = b
         combineDetectOpportunitiesToUseCaseOfWithMaybe a Nothing = a
+        combineDetectGuard (Just a) (Just b) = Just $ combineGuardConfigs a b
+        combineDetectGuard Nothing b = b
+        combineDetectGuard a Nothing = a
 
 string :: String -> Doc
 string = text . pack
@@ -612,7 +670,10 @@ check reject inform path i = do
               , offerReplacement = Identity True
               , additionalMessage = Identity Nothing
               }
-            , detectGuard = Identity Reject
+            , detectGuard = Identity $ GuardConfig
+              { guardStatus = Identity Reject
+              , onlyFirstFinding = Identity True
+              }
             , maxLineLength
             , provideSampleSolution
             , messageOnCloningSampleSolution
@@ -823,10 +884,11 @@ getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts ast = do
 getGuardsFeedback
   :: MonadIO m
   => (Doc -> m a)
+  -> GuardConfig
   -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
-getGuardsFeedback documentInfo ast = do
-  results <- liftIO $ detectRedundantGuardCondition ast
+getGuardsFeedback documentInfo GuardConfig{..} ast = do
+  results <- liftIO $ detectRedundantGuardCondition (runIdentity onlyFirstFinding) ast
   infos <- sequence $ flip map results $ \(definitionName,findings) -> do
     sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
       let
@@ -1272,8 +1334,8 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
       get >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts) . snd
 
     -- Reject if checks on guards return findings
-    when (Reject == runIdentity detectGuard) $
-      get >>= (lift . void . getGuardsFeedback rejectWithHint) . snd
+    when (Reject == runIdentity (guardStatus $ runIdentity detectGuard)) $
+      get >>= (lift . void . getGuardsFeedback rejectWithHint (runIdentity detectGuard)) . snd
   ,
     lift $ do
     -- Reject if test suite fails for submission.
@@ -1292,8 +1354,8 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
       get >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig exts) . snd
 
     -- Display findings from guard checks
-    when (Hint == runIdentity detectGuard) $
-      get >>= (lift . void . getGuardsFeedback inform) . snd
+    when (Hint == runIdentity (guardStatus $ runIdentity detectGuard)) $
+      get >>= (lift . void . getGuardsFeedback inform (runIdentity detectGuard)) . snd
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe

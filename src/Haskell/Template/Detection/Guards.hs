@@ -191,8 +191,8 @@ atRoot
 atRoot onLeaf onNode = iter onNode . fmap onLeaf
 
 -- | Returns a list of redundant or vacuous guards or guard conditions
-checkForRedundancy :: [IntermediateAST] -> IO [(Reason, Source)]
-checkForRedundancy guards = do
+checkForRedundancy :: Bool -> [IntermediateAST] -> IO [(Reason, Source)]
+checkForRedundancy onlyFirstFinding guards = do
   (_, findings) <- evalZ3 $ do
     setSolverTimeout
     mapAccumM checking [] (map expandIntermediateAST guards)
@@ -216,14 +216,20 @@ checkForRedundancy guards = do
                 wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
                 if wholeGuardIsRedundant
                   then pure [(RedundantGuard, currentGuardSource)]
-                  else flip witherM (childAtomNeutralElementReplacements r) $ \(ast, replaced) -> do
-                    res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
-
-                    if res
-                      then pure $ Just (RedundantAtom, Left replaced)
-                      else pure Nothing
+                  else findRedundantAtoms known currentGuard (childAtomNeutralElementReplacements r)
 
       pure (currentGuardNegated : skippedNegatively, findings)
+
+    findRedundantAtoms _ _ [] = pure []
+    findRedundantAtoms known currentGuard ((ast, replaced) : remaining) = do
+      res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
+      if res
+        then
+          let finding = (RedundantAtom, Left replaced)
+          in if onlyFirstFinding
+               then pure [finding]
+               else (finding :) <$> findRedundantAtoms known currentGuard remaining
+        else findRedundantAtoms known currentGuard remaining
 
     setSolverTimeout = do
       params <- mkParams
@@ -233,19 +239,23 @@ checkForRedundancy guards = do
 
 {- | Finds redundant or vacuous guards or guard conditions in a scoped Haskell module.
 
+The boolean argument controls whether to return only the first redundant atom
+per guard.
+
 The result contains only definitions for which at least one finding is proven.
 Each definition is paired with its name and the reported conditions, together
 with their 'Reason' and source syntax node.
 -}
 detectRedundantGuardCondition
-  :: Module (Scoped SrcSpanInfo)
+  :: Bool
+  -> Module (Scoped SrcSpanInfo)
   -> IO [(Name (Scoped SrcSpanInfo), NonEmpty (Reason, Source))]
-detectRedundantGuardCondition mod' = do
+detectRedundantGuardCondition onlyFirstFinding mod' = do
   result <-
     -- 10 second timeout
     timeout (10 * 1000000) $
       flip witherM (extractFromModule mod') $ \(name, constraints) -> do
-        redundant <- checkForRedundancy constraints
+        redundant <- checkForRedundancy onlyFirstFinding constraints
         case redundant of
           [] -> pure Nothing
           xs -> pure $ Just (name, fromList xs)

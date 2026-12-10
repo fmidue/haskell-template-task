@@ -46,7 +46,10 @@ defaultConfig = fromJust $ toMaybeSolutionConfig
         offerReplacement = Just True,
         additionalMessage = Just Nothing
       },
-      detectGuard = Just Hint,
+      detectGuard = Just $ GuardConfig {
+        guardStatus = Just Hint,
+        onlyFirstFinding = Just True
+      },
       provideSampleSolution = Just True,
       rigorousValidation = Just True } )
 
