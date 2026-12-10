@@ -138,8 +138,8 @@ allChildAtomReplacements ast =
         guard (isNothing used)
         tree <-
           lift
-            ( ([Free (ConjLayer (Left undefined) []) | parentKind parentLayer == Just Conjunction])
-                ++ ([Free (DisjLayer undefined []) | parentKind parentLayer == Just Disjunction])
+            ( ([Free (ConjLayer (Left undefined) []) | fmap parentKind parentLayer == Just Conjunction])
+                ++ ([Free (DisjLayer undefined []) | fmap parentKind parentLayer == Just Disjunction])
             )
         put (Just expr)
         pure tree
