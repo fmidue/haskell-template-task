@@ -76,7 +76,10 @@ spec = do
       result `shouldSatisfy` \(mResult, infos) ->
         isRight mResult
           && any
-            (\info -> "seems redundant and can be replaced with 'otherwise'." `isInfixOf` info && "n >= 0" `isInfixOf` info)
+            ( \info ->
+                "seems redundant and can be replaced with 'otherwise'." `isInfixOf` info
+                  && "n >= 0" `isInfixOf` info
+            )
             infos
     it "doesn't provide redundant guard suggestions when configured to Ignore" $ do
       result <- evaluateGrade (guardTaskConfig Ignore) (guardModule "" "[]")
@@ -150,7 +153,16 @@ test t
   | t >= 0 && t < 3 = 1
   | t >= 0 && t >= 3 && t < 9 = 2
 |]
-      detect code `shouldReturn` [("test", [(RedundantAtom, "t >= 0"), (RedundantAtom, "t >= 3"), (RedundantAtom, "t >= 0")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (RedundantAtom, "t >= 0")
+                           , (RedundantAtom, "t >= 3")
+                           , (RedundantAtom, "t >= 0")
+                           ]
+                         )
+                       ]
     it "should not find redundant guard conditions" $ do
       let code =
             [SI.i|module Main where
@@ -202,7 +214,16 @@ test t
   | t >= 4 && t < 9 = 1
   | t >= 4 && (t >= 9 && t < 20) = 1
 |]
-      detect code `shouldReturn` [("test", [(RedundantAtom, "t >= 4"), (RedundantAtom, "t >= 9"), (RedundantAtom, "t >= 4")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (RedundantAtom, "t >= 4")
+                           , (RedundantAtom, "t >= 9")
+                           , (RedundantAtom, "t >= 4")
+                           ]
+                         )
+                       ]
     it "should find redundant guard conditions (and application)" $ do
       let code =
             [SI.i|module Main where
@@ -211,7 +232,16 @@ test t
   | t >= 4 && t < 9 = 1
   | and [t >= 4, t >= 9, t < 20] = 1
 |]
-      detect code `shouldReturn` [("test", [(RedundantAtom, "t >= 4"), (RedundantAtom, "t >= 9"), (RedundantAtom, "t >= 4")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (RedundantAtom, "t >= 4")
+                           , (RedundantAtom, "t >= 9")
+                           , (RedundantAtom, "t >= 4")
+                           ]
+                         )
+                       ]
     it "should find redundant guard conditions (comma separated)" $ do
       let code =
             [SI.i|module Main where
@@ -220,7 +250,16 @@ test t
   | t >= 4 && t < 9 = 1
   | t >= 4, t >= 9, t < 20 = 1
 |]
-      detect code `shouldReturn` [("test", [(RedundantAtom, "t >= 4"), (RedundantAtom, "t >= 9"), (RedundantAtom, "t >= 4")])]
+      detect code
+        `shouldReturn` [
+                         ( "test"
+                         ,
+                           [ (RedundantAtom, "t >= 4")
+                           , (RedundantAtom, "t >= 9")
+                           , (RedundantAtom, "t >= 4")
+                           ]
+                         )
+                       ]
     it "should find redundant guard condition (sum application)" $ do
       let code =
             [SI.i|module Main where
