@@ -127,19 +127,19 @@ allChildAtomReplacements ast =
   map (second fromJust) $
     drop 1 (runStateT (iter descend (fmap replace ast) Nothing) Nothing)
   where
-    descend layer = const (Free <$> traverse ($ Just layer) layer)
+    descend layer = const (Free <$> traverse ($ Just (parentKind layer)) layer)
 
     parentKind (ConjLayer _ _) = Conjunction
     parentKind (DisjLayer _ _) = Disjunction
 
-    replace expr parentLayer =
+    replace expr parent =
       pure (Pure expr) <|> do
         used <- get
         guard (isNothing used)
         tree <-
           lift
-            ( ([Free (ConjLayer (Left undefined) []) | fmap parentKind parentLayer == Just Conjunction])
-                ++ ([Free (DisjLayer undefined []) | fmap parentKind parentLayer == Just Disjunction])
+            ( ([Free (ConjLayer (Left undefined) []) | parent == Just Conjunction])
+                ++ ([Free (DisjLayer undefined []) | parent == Just Disjunction])
             )
         put (Just expr)
         pure tree
