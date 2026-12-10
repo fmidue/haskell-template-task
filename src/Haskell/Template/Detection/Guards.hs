@@ -86,7 +86,7 @@ import Z3.Monad (
  )
 
 -- | Classification of a reported guard condition
-data Reason = Redundant | Vacuous
+data Reason = RedundantAtom | RedundantGuard | Vacuous
   deriving (Eq, Ord, Show)
 
 {- | The source syntax node associated with a finding.
@@ -214,12 +214,12 @@ checkForRedundancy guards = do
               else do
                 wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
                 if wholeGuardIsRedundant
-                  then pure [(Redundant, currentGuardSource)]
+                  then pure [(RedundantGuard, currentGuardSource)]
                   else flip witherM (childAtomNeutralElementReplacements r) $ \(ast, replaced) -> do
                     res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
                     if res
-                      then pure $ Just (Redundant, Left replaced)
+                      then pure $ Just (RedundantAtom, Left replaced)
                       else pure Nothing
 
       pure (currentGuardNegated : skippedNegatively, findings)

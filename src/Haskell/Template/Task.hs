@@ -836,13 +836,14 @@ getGuardsFeedback documentInfo ast = do
           Right g -> intercalate ", " (map E.prettyPrint $ NE.toList g)
         element =
           (case (source, reason) of
-            (Left _, Redundant) -> "An atom "
+            (Left _, RedundantAtom) -> "An atom "
             _ -> "The guard "
           )
             ++ elementDisplay
         reasonNote = case reason of
           Vacuous -> "seems vacuous i.e. the right-hand side of this definition will never be used."
-          Redundant -> "seems redundant and can be removed."
+          RedundantAtom -> "seems redundant and can be removed."
+          RedundantGuard -> "seems redundant and can be replaced with 'otherwise'."
 
       documentInfo $ hsep
         [ string element
