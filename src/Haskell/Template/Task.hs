@@ -95,6 +95,7 @@ import Data.Generics (everything, mkQ)
 import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..))
 import qualified Data.List.NonEmpty as NE (toList, head)
 import Haskell.Template.Detection.Helper (unscope)
+import Language.Haskell.Names.Annotated (Scoped)
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
@@ -748,7 +749,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
     if runIdentity disableSemantics
     then pure False
     else do
-     submissionAST' <- withSemantics $ execStateT (sequence_ semantics) submissionAST
+     (submissionAST',_) <- withSemantics $ execStateT (sequence_ semantics) submissionAST
      -- submissionAST' will be submissionAST if that was already defined
      case
       (,) <$> lookup "SampleSolution" others
@@ -807,13 +808,10 @@ getMaybeFeedback
   => (Doc -> m a)
   -> CaseOfWithMaybeConfig
   -> [E.Extension]
-  -> E.Module E.SrcSpanInfo
+  -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
-getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts (E.Module l mHead pragmas imports decls) = do
-  env <- liftIO loadBase
-  let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
-  let ast = E.Module l mHead newPragmas imports decls
-  sequence $ flip map (collectIfsWithMaybeChecks (annotate env ast)) $ \(foundIf,caseReplacement) ->
+getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts ast = do
+  sequence $ flip map (collectIfsWithMaybeChecks ast) $ \(foundIf,caseReplacement) ->
     documentInfo $ vcat
     [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
     , if runIdentity offerReplacement
@@ -821,16 +819,14 @@ getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts (E.Module l mHead p
         else empty
     , maybe empty (enclose linebreak linebreak . string) $ runIdentity additionalMessage
     ]
-getMaybeFeedback _ _ _ _ = error "unexpected Module type at getMaybeFeedback"
 
 getGuardsFeedback
   :: MonadIO m
   => (Doc -> m a)
-  -> E.Module E.SrcSpanInfo
+  -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
 getGuardsFeedback documentInfo ast = do
-  env <- liftIO loadBase
-  results <- liftIO $ detectRedundantGuardCondition (annotate env ast)
+  results <- liftIO $ detectRedundantGuardCondition ast
   infos <- sequence $ flip map results $ \(definitionName,findings) -> do
     sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
       let
@@ -1225,14 +1221,25 @@ testPhases
   -> SolutionConfig
   -> String
   -> FilePath
-  -> [StateT (E.Module E.SrcSpanInfo) m ()]
+  -> [StateT (E.Module E.SrcSpanInfo, E.Module (Scoped E.SrcSpanInfo)) m ()]
 testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
-  [
+  [ do
     -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
-    put =<< lift (parse reject exts submission)
+    ast <- lift (parse reject exts submission)
+
+    case ast of
+      E.Module l mHead pragmas imports decls -> do
+        let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
+            ast' = E.Module l mHead newPragmas imports decls
+
+        baseEnv <- liftIO loadBase
+        put (ast, annotate baseEnv ast')
+        pure ()
+      _ -> error "unexpected module type at testPhases"
+
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
-    get >>= lift . matchTemplate reject config 2 exts template submission
+    get >>= (lift . matchTemplate reject config 2 exts template submission) . fst
   ,
     lift $
     do
@@ -1261,11 +1268,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == runIdentity (status maybeDetectionConfig)) $
-      get >>= lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts
+      get >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts) . snd
 
     -- Reject if checks on guards return findings
     when (Reject == runIdentity detectGuard) $
-      get >>= lift . void . getGuardsFeedback rejectWithHint
+      get >>= (lift . void . getGuardsFeedback rejectWithHint) . snd
   ,
     lift $ do
     -- Reject if test suite fails for submission.
@@ -1281,11 +1288,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Display suggestions involving checks on maybe values if configured as hints.
     when (Hint == runIdentity (status maybeDetectionConfig)) $
-      get >>= lift . void . getMaybeFeedback inform maybeDetectionConfig exts
+      get >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig exts) . snd
 
     -- Display findings from guard checks
     when (Hint == runIdentity detectGuard) $
-      get >>= lift . void . getGuardsFeedback inform
+      get >>= (lift . void . getGuardsFeedback inform) . snd
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
