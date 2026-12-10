@@ -27,16 +27,12 @@ import Test.Hspec (Spec, describe, it, shouldSatisfy)
 import Data.Either.Extra (mapLeft)
 import Data.Maybe (fromMaybe)
 import qualified Data.String.Interpolate as SI (i)
+import Haskell.Template.MatchSpec (completedDefaultSolutionConfig)
 
 adjustedDefaultConfig :: SolutionConfigOpt
 adjustedDefaultConfig =
-  defaultSolutionConfig {
-    addRunButton = Just False
-    , configGhcErrors = Just []
-    , configGhcWarnings = Just []
-    , configHlintErrors = Just []
-    , configHlintSuggestions = Just []
-    , rigorousValidation = Just False
+  completedDefaultSolutionConfig {
+    rigorousValidation = Just False
     , detectOpportunitiesToUseCaseOfWithMaybe = Nothing
     }
 
