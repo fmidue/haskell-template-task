@@ -126,7 +126,7 @@ allChildAtomReplacements (Free topLayer) =
   where
     descend layer = const (Free <$> traverse ($ neutralElement layer) layer)
 
-    neutralElement (ConjLayer _ _) = Free $ ConjLayer (Left undefined) []
+    neutralElement (ConjLayer _ _) = Free $ ConjLayer undefined []
     neutralElement _               = Free $ DisjLayer undefined []
 
     replace expr theNeutralElement =
