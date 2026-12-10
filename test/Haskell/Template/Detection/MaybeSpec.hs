@@ -82,7 +82,7 @@ maybeCheckIO asError offerReplacement additionalMessage code = do
       additionalMessage = Identity additionalMessage
     }
   baseEnv <- loadBase
-  getMaybeFeedback (pure . show) config [] (annotate baseEnv codeAST)
+  getMaybeFeedback (pure . show) config (annotate baseEnv codeAST)
 
 spec :: Spec
 spec = do

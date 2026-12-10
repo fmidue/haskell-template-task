@@ -868,10 +868,9 @@ getMaybeFeedback
   :: MonadIO m
   => (Doc -> m a)
   -> CaseOfWithMaybeConfig
-  -> [E.Extension]
   -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
-getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} exts ast = do
+getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast = do
   sequence $ flip map (collectIfsWithMaybeChecks ast) $ \(foundIf,caseReplacement) ->
     documentInfo $ vcat
     [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
@@ -1334,7 +1333,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == runIdentity (status maybeDetectionConfig)) $
-      gets snd >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig exts)
+      gets snd >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
     -- Reject if checks on guards return findings
     when (Reject == runIdentity (guardStatus $ runIdentity detectGuard)) $
@@ -1354,7 +1353,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Display suggestions involving checks on maybe values if configured as hints.
     when (Hint == runIdentity (status maybeDetectionConfig)) $
-      gets snd >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig exts)
+      gets snd >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
     -- Display findings from guard checks
     when (Hint == runIdentity (guardStatus $ runIdentity detectGuard)) $
