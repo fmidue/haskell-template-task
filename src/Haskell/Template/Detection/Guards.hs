@@ -122,12 +122,13 @@ intermediateToAST = iter combine . fmap translateLeaf
 allChildAtomReplacements
   :: IntermediateAST
   -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
-allChildAtomReplacements ast =
+allChildAtomReplacements (Pure _) = []
+allChildAtomReplacements (Free topLayer) =
   -- The first branch is unchanged.
   map (second fromJust) $
-    drop 1 (runStateT (iter descend (fmap replace ast) Nothing) Nothing)
+    drop 1 (runStateT (descend (iter descend <$> (fmap replace <$> topLayer)) undefined) Nothing)
   where
-    descend layer = const (Free <$> traverse ($ Just (parentKind layer)) layer)
+    descend layer = const (Free <$> traverse ($ parentKind layer) layer)
 
     parentKind (ConjLayer _ _) = Conjunction
     parentKind (DisjLayer _ _) = Disjunction
@@ -138,8 +139,8 @@ allChildAtomReplacements ast =
         guard (isNothing used)
         tree <-
           lift
-            ( ([Free (ConjLayer (Left undefined) []) | parent == Just Conjunction])
-                ++ ([Free (DisjLayer undefined []) | parent == Just Disjunction])
+            ( ([Free (ConjLayer (Left undefined) []) | parent == Conjunction])
+                ++ ([Free (DisjLayer undefined []) | parent == Disjunction])
             )
         put (Just expr)
         pure tree
