@@ -1287,7 +1287,8 @@ testPhases
   -> [StateT (E.Module E.SrcSpanInfo, E.Module (Scoped E.SrcSpanInfo)) m ()]
 testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
   [ do
-    -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
+    -- Reject if the submission does not parse; otherwise commit both the abstract syntax tree and
+    -- annotated abstract syntax tree with default language extensions baked in.
     ast <- lift (parse reject exts submission)
 
     case ast of
