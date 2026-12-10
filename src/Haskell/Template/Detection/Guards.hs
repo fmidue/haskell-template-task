@@ -128,7 +128,7 @@ childAtomNeutralElementReplacements (Free topLayer) =
     descend layer = const (Free <$> traverse ($ neutralElement layer) layer)
 
     neutralElement (ConjLayer _ _) = Free $ ConjLayer undefined []
-    neutralElement _               = Free $ DisjLayer undefined []
+    neutralElement _ = Free $ DisjLayer undefined []
 
     replace expr theNeutralElement =
       pure (Pure expr) <|> do
