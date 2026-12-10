@@ -126,7 +126,7 @@ allChildAtomReplacements (Pure _) = []
 allChildAtomReplacements (Free topLayer) =
   -- The first branch is unchanged.
   map (second fromJust) $
-    drop 1 (runStateT (descend (iter descend <$> (fmap replace <$> topLayer)) undefined) Nothing)
+    drop 1 (runStateT (descend (iter descend . fmap replace <$> topLayer) undefined) Nothing)
   where
     descend layer = const (Free <$> traverse ($ parentKind layer) layer)
 
