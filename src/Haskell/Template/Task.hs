@@ -92,7 +92,7 @@ import Text.Regex.PCRE.Heavy            (re, sub, (=~))
 import Language.Haskell.Names           (loadBase, annotate)
 import Haskell.Template.Detection.Maybe       (collectIfsWithMaybeChecks)
 import Data.Generics (everything, mkQ)
-import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..), ParentKind (..))
+import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..))
 import qualified Data.List.NonEmpty as NE (toList, head)
 import Haskell.Template.Detection.Helper (unscope)
 
@@ -835,19 +835,21 @@ getGuardsFeedback documentInfo ast = do
     sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
       let
         line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ either E.ann (E.ann . NE.head) source
-        element = case source of
-          Left e -> "atom " ++ E.prettyPrint e
-          Right g -> "guard " ++ intercalate ", " (map E.prettyPrint $ NE.toList g)
+        elementDisplay = case source of
+          Left e -> E.prettyPrint e
+          Right g -> intercalate ", " (map E.prettyPrint $ NE.toList g)
+        element =
+          (case (source, reason) of
+            (Left _, Redundant) -> "An atom "
+            _ -> "The guard "
+          )
+            ++ elementDisplay
         reasonNote = case reason of
-          Vacuous -> "seems vacuous i.e. this definition will not be used."
-          ReplaceableWith Nothing True -> "seems redundant."
-          ReplaceableWith (Just parent) value -> "seems to be replaceable with " ++ show value ++ " inside it's parent " ++ case parent of
-            Conjunction -> "conjunction."
-            Disjunction -> "disjunction."
-          _ -> error "This case should not occur"
+          Vacuous -> "seems vacuous i.e. the right-hand side of this definition will never be used."
+          Redundant -> "seems redundant and can be removed."
 
       documentInfo $ hsep
-        [ string $ "The " ++ element
+        [ string element
         , string $ "in your definition for '" ++ E.prettyPrint definitionName  ++ "' on line " ++ show line
         , string reasonNote
         ]

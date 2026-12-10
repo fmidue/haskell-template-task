@@ -5,7 +5,6 @@
 
 module Haskell.Template.Detection.Guards (
   detectRedundantGuardCondition,
-  ParentKind (..),
   Reason (..),
 ) where
 
@@ -91,7 +90,7 @@ data ParentKind = Conjunction | Disjunction
   deriving (Eq, Ord, Show)
 
 -- | Classification of a reported guard condition
-data Reason = Vacuous | ReplaceableWith (Maybe ParentKind) Bool
+data Reason = Redundant | Vacuous
   deriving (Eq, Ord, Show)
 
 {- | The source syntax node associated with a finding.
@@ -141,9 +140,9 @@ allReplacements ast =
         guard (isNothing used)
         (value, tree) <-
           lift
-            [ (True, Free (ConjLayer (Left undefined) []))
-            , (False, Free (DisjLayer undefined []))
-            ]
+            ( ([(True, Free (ConjLayer (Left undefined) [])) | parent == Just Conjunction])
+                ++ ([(False, Free (DisjLayer undefined [])) | parent == Just Disjunction])
+            )
         put (Just (value, expr, parent))
         pure tree
 
@@ -224,12 +223,15 @@ checkForRedundancy guards = do
             if isWrappedTruthfulExpression r
               then pure []
               else do
-                flip witherM (allReplacements r) $ \(ast, (value, replaced, parentKind)) -> do
-                  res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
+                wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
+                if wholeGuardIsRedundant
+                  then pure [(Redundant, currentGuardSource)]
+                  else flip witherM (allReplacements r) $ \(ast, (_value, replaced, _parentKind)) -> do
+                    res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
-                  if res
-                    then pure $ Just (ReplaceableWith parentKind value, Left replaced)
-                    else pure Nothing
+                    if res
+                      then pure $ Just (Redundant, Left replaced)
+                      else pure Nothing
 
       pure (currentGuardNegated : skippedNegatively, findings)
 
