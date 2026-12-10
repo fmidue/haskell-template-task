@@ -118,12 +118,12 @@ intermediateToAST = iter combine . fmap translateLeaf
     combine (ConjLayer _ children) = sequence children >>= mkAnd
     combine (DisjLayer _ children) = sequence children >>= mkOr
 
--- | Return each single-leaf replacement with the leaf's immediate parent kind.
-allReplacements
+-- | Return each single-leaf replacement.
+allChildAtomReplacements
   :: IntermediateAST
-  -> [(IntermediateAST, (Bool, ScopedExp SrcSpanInfo, Maybe ParentKind))]
-allReplacements ast =
-  -- The first branch is unchanged. Every subsequent branch has a tag.
+  -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
+allChildAtomReplacements ast =
+  -- The first branch is unchanged.
   map (second fromJust) $
     drop 1 (runStateT (iter descend (fmap replace ast) Nothing) Nothing)
   where
@@ -138,12 +138,12 @@ allReplacements ast =
       pure (Pure expr) <|> do
         used <- get
         guard (isNothing used)
-        (value, tree) <-
+        tree <-
           lift
-            ( ([(True, Free (ConjLayer (Left undefined) [])) | parent == Just Conjunction])
-                ++ ([(False, Free (DisjLayer undefined [])) | parent == Just Disjunction])
+            ( ([Free (ConjLayer (Left undefined) []) | parent == Just Conjunction])
+                ++ ([Free (DisjLayer undefined []) | parent == Just Disjunction])
             )
-        put (Just (value, expr, parent))
+        put (Just expr)
         pure tree
 
 -- | Recursively expand supported conjunctions and disjunctions.
@@ -226,7 +226,7 @@ checkForRedundancy guards = do
                 wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
                 if wholeGuardIsRedundant
                   then pure [(Redundant, currentGuardSource)]
-                  else flip witherM (allReplacements r) $ \(ast, (_value, replaced, _parentKind)) -> do
+                  else flip witherM (allChildAtomReplacements r) $ \(ast, replaced) -> do
                     res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
                     if res
