@@ -882,3 +882,10 @@ f x =
   in local x
 |]
       detect code `shouldReturn` [("local", [(RedundantGuard, "t >= 0")])]
+    it "provides guard as redundant even though the condition doesn't hold for the specific data type" $ do
+      let code =
+            [SI.i|module Main where
+f :: Int -> Int
+f n | n + 1 > n = 0 | otherwise = 1
+|]
+      detect code `shouldReturn` [("f", [(RedundantGuard, "n + 1 > n"), (Vacuous, "otherwise")])]
