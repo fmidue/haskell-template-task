@@ -115,11 +115,12 @@ intermediateToAST = iter combine . fmap translateLeaf
     combine (ConjLayer _ children) = sequence children >>= mkAnd
     combine (DisjLayer _ children) = sequence children >>= mkOr
 
-allChildAtomReplacements
+-- | Generate variants by replacing each child atom with its connective's neutral element.
+childAtomNeutralElementReplacements
   :: IntermediateAST
   -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
-allChildAtomReplacements (Pure _) = []
-allChildAtomReplacements (Free topLayer) =
+childAtomNeutralElementReplacements (Pure _) = []
+childAtomNeutralElementReplacements (Free topLayer) =
   -- The first branch is unchanged.
   map (second fromJust) $
     drop 1 (runStateT (descend (iter descend . fmap replace <$> topLayer) undefined) Nothing)
@@ -215,7 +216,7 @@ checkForRedundancy guards = do
                 wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
                 if wholeGuardIsRedundant
                   then pure [(Redundant, currentGuardSource)]
-                  else flip witherM (allChildAtomReplacements r) $ \(ast, replaced) -> do
+                  else flip witherM (childAtomNeutralElementReplacements r) $ \(ast, replaced) -> do
                     res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
                     if res
