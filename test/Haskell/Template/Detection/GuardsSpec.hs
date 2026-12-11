@@ -874,7 +874,7 @@ g x
   | otherwise = 0
 |]
       detect code `shouldReturn` []
-    it "correctly figures out that NaN == NaN evaluates to False" $ do
+    it "doesn't know acos but would probably lead to wrong reports if it were so" $ do
       let code =
             [SI.i|module Main where
 f x
