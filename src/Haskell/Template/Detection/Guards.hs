@@ -339,7 +339,7 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
     Just ((_, x) : (_, y) : zs) ->
       Just
         ( Right $ fromList statements
-        , Free (ConjLayer (Just (x, y, map fst zs)))
+        , Free (ConjLayer (Just (x, y, map snd zs)))
         )
     _ -> Nothing
   where
