@@ -141,34 +141,6 @@ childAtomNeutralElementReplacements (Free topLayer) =
         put (Just expr)
         pure theNeutralElement
 
--- | Recursively expand supported conjunctions and disjunctions.
-expandIntermediateAST :: ScopedExp SrcSpanInfo -> IntermediateAST
-expandIntermediateAST source =
-  case unwrapParens source of
-    InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
-      combine True [left, right]
-    InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "||")) right ->
-      combine False [left, right]
-    App
-      _
-      (Var _ (qActName -> Just (Just "GHC.List", "and")))
-      (unwrapParens -> List _ conditions) ->
-        combine True conditions
-    App
-      _
-      (Var _ (qActName -> Just (Just "GHC.List", "or")))
-      (unwrapParens -> List _ conditions) ->
-        combine False conditions
-    _ ->
-      Pure source
-  where
-    combine neutral children =
-      case map expandIntermediateAST children of
-        [] -> Free (Combinator neutral Nothing)
-        [_] -> Pure source
-        first : secondChild : rest ->
-          Free (Combinator neutral (Just (first, secondChild, rest)))
-
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
 isWrappedTruthfulExpression = atRoot isTruthfulLeaf (const False)
@@ -334,6 +306,34 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
   where
     extractQualifier (Qualifier _ e) = Just (e, expandIntermediateAST e)
     extractQualifier _ = Nothing
+
+-- | Recursively expand supported conjunctions and disjunctions.
+expandIntermediateAST :: ScopedExp SrcSpanInfo -> IntermediateAST
+expandIntermediateAST source =
+  case unwrapParens source of
+    InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
+      combine True [left, right]
+    InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "||")) right ->
+      combine False [left, right]
+    App
+      _
+      (Var _ (qActName -> Just (Just "GHC.List", "and")))
+      (unwrapParens -> List _ conditions) ->
+        combine True conditions
+    App
+      _
+      (Var _ (qActName -> Just (Just "GHC.List", "or")))
+      (unwrapParens -> List _ conditions) ->
+        combine False conditions
+    _ ->
+      Pure source
+  where
+    combine neutral children =
+      case map expandIntermediateAST children of
+        [] -> Free (Combinator neutral Nothing)
+        [_] -> Pure source
+        first : secondChild : rest ->
+          Free (Combinator neutral (Just (first, secondChild, rest)))
 
 -- | Returns the z3 variable name representing a scoped variable
 scopedVarName :: Show a => (NameInfo a, String) -> String
