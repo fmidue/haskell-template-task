@@ -343,11 +343,10 @@ extractGuardQualifiers
   -> Maybe IntermediateAST
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
-    Just [] -> Nothing
     Just [x] -> Just x
     Just (x : y : xs) ->
       Just $ Free (ConjLayer (Right $ fromList statements) (Just (x, y, xs)))
-    Nothing -> Nothing
+    _ -> Nothing
   where
     extractQualifier (Qualifier _ e) = Just $ expandIntermediateAST $ Pure e
     extractQualifier _ = Nothing
