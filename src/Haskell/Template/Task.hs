@@ -1232,19 +1232,23 @@ testPhases
 testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
   [
     do
-    -- Reject if the submission does not parse; otherwise commit both the abstract syntax tree and
-    -- annotated abstract syntax tree with default language extensions baked in.
+    -- Reject if the submission does not parse; otherwise commit both the abstract syntax tree and also
+    -- the annotated abstract syntax tree with default language extensions baked in if
+    -- guards or maybe detection is enabled
     ast <- lift (parse reject exts submission)
 
-    case ast of
-      E.Module l mHead pragmas imports decls -> do
-        let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
-            ast' = E.Module l mHead newPragmas imports decls
+    if Ignore == guardDetectionStatus && Ignore == maybeDetectionStatus
+      then void $ put (ast, undefined)
+      else
+        case ast of
+          E.Module l mHead pragmas imports decls -> do
+            let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
+                ast' = E.Module l mHead newPragmas imports decls
 
-        baseEnv <- liftIO loadBase
-        put (ast, annotate baseEnv ast')
-        pure ()
-      _ -> error "unexpected module type at testPhases"
+            baseEnv <- liftIO loadBase
+            put (ast, annotate baseEnv ast')
+            pure ()
+          _ -> error "unexpected module type at testPhases"
 
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
@@ -1276,11 +1280,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     lift $ void $ hlintFeedback rejectWithHint (runIdentity configHlintErrors)
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
-    when (Reject == runIdentity (status maybeDetectionConfig)) $
+    when (Reject == maybeDetectionStatus) $
       gets snd >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
     -- Reject if checks on guards return findings
-    when (Reject == runIdentity detectGuard) $
+    when (Reject == guardDetectionStatus) $
       gets snd >>= (lift . void . getGuardsFeedback reject rejectWithHint)
   ,
     lift $ do
@@ -1296,15 +1300,18 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     lift $ void $ hlintFeedback inform (runIdentity configHlintSuggestions)
 
     -- Display suggestions involving checks on maybe values if configured as hints.
-    when (Hint == runIdentity (status maybeDetectionConfig)) $
+    when (Hint == maybeDetectionStatus) $
       gets snd >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
     -- Display findings from guard checks
-    when (Hint == runIdentity detectGuard) $
+    when (Hint == guardDetectionStatus) $
       gets snd >>= (lift . void . getGuardsFeedback reject inform)
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
+    maybeDetectionStatus = runIdentity $ status maybeDetectionConfig
+    guardDetectionStatus = runIdentity detectGuard
+
     noTest = delete "Test" modules
     exts = runIdentity configLanguageExtensions
 
