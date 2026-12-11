@@ -98,8 +98,8 @@ The wrapped node may be a guard expression or a complete guard.
 type Source = Either (ScopedExp SrcSpanInfo) (NonEmpty (Stmt (Scoped SrcSpanInfo)))
 
 data ASTLayer child
-  = ConjLayer Source (NonSingleton child)
-  | DisjLayer (ScopedExp SrcSpanInfo) (NonSingleton child)
+  = ConjLayer (NonSingleton child)
+  | DisjLayer (NonSingleton child)
   deriving (Foldable, Functor, Traversable)
 
 type NonSingleton a = Maybe (a, a, [a])
@@ -115,11 +115,11 @@ intermediateToAST = iter combine . fmap translateLeaf
       fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
 
     combine :: ASTLayer (Z3 AST) -> Z3 AST
-    combine (ConjLayer _ Nothing) = mkAnd []
-    combine (ConjLayer _ (Just (first, secondChild, rest))) =
+    combine (ConjLayer Nothing) = mkAnd []
+    combine (ConjLayer (Just (first, secondChild, rest))) =
       sequence (first : secondChild : rest) >>= mkAnd
-    combine (DisjLayer _ Nothing) = mkOr []
-    combine (DisjLayer _ (Just (first, secondChild, rest))) =
+    combine (DisjLayer Nothing) = mkOr []
+    combine (DisjLayer (Just (first, secondChild, rest))) =
       sequence (first : secondChild : rest) >>= mkOr
 
 -- | Generate variants by replacing each child atom with its connective's neutral element.
@@ -134,8 +134,8 @@ childAtomNeutralElementReplacements (Free topLayer) =
   where
     descend layer = const (Free <$> traverse ($ neutralElement layer) layer)
 
-    neutralElement (ConjLayer _ _) = Free $ ConjLayer undefined Nothing
-    neutralElement _ = Free $ DisjLayer undefined Nothing
+    neutralElement (ConjLayer _) = Free $ ConjLayer Nothing
+    neutralElement _ = Free $ DisjLayer Nothing
 
     replace expr theNeutralElement =
       pure (Pure expr) <|> do
@@ -169,23 +169,16 @@ expandIntermediateAST = (>>= expandExpr)
       where
         conjunction children =
           case map expandExpr children of
-            [] -> Free (ConjLayer (Left source) Nothing)
+            [] -> Free (ConjLayer Nothing)
             [_] -> Pure source
             first : secondChild : rest ->
-              Free (ConjLayer (Left source) (Just (first, secondChild, rest)))
+              Free (ConjLayer (Just (first, secondChild, rest)))
         disjunction children =
           case map expandExpr children of
-            [] -> Free (DisjLayer source Nothing)
+            [] -> Free (DisjLayer Nothing)
             [_] -> Pure source
             first : secondChild : rest ->
-              Free (DisjLayer source (Just (first, secondChild, rest)))
-
--- | Return the source syntax represented by the root.
-intermediateSource :: IntermediateAST -> Source
-intermediateSource = atRoot Left sourceOfLayer
-  where
-    sourceOfLayer (ConjLayer source _) = source
-    sourceOfLayer (DisjLayer source _) = Left source
+              Free (DisjLayer (Just (first, secondChild, rest)))
 
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
@@ -206,19 +199,18 @@ atRoot
 atRoot onLeaf onNode = iter onNode . fmap onLeaf
 
 -- | Returns a list of redundant or vacuous guards or guard conditions
-checkForRedundancy :: Bool -> [IntermediateAST] -> IO [(Reason, Source)]
+checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [(Reason, Source)]
 checkForRedundancy onlyFirstFinding guards = do
   (_, findings) <- evalZ3 $ do
     setSolverTimeout
     mapAccumM checking [] guards
   pure $ concat findings
   where
-    checking :: [AST] -> IntermediateAST -> Z3 ([AST], [(Reason, Source)])
-    checking skippedNegatively r = do
+    checking :: [AST] -> (Source, IntermediateAST) -> Z3 ([AST], [(Reason, Source)])
+    checking skippedNegatively (currentGuardSource, r) = do
       known <- mkAnd skippedNegatively
       currentGuard <- intermediateToAST r
       currentGuardNegated <- mkNot currentGuard
-      let currentGuardSource = intermediateSource r
 
       guardIsSuperfluous <- prove =<< mkImplies known currentGuardNegated
       findings <-
@@ -278,7 +270,7 @@ detectRedundantGuardCondition onlyFirstFinding mod' = do
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule
   :: Module (Scoped SrcSpanInfo)
-  -> [(Name (Scoped SrcSpanInfo), [IntermediateAST])]
+  -> [(Name (Scoped SrcSpanInfo), [(Source, IntermediateAST)])]
 extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
   where
     fromDecl (FunBind _ matches) = concatMap fromMatch matches
@@ -340,15 +332,18 @@ extractFromModule _ = error "Unexpected module type at extractFromModule"
 -- | Extracts all guard qualifiers from a guarded rhs.
 extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
-  -> Maybe IntermediateAST
+  -> Maybe (Source, IntermediateAST)
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
-    Just [x] -> Just x
-    Just (x : y : xs) ->
-      Just $ Free (ConjLayer (Right $ fromList statements) (Just (x, y, xs)))
+    Just [(x, source)] -> Just (Left source, x)
+    Just ((x, _) : (y, _) : xs) ->
+      Just
+        ( Right $ fromList statements
+        , Free (ConjLayer (Just (x, y, map fst xs)))
+        )
     _ -> Nothing
   where
-    extractQualifier (Qualifier _ e) = Just $ expandIntermediateAST $ Pure e
+    extractQualifier (Qualifier _ e) = Just (expandIntermediateAST $ Pure e, e)
     extractQualifier _ = Nothing
 
 -- | Returns the z3 variable name representing a scoped variable
