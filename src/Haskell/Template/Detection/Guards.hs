@@ -9,14 +9,15 @@ module Haskell.Template.Detection.Guards (
 ) where
 
 import Control.Applicative ((<|>))
-import Control.Monad (guard, join, liftM2, liftM3, void, (<=<))
+import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
+import Control.Monad.Extra (findM)
 import Control.Monad.Free (Free (..), iter)
 import Control.Monad.State.Lazy (get, put, runStateT)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.List.NonEmpty (NonEmpty, fromList)
-import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe)
+import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
@@ -234,16 +235,16 @@ checkForRedundancy onlyFirstFinding guards = do
 
       pure (currentGuardNegated : skippedNegatively, findings)
 
-    findRedundantAtoms _ _ [] = pure []
-    findRedundantAtoms known currentGuard ((ast, replaced) : remaining) = do
-      res <- prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
-      if res
-        then
-          let finding = (RedundantAtom, Left replaced)
-          in if onlyFirstFinding
-               then pure [finding]
-               else (finding :) <$> findRedundantAtoms known currentGuard remaining
-        else findRedundantAtoms known currentGuard remaining
+    findRedundantAtoms known currentGuard xs = do
+      matches <-
+        if onlyFirstFinding
+          then maybeToList <$> findM isRedundant xs
+          else filterM isRedundant xs
+
+      pure $ map (\(_, replaced) -> (RedundantAtom, Left replaced)) matches
+      where
+        isRedundant (ast, _) =
+          prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
 
     setSolverTimeout = do
       params <- mkParams
