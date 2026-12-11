@@ -13,7 +13,6 @@ import Haskell.Template.Detection.Guards (
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
 import Haskell.Template.Task (
-  FGuardConfig (..),
   FSolutionConfig (..),
   SolutionConfigOpt,
   Status (..),
@@ -33,25 +32,15 @@ detect code = case parse code of
   _ -> fail "failed to parse program"
 
 guardConfig :: Status -> SolutionConfigOpt
-guardConfig = guardConfigWithFirstFinding True
-
-guardConfigWithFirstFinding :: Bool -> Status -> SolutionConfigOpt
-guardConfigWithFirstFinding onlyFirst statusValue =
+guardConfig statusValue =
   adjustedDefaultConfig {
     detectGuard =
-      Just $
-        GuardConfig {
-          guardStatus = Just statusValue
-          , onlyFirstFinding = Just onlyFirst
-          }
+      Just statusValue
     }
 
 guardTaskConfig :: Status -> String
-guardTaskConfig = guardTaskConfigWithFirstFinding True
-
-guardTaskConfigWithFirstFinding :: Bool -> Status -> String
-guardTaskConfigWithFirstFinding onlyFirst statusValue =
-  encodeConfig (guardConfigWithFirstFinding onlyFirst statusValue)
+guardTaskConfig statusValue =
+  encodeConfig (guardConfig statusValue)
     ++ [SI.i|
 ---
 module Solution where
@@ -156,21 +145,6 @@ vacuousCommaGuard n
              && hasFeedback
                "The guard n < 0, n >= 0"
                "seems vacuous i.e. the right-hand side of this definition will never be used."
-    it "reports all redundant atoms when configured" $ do
-      let additionalDefinitions =
-            [SI.i|
-duplicate n
-  | n < 4 = 0
-  | n >= 4 && n >= 4 && n < 9 = 1
-|]
-      result <-
-        evaluateGrade
-          (guardTaskConfigWithFirstFinding False Hint)
-          (guardModule additionalDefinitions "[]")
-
-      result `shouldSatisfy` \(mResult, infos) ->
-        isRight mResult
-          && length (filter ("An atom n >= 4" `isInfixOf`) infos) == 2
   describe "redundant guard condition detection" $ do
     it "should find one redundant guard condition" $ do
       let code =

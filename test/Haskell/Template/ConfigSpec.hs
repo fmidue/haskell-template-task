@@ -14,7 +14,6 @@ import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Task (
   FCaseOfWithMaybeConfig (..),
-  FGuardConfig (..),
   FSolutionConfig (..),
   SolutionConfigOpt,
   Status (..),
