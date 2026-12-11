@@ -169,13 +169,13 @@ expandIntermediateAST = (>>= expandExpr)
         conjunction children =
           case map expandExpr children of
             [] -> Free (ConjLayer (Left source) Nothing)
-            [child] -> child
+            [_] -> Pure source
             first : secondChild : rest ->
               Free (ConjLayer (Left source) (Just (first, secondChild, rest)))
         disjunction children =
           case map expandExpr children of
             [] -> Free (DisjLayer source Nothing)
-            [child] -> child
+            [_] -> Pure source
             first : secondChild : rest ->
               Free (DisjLayer source (Just (first, secondChild, rest)))
 
@@ -492,9 +492,13 @@ appToZ3 _ (Just "GHC.List") "null" [ls] =
     v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
 appToZ3 _ (Just "GHC.List") "and" [unwrapParens -> List _ es] =
-  (mkAnd <=< sequence) <$> mapM astToZ3 es
+  case es of
+    [_] -> Nothing
+    _ -> (mkAnd <=< sequence) <$> mapM astToZ3 es
 appToZ3 _ (Just "GHC.List") "or" [unwrapParens -> List _ es] =
-  (mkOr <=< sequence) <$> mapM astToZ3 es
+  case es of
+    [_] -> Nothing
+    _ -> (mkOr <=< sequence) <$> mapM astToZ3 es
 appToZ3 _ _ _ _ =
   Nothing
 
