@@ -1232,13 +1232,13 @@ testPhases
 testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
   [
     do
-    -- Reject if the submission does not parse; otherwise commit both the abstract syntax tree and also
+    -- Reject if the submission does not parse; otherwise commit the abstract syntax tree and also
     -- the annotated abstract syntax tree with default language extensions baked in if
     -- guards or maybe detection is enabled
     ast <- lift (parse reject exts submission)
 
     if Ignore == guardDetectionStatus && Ignore == maybeDetectionStatus
-      then void $ put (ast, undefined)
+      then put (ast, undefined)
       else
         case ast of
           E.Module l mHead pragmas imports decls -> do
@@ -1247,7 +1247,6 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
             baseEnv <- liftIO loadBase
             put (ast, annotate baseEnv ast')
-            pure ()
           _ -> error "unexpected module type at testPhases"
 
   ,
