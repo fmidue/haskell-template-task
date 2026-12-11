@@ -97,9 +97,7 @@ The wrapped node may be a guard expression or a complete guard.
 -}
 type Source = Either (ScopedExp SrcSpanInfo) (NonEmpty (Stmt (Scoped SrcSpanInfo)))
 
-data ASTLayer child
-  = ConjLayer (NonSingleton child)
-  | DisjLayer (NonSingleton child)
+data ASTLayer child = Combinator Bool (NonSingleton child)
   deriving (Foldable, Functor, Traversable)
 
 type NonSingleton a = Maybe (a, a, [a])
@@ -115,11 +113,11 @@ intermediateToAST = iter combine . fmap translateLeaf
       fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
 
     combine :: ASTLayer (Z3 AST) -> Z3 AST
-    combine (ConjLayer Nothing) = mkAnd []
-    combine (ConjLayer (Just (first, secondChild, rest))) =
+    combine (Combinator True Nothing) = mkAnd []
+    combine (Combinator True (Just (first, secondChild, rest))) =
       sequence (first : secondChild : rest) >>= mkAnd
-    combine (DisjLayer Nothing) = mkOr []
-    combine (DisjLayer (Just (first, secondChild, rest))) =
+    combine (Combinator False Nothing) = mkOr []
+    combine (Combinator False (Just (first, secondChild, rest))) =
       sequence (first : secondChild : rest) >>= mkOr
 
 -- | Generate variants by replacing each child atom with its connective's neutral element.
@@ -134,8 +132,8 @@ childAtomNeutralElementReplacements (Free topLayer) =
   where
     descend layer = const (Free <$> traverse ($ neutralElement layer) layer)
 
-    neutralElement (ConjLayer _) = Free $ ConjLayer Nothing
-    neutralElement _ = Free $ DisjLayer Nothing
+    neutralElement (Combinator True _) = Free $ Combinator True Nothing
+    neutralElement _ = Free $ Combinator False Nothing
 
     replace expr theNeutralElement =
       pure (Pure expr) <|> do
@@ -151,34 +149,28 @@ expandIntermediateAST = (>>= expandExpr)
     expandExpr source =
       case unwrapParens source of
         InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
-          conjunction [left, right]
+          combine True [left, right]
         InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "||")) right ->
-          disjunction [left, right]
+          combine False [left, right]
         App
           _
           (Var _ (qActName -> Just (Just "GHC.List", "and")))
           (unwrapParens -> List _ conditions) ->
-            conjunction conditions
+            combine True conditions
         App
           _
           (Var _ (qActName -> Just (Just "GHC.List", "or")))
           (unwrapParens -> List _ conditions) ->
-            disjunction conditions
+            combine False conditions
         _ ->
           Pure source
       where
-        conjunction children =
+        combine neutral children =
           case map expandExpr children of
-            [] -> Free (ConjLayer Nothing)
+            [] -> Free (Combinator neutral Nothing)
             [_] -> Pure source
             first : secondChild : rest ->
-              Free (ConjLayer (Just (first, secondChild, rest)))
-        disjunction children =
-          case map expandExpr children of
-            [] -> Free (DisjLayer Nothing)
-            [_] -> Pure source
-            first : secondChild : rest ->
-              Free (DisjLayer (Just (first, secondChild, rest)))
+              Free (Combinator neutral (Just (first, secondChild, rest)))
 
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
@@ -339,7 +331,7 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
     Just ((_, x) : (_, y) : zs) ->
       Just
         ( Right $ fromList statements
-        , Free (ConjLayer (Just (x, y, map snd zs)))
+        , Free (Combinator True (Just (x, y, map snd zs)))
         )
     _ -> Nothing
   where
