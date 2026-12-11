@@ -341,14 +341,14 @@ extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
   -> Maybe IntermediateAST
 extractGuardQualifiers (GuardedRhs _ statements _) =
-  expandIntermediateAST <$> case mapM extractQualifier statements of
+  case mapM extractQualifier statements of
     Just [] -> Nothing
     Just [x] -> Just x
     Just (x : y : xs) ->
       Just $ Free (ConjLayer (Right $ fromList statements) (Just (x, y, xs)))
     Nothing -> Nothing
   where
-    extractQualifier (Qualifier _ e) = Just $ Pure e
+    extractQualifier (Qualifier _ e) = Just $ expandIntermediateAST $ Pure e
     extractQualifier _ = Nothing
 
 -- | Returns the z3 variable name representing a scoped variable
