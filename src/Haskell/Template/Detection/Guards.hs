@@ -335,15 +335,15 @@ extractGuardQualifiers
   -> Maybe (Source, IntermediateAST)
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
-    Just [(x, source)] -> Just (Left source, x)
-    Just ((x, _) : (y, _) : xs) ->
+    Just [(source, x)] -> Just (Left source, x)
+    Just ((_, x) : (_, y) : zs) ->
       Just
         ( Right $ fromList statements
-        , Free (ConjLayer (Just (x, y, map fst xs)))
+        , Free (ConjLayer (Just (x, y, map fst zs)))
         )
     _ -> Nothing
   where
-    extractQualifier (Qualifier _ e) = Just (expandIntermediateAST $ Pure e, e)
+    extractQualifier (Qualifier _ e) = Just (e, expandIntermediateAST $ Pure e)
     extractQualifier _ = Nothing
 
 -- | Returns the z3 variable name representing a scoped variable
