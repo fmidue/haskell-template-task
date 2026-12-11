@@ -827,7 +827,7 @@ getGuardsFeedback
   -> m [a]
 getGuardsFeedback reject documentInfo ast = do
   result <- liftIO $ detectRedundantGuardCondition True ast
-  results <- maybe (reject "Guard condition analysis timed out after 10 seconds.") pure result
+  results <- maybe (reject $ vcat [notifyLecturerHint, "Guard condition analysis timed out."]) pure result
   infos <- sequence $ flip map results $ \(definitionName,findings) -> do
     sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
       let
@@ -960,9 +960,7 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
     $ intercalate "\n" $ amount
       $ map (enhanceErrorMsgWithAdditionalInfos . editFeedback . formatHyperlinks) $ filterWerrors msgs
   Left err -> reject $
-    vcat ["An unexpected error occurred.",
-          "This is usually not caused by a fault within your submission.",
-          "Please contact your lecturers, providing the following error message:",
+    vcat [notifyLecturerHint,
           nest 4 $ string $ show err]
   where
     amount = maybe id genericTake mErrorLimit
@@ -988,6 +986,13 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
           (link:_) -> "[" ++ link ++ "]";
           []       -> []
       )
+
+notifyLecturerHint :: Doc
+notifyLecturerHint = vcat
+  [ "An unexpected error occurred.",
+    "This is usually not caused by a fault within your submission.",
+    "Please contact your lecturers, providing the following error message:"
+  ]
 
 enhanceErrorMsgWithAdditionalInfos :: String -> String
 enhanceErrorMsgWithAdditionalInfos errorMsg
