@@ -142,35 +142,32 @@ childAtomNeutralElementReplacements (Free topLayer) =
         pure theNeutralElement
 
 -- | Recursively expand supported conjunctions and disjunctions.
-expandIntermediateAST :: IntermediateAST -> IntermediateAST
-expandIntermediateAST = (>>= expandExpr)
+expandIntermediateAST :: ScopedExp SrcSpanInfo -> IntermediateAST
+expandIntermediateAST source =
+  case unwrapParens source of
+    InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
+      combine True [left, right]
+    InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "||")) right ->
+      combine False [left, right]
+    App
+      _
+      (Var _ (qActName -> Just (Just "GHC.List", "and")))
+      (unwrapParens -> List _ conditions) ->
+        combine True conditions
+    App
+      _
+      (Var _ (qActName -> Just (Just "GHC.List", "or")))
+      (unwrapParens -> List _ conditions) ->
+        combine False conditions
+    _ ->
+      Pure source
   where
-    expandExpr :: ScopedExp SrcSpanInfo -> IntermediateAST
-    expandExpr source =
-      case unwrapParens source of
-        InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
-          combine True [left, right]
-        InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "||")) right ->
-          combine False [left, right]
-        App
-          _
-          (Var _ (qActName -> Just (Just "GHC.List", "and")))
-          (unwrapParens -> List _ conditions) ->
-            combine True conditions
-        App
-          _
-          (Var _ (qActName -> Just (Just "GHC.List", "or")))
-          (unwrapParens -> List _ conditions) ->
-            combine False conditions
-        _ ->
-          Pure source
-      where
-        combine neutral children =
-          case map expandExpr children of
-            [] -> Free (Combinator neutral Nothing)
-            [_] -> Pure source
-            first : secondChild : rest ->
-              Free (Combinator neutral (Just (first, secondChild, rest)))
+    combine neutral children =
+      case map expandIntermediateAST children of
+        [] -> Free (Combinator neutral Nothing)
+        [_] -> Pure source
+        first : secondChild : rest ->
+          Free (Combinator neutral (Just (first, secondChild, rest)))
 
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
@@ -335,7 +332,7 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
         )
     _ -> Nothing
   where
-    extractQualifier (Qualifier _ e) = Just (e, expandIntermediateAST $ Pure e)
+    extractQualifier (Qualifier _ e) = Just (e, expandIntermediateAST e)
     extractQualifier _ = Nothing
 
 -- | Returns the z3 variable name representing a scoped variable
