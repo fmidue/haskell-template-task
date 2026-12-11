@@ -160,12 +160,12 @@ atRoot
 atRoot onLeaf onNode = iter onNode . fmap onLeaf
 
 -- | Returns a list of redundant or vacuous guards or guard conditions
-checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [(Reason, Source)]
+checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [[(Reason, Source)]]
 checkForRedundancy onlyFirstFinding guards = do
   (_, findings) <- evalZ3 $ do
     setSolverTimeout
     mapAccumM checking [] guards
-  pure $ concat findings
+  pure findings
   where
     checking :: [AST] -> (Source, IntermediateAST) -> Z3 ([AST], [(Reason, Source)])
     checking skippedNegatively (currentGuardSource, r) = do
@@ -224,7 +224,7 @@ detectRedundantGuardCondition onlyFirstFinding mod' = do
   timeout (10 * 1000000) $
     flip witherM (extractFromModule mod') $ \(name, constraints) -> do
       redundant <- checkForRedundancy onlyFirstFinding constraints
-      case redundant of
+      case concat redundant of
         [] -> pure Nothing
         xs -> pure $ Just (name, fromList xs)
 
