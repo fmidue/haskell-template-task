@@ -810,7 +810,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
     if runIdentity disableSemantics
     then pure False
     else do
-     (submissionAST',_) <- withSemantics $ execStateT (sequence_ semantics) submissionAST
+     submissionAST' <- fst <$> (withSemantics $ execStateT (sequence_ semantics) submissionAST)
      -- submissionAST' will be submissionAST if that was already defined
      case
       (,) <$> lookup "SampleSolution" others
