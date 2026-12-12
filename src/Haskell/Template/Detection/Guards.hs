@@ -122,17 +122,19 @@ childAtomNeutralElementReplacements ast =
   map (second fromJust) $
     drop 1 (runStateT (visit ast) Nothing)
   where
-    visit atom@(Atom _) = pure atom
-    visit (Layer b children) =
+    visit (Layer b children) = visitLayer b children
+    visit atom = pure atom
+
+    visitLayer b =
       let neutral = Layer b (NonSingleton Nothing)
-      in Layer b <$> traverse (visitChild neutral) children
+      in fmap (Layer b) . traverse (visitChild neutral)
 
     visitChild neutral atom@(Atom expr) =
       pure atom <|> do
         guard . isNothing =<< get
         put (Just expr)
         pure neutral
-    visitChild _ tree = visit tree
+    visitChild _ (Layer b children) = visitLayer b children
 
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
