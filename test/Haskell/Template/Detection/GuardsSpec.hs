@@ -882,3 +882,11 @@ f x
   | otherwise = 0
 |]
       detect code `shouldReturn` []
+    it "would produce irritating results when not only the first finding per guard was reported" $ do
+      let code =
+            [SI.i|module Main where
+f x
+  | x > 0, 0 < x = 1
+  | otherwise = 0
+|]
+      detect code `shouldReturn` [("f", [(RedundantAtom, "0 < x"), (RedundantAtom, "x > 0")])]
