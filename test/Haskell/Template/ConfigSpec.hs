@@ -27,16 +27,12 @@ import Test.Hspec (Spec, describe, it, shouldSatisfy)
 import Data.Either.Extra (mapLeft)
 import Data.Maybe (fromMaybe)
 import qualified Data.String.Interpolate as SI (i)
+import Haskell.Template.MatchSpec (completedDefaultSolutionConfig)
 
 adjustedDefaultConfig :: SolutionConfigOpt
 adjustedDefaultConfig =
-  defaultSolutionConfig {
-    addRunButton = Just False
-    , configGhcErrors = Just []
-    , configGhcWarnings = Just []
-    , configHlintErrors = Just []
-    , configHlintSuggestions = Just []
-    , rigorousValidation = Just False
+  completedDefaultSolutionConfig {
+    rigorousValidation = Just False
     , detectOpportunitiesToUseCaseOfWithMaybe = Nothing
     }
 
@@ -60,6 +56,11 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
 
 spec :: Spec
 spec = describe "Task config" $ do
+  describe "defaultCode" $ do
+    it "should provide a complete config" $ do
+      result <- evaluateCheck defaultCode
+
+      result `shouldSatisfy` \(mRejection, _) -> isRight mRejection
   describe "detectOpportunitiesToUseCaseOfWithMaybe" $ do
     it "should reject config where status is not specified" $ do
       result <-

@@ -41,6 +41,7 @@ adjustedDefaultConfig =
             , offerReplacement = Just False
             , additionalMessage = Just Nothing
             }
+    , detectGuard = Just Ignore
     }
 
 evaluateGrade :: String -> String -> IO (Either String Bool, [String])

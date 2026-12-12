@@ -12,6 +12,7 @@ import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGra
 import Haskell.Template.Task
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
+import Language.Haskell.Names (loadBase, annotate)
 
 -- jscpd:ignore-end
 
@@ -80,7 +81,8 @@ maybeCheckIO asError offerReplacement additionalMessage code = do
       offerReplacement = Identity offerReplacement,
       additionalMessage = Identity additionalMessage
     }
-  getMaybeFeedback (pure . show) config [] codeAST
+  baseEnv <- loadBase
+  getMaybeFeedback (pure . show) config (annotate baseEnv codeAST)
 
 spec :: Spec
 spec = do

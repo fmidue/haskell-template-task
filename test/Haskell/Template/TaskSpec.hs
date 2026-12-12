@@ -33,8 +33,8 @@ newtype CustomException = CustomException PP.Doc
 
 instance Exception CustomException
 
-defaultConfig :: SolutionConfig
-defaultConfig = fromJust $ toMaybeSolutionConfig
+baseConfig :: SolutionConfig
+baseConfig = fromJust $ toMaybeSolutionConfig
   ( defaultSolutionConfig {
       addRunButton = Just False,
       configGhcErrors = Just [],
@@ -46,6 +46,7 @@ defaultConfig = fromJust $ toMaybeSolutionConfig
         offerReplacement = Just True,
         additionalMessage = Just Nothing
       },
+      detectGuard = Just Hint,
       provideSampleSolution = Just True,
       rigorousValidation = Just True } )
 
@@ -58,15 +59,15 @@ withHlintErrors config xs = config { configHlintErrors = return xs}
 withHlintRules :: Monad m => FSolutionConfig m -> [String] -> FSolutionConfig m
 withHlintRules config xs = config { configHlintRules = return xs}
 
-completedDefaultCode :: String
-completedDefaultCode = toCode defaultConfig . drop 1
+baseConfigString :: String
+baseConfigString = toCode baseConfig . drop 1
   $ map unlines $ split ("---" `isPrefixOf`) $ lines defaultCode
 
 spec :: Spec
 spec = do
   describe "hlintFeedback" $ do
     it "accepts code without warnings/errors" $
-      hlintIO defaultConfig noError errorP configHlintErrors `shouldReturn` []
+      hlintIO baseConfig noError errorP configHlintErrors `shouldReturn` []
     it "returns specified warnings" $
       hlintIO idSuggestion useId infoP configHlintSuggestions
       `shouldReturn` [Right "Warning: Redundant id"]
@@ -87,7 +88,7 @@ spec = do
       `shouldReturn` [Left "Warning: Use dilated"]
   describe "grade" $ do
     it "is running" $
-      gradeIO completedDefaultCode useImport `shouldReturn` ""
+      gradeIO baseConfigString useImport `shouldReturn` ""
     it "allows syntaxCheck" $
       gradeIO (withSyntaxCheck True) useImport `shouldReturn` ""
     it "errors out on failing syntaxCheck" $
@@ -122,7 +123,7 @@ spec = do
          |]
          ++ rejectLine
     it "adds additional message when trying to pattern-match with variable occurring multiple times" $
-      exceptionToString (gradeIO completedDefaultCode patternWithDuplicateVariable)
+      exceptionToString (gradeIO baseConfigString patternWithDuplicateVariable)
       `shouldReturn` [SI.__i|
          Solution.hs:4:4: error: [GHC-10498]
              • Conflicting definitions for ‘x’
@@ -132,7 +133,7 @@ spec = do
              • Are you using pattern-matching with a pattern containing a variable with multiple occurrences?
          |] ++ "\n"
     it "adds additional message when trying to use Prolog cons operator" $
-      exceptionToString (gradeIO completedDefaultCode prologListCons)
+      exceptionToString (gradeIO baseConfigString prologListCons)
       `shouldReturn` [SI.__i|
          Solution.hs:4:15: error: [GHC-83865]
              • Couldn't match expected type ‘Bool’ with actual type ‘[a]’
@@ -149,7 +150,7 @@ spec = do
       it "returns True and the configured custom message if a sample solution clone is submitted" $
         gradeIOWithRes withCloneMessage useImport `shouldReturn` (True, cloneMessage)
       it "returns False and no additional message if a clone is submitted, but the option is not set" $
-        gradeIOWithRes completedDefaultCode useImport `shouldReturn` (False, "")
+        gradeIOWithRes baseConfigString useImport `shouldReturn` (False, "")
       it "returns False and no additional message if option is set, but submission is no clone" $
         gradeIOWithRes withCloneMessage noClone `shouldReturn` (False, "")
   where
@@ -185,10 +186,10 @@ spec = do
       |]
     withCloneMessage = toCode cloneMessageSetting $ program : tests : remaining
     (_ : program : tests : remaining) =
-      map unlines $ split ("---" `isPrefixOf`) $ lines completedDefaultCode
+      map unlines $ split ("---" `isPrefixOf`) $ lines baseConfigString
     withSyntaxCheck withReverse = unlines $ intercalate ["-------"] $
       let (config : program : _ : remaining) =
-            split ("---" `isPrefixOf`) $ lines completedDefaultCode
+            split ("---" `isPrefixOf`) $ lines baseConfigString
       in config : program : [syntaxCheck withReverse] : remaining
     syntaxCheck :: Bool -> String
     syntaxCheck withReverse = [SI.__i|
@@ -207,25 +208,25 @@ spec = do
         negateString
           | withReverse = "" :: String
           | otherwise = "not "
-    incompletePattern = defaultConfig {
+    incompletePattern = baseConfig {
       configGhcErrors = pure ["incomplete-patterns"]
       }
-    idSuggestion = defaultConfig
+    idSuggestion = baseConfig
       `withHlintSuggestions` ["Redundant id"]
       `withHlintErrors` []
-    idError      = defaultConfig
+    idError      = baseConfig
       `withHlintErrors` ["Redundant id"]
       `withHlintSuggestions` []
-    dilatedError = defaultConfig
+    dilatedError = baseConfig
       `withHlintErrors` ["Use dilated"]
       `withHlintRules` ["warn: {lhs: scaled x x, rhs: dilated x}"]
-    dilatedNamed = defaultConfig
+    dilatedNamed = baseConfig
       `withHlintErrors` ["Do not use scaled"]
       `withHlintRules` ["warn: {lhs: scaled x x, rhs: dilated x, name: Do not use scaled}"]
-    dilatedWithFixity = defaultConfig
+    dilatedWithFixity = baseConfig
       `withHlintErrors` ["Use dilated"]
       `withHlintRules` ["fixity: infixr 0 &", "warn: {lhs: scaled x x, rhs: dilated x}"]
-    cloneMessageSetting = defaultConfig
+    cloneMessageSetting = baseConfig
       {messageOnCloningSampleSolution = pure $ Just cloneMessage}
     cloneMessage = "Clone found"
 
