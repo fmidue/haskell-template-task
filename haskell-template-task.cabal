@@ -46,7 +46,6 @@ library
     , extra
     , file-embed
     , filepath
-    , free
     , haskell-names
     , haskell-src-exts
     , haskell-template-task-raw
@@ -93,7 +92,6 @@ test-suite haskell-template-task-test
     , extra
     , file-embed
     , filepath
-    , free
     , haskell-names
     , haskell-src-exts
     , haskell-template-task

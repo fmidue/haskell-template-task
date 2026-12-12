@@ -40,7 +40,6 @@ dependencies:
   - witherable
   - transformers
   - z3
-  - free
 
 ghc-options:
   - -Wall

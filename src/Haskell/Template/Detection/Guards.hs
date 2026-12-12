@@ -11,7 +11,6 @@ module Haskell.Template.Detection.Guards (
 import Control.Applicative ((<|>))
 import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
 import Control.Monad.Extra (findM)
-import Control.Monad.Free (Free (..), iter)
 import Control.Monad.State.Lazy (get, put, runStateT)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
@@ -97,67 +96,53 @@ The wrapped node may be a guard expression or a complete guard.
 -}
 type Source = Either (ScopedExp SrcSpanInfo) (NonEmpty (Stmt (Scoped SrcSpanInfo)))
 
-data ASTLayer child = Combinator Bool (NonSingleton child)
+newtype NonSingleton a = NonSingleton (Maybe (a, a, [a]))
   deriving (Foldable, Functor, Traversable)
 
-type NonSingleton a = Maybe (a, a, [a])
-
-type IntermediateAST = Free ASTLayer (ScopedExp SrcSpanInfo)
+data IntermediateAST
+  = Atom (ScopedExp SrcSpanInfo)
+  | Layer Bool (NonSingleton IntermediateAST)
 
 -- | Convert an intermediate tree to a Z3 AST.
 intermediateToAST :: IntermediateAST -> Z3 AST
-intermediateToAST = iter combine . fmap translateLeaf
-  where
-    translateLeaf :: ScopedExp SrcSpanInfo -> Z3 AST
-    translateLeaf expr =
-      fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
-
-    combine :: ASTLayer (Z3 AST) -> Z3 AST
-    combine (Combinator True Nothing) = mkAnd []
-    combine (Combinator True (Just (first, secondChild, rest))) =
-      sequence (first : secondChild : rest) >>= mkAnd
-    combine (Combinator False Nothing) = mkOr []
-    combine (Combinator False (Just (first, secondChild, rest))) =
-      sequence (first : secondChild : rest) >>= mkOr
+intermediateToAST (Atom expr) =
+  fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
+intermediateToAST (Layer b (NonSingleton Nothing)) =
+  (if b then mkAnd else mkOr) []
+intermediateToAST (Layer b (NonSingleton (Just (first, secondChild, rest)))) =
+  mapM intermediateToAST (first : secondChild : rest)
+    >>= (if b then mkAnd else mkOr)
 
 -- | Generate variants by replacing each child atom with its connective's neutral element.
 childAtomNeutralElementReplacements
   :: IntermediateAST
   -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
-childAtomNeutralElementReplacements (Pure _) = []
-childAtomNeutralElementReplacements (Free topLayer) =
+childAtomNeutralElementReplacements ast =
   -- The first branch is unchanged.
+  -- Every subsequent branch records exactly one replacement.
   map (second fromJust) $
-    drop 1 (runStateT (descend (iter descend . fmap replace <$> topLayer) undefined) Nothing)
+    drop 1 (runStateT (visit ast) Nothing)
   where
-    descend layer = const (Free <$> traverse ($ neutralElement layer) layer)
+    visit atom@(Atom _) = pure atom
+    visit (Layer b children) =
+      let neutral = Layer b (NonSingleton Nothing)
+      in Layer b <$> traverse (visitChild neutral) children
 
-    neutralElement (Combinator True _) = Free $ Combinator True Nothing
-    neutralElement _ = Free $ Combinator False Nothing
-
-    replace expr theNeutralElement =
-      pure (Pure expr) <|> do
+    visitChild neutral atom@(Atom expr) =
+      pure atom <|> do
         guard . isNothing =<< get
         put (Just expr)
-        pure theNeutralElement
+        pure neutral
+    visitChild _ tree = visit tree
 
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
-isWrappedTruthfulExpression = atRoot isTruthfulLeaf (const False)
-  where
-    isTruthfulLeaf expr =
-      case unwrapParens expr of
-        Var _ (qActName -> Just (Just "GHC.Base", "otherwise")) -> True
-        Con _ (qActName -> Just (Just "GHC.Types", "True")) -> True
-        _ -> False
-
-atRoot
-  :: Functor f
-  => (a -> r)
-  -> (forall child. f child -> r)
-  -> Free f a
-  -> r
-atRoot onLeaf onNode = iter onNode . fmap onLeaf
+isWrappedTruthfulExpression (Atom (unwrapParens -> expr)) =
+  case expr of
+    Var _ (qActName -> Just (Just "GHC.Base", "otherwise")) -> True
+    Con _ (qActName -> Just (Just "GHC.Types", "True")) -> True
+    _ -> False
+isWrappedTruthfulExpression _ = False
 
 -- | Returns a list of redundant or vacuous guards or guard conditions
 checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [[(Reason, Source)]]
@@ -300,16 +285,18 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
     Just ((_, x) : (_, y) : zs) ->
       Just
         ( Right $ fromList statements
-        , Free (Combinator True (Just (x, y, map snd zs)))
+        , Layer True (NonSingleton (Just (x, y, map snd zs)))
         )
     _ -> Nothing
   where
-    extractQualifier (Qualifier _ e) = Just (e, expandIntermediateAST e)
+    extractQualifier (Qualifier _ e) = Just (e, toIntermediateAST e)
     extractQualifier _ = Nothing
 
--- | Recursively expand supported conjunctions and disjunctions.
-expandIntermediateAST :: ScopedExp SrcSpanInfo -> IntermediateAST
-expandIntermediateAST source =
+{- | Translate a guard expression into a tree of
+conjunctions, disjunctions and atoms.
+-}
+toIntermediateAST :: ScopedExp SrcSpanInfo -> IntermediateAST
+toIntermediateAST source =
   case unwrapParens source of
     InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
       combine True [left, right]
@@ -326,14 +313,14 @@ expandIntermediateAST source =
       (unwrapParens -> List _ conditions) ->
         combine False conditions
     _ ->
-      Pure source
+      Atom source
   where
     combine neutral children =
-      case map expandIntermediateAST children of
-        [] -> Free (Combinator neutral Nothing)
-        [_] -> Pure source
-        first : secondChild : rest ->
-          Free (Combinator neutral (Just (first, secondChild, rest)))
+      case map toIntermediateAST children of
+        [] -> Layer neutral (NonSingleton Nothing)
+        [_] -> Atom source
+        x : y : zs ->
+          Layer neutral (NonSingleton (Just (x, y, zs)))
 
 -- | Returns the z3 variable name representing a scoped variable
 scopedVarName :: Show a => (NameInfo a, String) -> String
