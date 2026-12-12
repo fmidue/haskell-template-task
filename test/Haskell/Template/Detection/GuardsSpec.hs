@@ -27,8 +27,7 @@ detect code = case parse code of
     baseEnv <- loadBase
     result <- detectRedundantGuardCondition False $ annotate baseEnv mod'
     redundant <- maybe (fail "guard condition detection timed out") pure result
-    let prettyStatements = intercalate ", " . map prettyPrint . toList
-    pure $ map (bimap prettyPrint (map (second (either prettyPrint prettyStatements)) . toList)) redundant
+    pure $ map (bimap prettyPrint (map (second (intercalate ", " . map prettyPrint . toList)) . toList)) redundant
   _ -> fail "failed to parse program"
 
 guardConfig :: Status -> SolutionConfigOpt

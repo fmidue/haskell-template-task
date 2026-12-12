@@ -15,7 +15,7 @@ import Control.Monad.State.Lazy (get, put, runStateT)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
-import Data.List.NonEmpty (NonEmpty, fromList)
+import Data.List.NonEmpty (NonEmpty ((:|)), fromList)
 import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
@@ -94,7 +94,7 @@ data Reason = RedundantAtom | RedundantGuard | Vacuous
 
 The wrapped node may be a guard expression or a complete guard.
 -}
-type Source = Either (ScopedExp SrcSpanInfo) (NonEmpty (Stmt (Scoped SrcSpanInfo)))
+type Source = NonEmpty (ScopedExp SrcSpanInfo)
 
 newtype NonSingleton a = NonSingleton (Maybe (a, a, [a]))
   deriving (Foldable, Functor, Traversable)
@@ -169,7 +169,11 @@ checkForRedundancy onlyFirstFinding guards = do
                 wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
                 if wholeGuardIsRedundant
                   then pure [(RedundantGuard, currentGuardSource)]
-                  else findRedundantAtoms known currentGuard (childAtomNeutralElementReplacements r)
+                  else
+                    findRedundantAtoms
+                      known
+                      currentGuard
+                      (map (second (:| [])) $ childAtomNeutralElementReplacements r)
 
       pure (currentGuardNegated : skippedNegatively, findings)
 
@@ -179,7 +183,7 @@ checkForRedundancy onlyFirstFinding guards = do
           then maybeToList <$> findM isRedundant xs
           else filterM isRedundant xs
 
-      pure $ map (\(_, replaced) -> (RedundantAtom, Left replaced)) matches
+      pure $ map (\(_, replaced) -> (RedundantAtom, replaced)) matches
       where
         isRedundant (ast, _) =
           prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
@@ -281,10 +285,10 @@ extractGuardQualifiers
   -> Maybe (Source, IntermediateAST)
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
-    Just [(source, x)] -> Just (Left source, x)
-    Just ((_, x) : (_, y) : zs) ->
+    Just [(source, x)] -> Just (source :| [], x)
+    Just ((sx, x) : (sy, y) : zs) ->
       Just
-        ( Right $ fromList statements
+        ( fromList (sx : sy : map fst zs)
         , Layer True (NonSingleton (Just (x, y, map snd zs)))
         )
     _ -> Nothing

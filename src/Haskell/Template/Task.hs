@@ -831,13 +831,11 @@ getGuardsFeedback reject documentInfo ast = do
   infos <- sequence $ flip map results $ \(definitionName,findings) -> do
     sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
       let
-        line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ either E.ann (E.ann . NE.head) source
-        elementDisplay = case source of
-          Left e -> E.prettyPrint e
-          Right g -> intercalate ", " (map E.prettyPrint $ NE.toList g)
+        line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ E.ann $ NE.head source
+        elementDisplay = intercalate ", " (map E.prettyPrint $ NE.toList source)
         element =
           (case (source, reason) of
-            (Left _, RedundantAtom) -> "An atom "
+            (_, RedundantAtom) -> "An atom "
             _ -> "The guard "
           )
             ++ elementDisplay
