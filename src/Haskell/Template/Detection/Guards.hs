@@ -13,7 +13,6 @@ import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
 import Control.Monad.Extra (findM)
 import Control.Monad.State.Lazy (get, put, runStateT)
 import Data.Bifunctor (second)
-import Data.Foldable (toList)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.List.NonEmpty (NonEmpty ((:|)), fromList)
@@ -99,6 +98,10 @@ type Source = NonEmpty (ScopedExp SrcSpanInfo)
 
 newtype NonSingleton a = NonSingleton (Maybe (a, a, [a]))
   deriving (Foldable, Functor, Traversable)
+
+toList :: NonSingleton a -> [a]
+toList (NonSingleton Nothing) = []
+toList (NonSingleton (Just (x, y, zs))) = x : y : zs
 
 data IntermediateAST
   = Atom (ScopedExp SrcSpanInfo)
