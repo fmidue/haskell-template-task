@@ -176,7 +176,7 @@ checkForRedundancy onlyFirstFinding guards = do
                     findRedundantAtoms
                       known
                       currentGuard
-                      (map (second (:| [])) $ childAtomNeutralElementReplacements r)
+                      (childAtomNeutralElementReplacements r)
 
       pure (currentGuardNegated : skippedNegatively, findings)
 
@@ -186,7 +186,7 @@ checkForRedundancy onlyFirstFinding guards = do
           then maybeToList <$> findM isRedundant xs
           else filterM isRedundant xs
 
-      pure $ map (\(_, replaced) -> (RedundantAtom, replaced)) matches
+      pure $ map (\(_, replaced) -> (RedundantAtom, replaced :| [])) matches
       where
         isRedundant (ast, _) =
           prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
