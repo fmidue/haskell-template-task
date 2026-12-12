@@ -123,7 +123,7 @@ childAtomNeutralElementReplacements (Layer b children) =
   map (second fromJust) $
     drop 1 (runStateT (visitLayer b children) Nothing)
   where
-    visitLayer b =      
+    visitLayer b =
       fmap (Layer b) . traverse visitChild
       where
         neutral = Layer b (NonSingleton Nothing)
