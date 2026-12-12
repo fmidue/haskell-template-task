@@ -13,6 +13,7 @@ import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
 import Control.Monad.Extra (findM)
 import Control.Monad.State.Lazy (get, put, runStateT)
 import Data.Bifunctor (second)
+import Data.Foldable (toList)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.List.NonEmpty (NonEmpty ((:|)), fromList)
@@ -107,10 +108,8 @@ data IntermediateAST
 intermediateToAST :: IntermediateAST -> Z3 AST
 intermediateToAST (Atom expr) =
   fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
-intermediateToAST (Layer b (NonSingleton Nothing)) =
-  (if b then mkAnd else mkOr) []
-intermediateToAST (Layer b (NonSingleton (Just (first, secondChild, rest)))) =
-  mapM intermediateToAST (first : secondChild : rest)
+intermediateToAST (Layer b children) =
+  mapM intermediateToAST (toList children)
     >>= (if b then mkAnd else mkOr)
 
 -- | Generate variants by replacing each child atom with its connective's neutral element.
