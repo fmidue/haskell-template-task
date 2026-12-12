@@ -116,25 +116,23 @@ intermediateToAST (Layer b children) =
 childAtomNeutralElementReplacements
   :: IntermediateAST
   -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
-childAtomNeutralElementReplacements ast =
+childAtomNeutralElementReplacements (Atom _) = []
+childAtomNeutralElementReplacements (Layer b children) =
   -- The first branch is unchanged.
   -- Every subsequent branch records exactly one replacement.
   map (second fromJust) $
-    drop 1 (runStateT (visit ast) Nothing)
+    drop 1 (runStateT (visitLayer b children) Nothing)
   where
-    visit (Layer b children) = visitLayer b children
-    visit atom = pure atom
-
-    visitLayer b =
-      let neutral = Layer b (NonSingleton Nothing)
-      in fmap (Layer b) . traverse (visitChild neutral)
-
-    visitChild neutral atom@(Atom expr) =
-      pure atom <|> do
-        guard . isNothing =<< get
-        put (Just expr)
-        pure neutral
-    visitChild _ (Layer b children) = visitLayer b children
+    visitLayer b =      
+      fmap (Layer b) . traverse visitChild
+      where
+        neutral = Layer b (NonSingleton Nothing)
+        visitChild atom@(Atom expr) =
+          pure atom <|> do
+            guard . isNothing =<< get
+            put (Just expr)
+            pure neutral
+        visitChild (Layer b children) = visitLayer b children
 
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
