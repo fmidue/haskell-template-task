@@ -112,6 +112,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
          offerReplacement = Nothing,
          additionalMessage = Nothing
        },
+       detectGuard = Just Ignore,
        rigorousValidation = Just True } )) ++
   [SI.i|\#\#\#\#\# parameter description:
 \# allowAdding                 - allow adding program parts; defaults to true
