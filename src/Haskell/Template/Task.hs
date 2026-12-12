@@ -50,7 +50,7 @@ import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
-import Control.Monad.State.Strict       (StateT (..), evalStateT, put, execStateT, gets)
+import Control.Monad.State.Strict       (StateT (..), evalStateT, put, execStateT, get, gets)
 import Control.Monad.Trans.Class        (MonadTrans (..))
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value (..))
 import Data.Functor.Identity            (Identity (..))
@@ -744,13 +744,13 @@ grade withSyntax withSemantics reject inform dirname task submission = do
     let
      (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
       $ testPhases reject inform template submissionFile modules config submission dirname
-    submissionAST <- withSyntax $ execStateT (sequence_ syntax) undefined
+    astState <- withSyntax $ execStateT (sequence_ syntax) undefined
     -- submissionAST could still be undefined here
     if runIdentity disableSemantics
     then pure False
     else do
-     submissionAST' <- fst <$> withSemantics (execStateT (sequence_ semantics) submissionAST)
-     -- submissionAST' will be submissionAST if that was already defined
+     submissionAST' <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
+     -- submissionAST' will be fst astState if that was already defined
      case
       (,) <$> lookup "SampleSolution" others
           <*> runIdentity messageOnCloningSampleSolution
@@ -1228,27 +1228,14 @@ testPhases
   -> SolutionConfig
   -> String
   -> FilePath
-  -> [StateT (E.Module E.SrcSpanInfo, E.Module (Scoped E.SrcSpanInfo)) m ()]
+  -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
 testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
   [
     do
-    -- Reject if the submission does not parse; otherwise commit the abstract syntax tree and also
-    -- the annotated abstract syntax tree with default language extensions baked in if
-    -- guards or maybe detection is enabled
+    -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
     ast <- lift (parse reject exts submission)
 
-    if Ignore == guardDetectionStatus && Ignore == maybeDetectionStatus
-      then put (ast, undefined)
-      else
-        case ast of
-          E.Module l mHead pragmas imports decls -> do
-            let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
-                ast' = E.Module l mHead newPragmas imports decls
-
-            baseEnv <- liftIO loadBase
-            put (ast, annotate baseEnv ast')
-          _ -> error "unexpected module type at testPhases"
-
+    put (ast, Nothing)
   ,
     -- Reject on task template violations according to settings (modifying, adding, deleting).
     gets fst >>= (lift . matchTemplate reject config 2 exts template submission)
@@ -1280,11 +1267,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
     when (Reject == maybeDetectionStatus) $
-      gets snd >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
+      getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
     -- Reject if checks on guards return findings
     when (Reject == guardDetectionStatus) $
-      gets snd >>= (lift . void . getGuardsFeedback reject rejectWithHint)
+      getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
   ,
     lift $ do
     -- Reject if test suite fails for submission.
@@ -1300,11 +1287,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     -- Display suggestions involving checks on maybe values if configured as hints.
     when (Hint == maybeDetectionStatus) $
-      gets snd >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
+      getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
     -- Display findings from guard checks
     when (Hint == guardDetectionStatus) $
-      gets snd >>= (lift . void . getGuardsFeedback reject inform)
+      getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
@@ -1328,6 +1315,22 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
       Your code is not compatible with the test suite.
       Please do adhere to type requirements expressed in the given code template.
       |]
+
+    getAnnotatedAST = do
+      (ast, mAnnotatedAST) <- get
+      case mAnnotatedAST of
+        Just annotatedAST -> return annotatedAST
+        Nothing -> do
+          case ast of
+            E.Module l mHead pragmas imports decls -> do
+              let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
+                  ast' = E.Module l mHead newPragmas imports decls
+
+              baseEnv <- liftIO loadBase
+              let annotatedAST = annotate baseEnv ast'
+              put (ast, Just annotatedAST)
+              return annotatedAST
+            _ -> error "unexpected module type at testPhases"
 
 checkLineLength :: Applicative m => (forall a. Doc -> m a) -> String -> Natural -> m ()
 checkLineLength reject code maxLength = case hasLonger of
