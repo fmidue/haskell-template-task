@@ -467,13 +467,9 @@ appToZ3 _ (Just "GHC.List") "null" [ls] =
     v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
 appToZ3 _ (Just "GHC.List") "and" [unwrapParens -> List _ es] =
-  case es of
-    [_] -> Nothing
-    _ -> (mkAnd <=< sequence) <$> mapM astToZ3 es
+  (mkAnd <=< sequence) <$> mapM astToZ3 es
 appToZ3 _ (Just "GHC.List") "or" [unwrapParens -> List _ es] =
-  case es of
-    [_] -> Nothing
-    _ -> (mkOr <=< sequence) <$> mapM astToZ3 es
+  (mkOr <=< sequence) <$> mapM astToZ3 es
 appToZ3 _ _ _ _ =
   Nothing
 

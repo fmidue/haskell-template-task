@@ -862,7 +862,7 @@ f :: Int -> Int
 f n | n + 1 > n = 0 | otherwise = 1
 |]
       detect code `shouldReturn` [("f", [(RedundantGuard, "n + 1 > n"), (Vacuous, "otherwise")])]
-    it "shouldn't provide results when singleton layers are used" $ do
+    it "provides correct results when using singleton layers" $ do
       let code =
             [SI.i|module Main where
 f x
@@ -872,7 +872,7 @@ g x
   | and [or [x > 5], x > 0] = 1
   | otherwise = 0
 |]
-      detect code `shouldReturn` []
+      detect code `shouldReturn` [("f", [(RedundantAtom, "and [x > 5]")]), ("g", [(RedundantAtom, "x > 0")])]
     it "doesn't know acos but would probably lead to wrong reports if it were so" $ do
       let code =
             [SI.i|module Main where
