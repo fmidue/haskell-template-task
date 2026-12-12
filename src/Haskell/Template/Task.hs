@@ -751,7 +751,8 @@ grade withSyntax withSemantics reject inform dirname task submission = do
     then pure False
     else do
      submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
-     -- submissionAST will be fst astState if that was already defined; we don't care about the other state component here
+     -- submissionAST will be fst astState if that was already defined
+     -- we don't care about the other state component here
      case
       (,) <$> lookup "SampleSolution" others
           <*> runIdentity messageOnCloningSampleSolution
