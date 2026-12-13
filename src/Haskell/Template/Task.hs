@@ -486,7 +486,8 @@ combineConfigs x y = SolutionConfig {
           = combineDetectOpportunitiesToUseCaseOfWithMaybe
               (detectOpportunitiesToUseCaseOfWithMaybe x)
               (detectOpportunitiesToUseCaseOfWithMaybe y),
-        detectOpportunitiesToSimplifyGuards = detectOpportunitiesToSimplifyGuards x <|> detectOpportunitiesToSimplifyGuards y,
+        detectOpportunitiesToSimplifyGuards
+          = detectOpportunitiesToSimplifyGuards x <|> detectOpportunitiesToSimplifyGuards y,
         maxLineLength               = maxLineLength               x <|> maxLineLength               y,
         provideSampleSolution       = provideSampleSolution       x <|> provideSampleSolution       y,
         messageOnCloningSampleSolution = messageOnCloningSampleSolution x <|> messageOnCloningSampleSolution y,
