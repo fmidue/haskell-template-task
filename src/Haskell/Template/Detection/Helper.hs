@@ -9,6 +9,7 @@ module Haskell.Template.Detection.Helper (
   qOpActName',
   hasName,
   unscope,
+  isWrappedTruthfulExpression,
 ) where
 
 import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..), QOp (..))
@@ -70,3 +71,11 @@ hasName _ _ _ = False
 -- | Extract a value out of the Scoped constructor
 unscope :: Scoped a -> a
 unscope (Scoped _ l) = l
+
+-- | Recognize `otherwise` and `True` at an expression, including through parentheses.
+isWrappedTruthfulExpression :: ScopedExp a -> Bool
+isWrappedTruthfulExpression (unwrapParens -> expr) =
+  case expr of
+    Var _ (qActName -> Just (Just "GHC.Base", "otherwise")) -> True
+    Con _ (qActName -> Just (Just "GHC.Types", "True")) -> True
+    _ -> False

@@ -16,10 +16,12 @@ import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.List.NonEmpty (NonEmpty ((:|)), fromList)
+import qualified Data.List.NonEmpty as NE (head, length)
 import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
+  isWrappedTruthfulExpression,
   qActName,
   qActScopedName,
   qOpActName',
@@ -138,15 +140,6 @@ visitLayer b =
         pure neutral
     visitChild (Layer newB children) = visitLayer newB children
 
--- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
-isWrappedTruthfulExpression :: IntermediateAST -> Bool
-isWrappedTruthfulExpression (Atom (unwrapParens -> expr)) =
-  case expr of
-    Var _ (qActName -> Just (Just "GHC.Base", "otherwise")) -> True
-    Con _ (qActName -> Just (Just "GHC.Types", "True")) -> True
-    _ -> False
-isWrappedTruthfulExpression _ = False
-
 -- | Returns a list of redundant or vacuous guards or guard conditions
 checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [[(Reason, Source)]]
 checkForRedundancy onlyFirstFinding guards = do
@@ -166,7 +159,7 @@ checkForRedundancy onlyFirstFinding guards = do
         if guardIsSuperfluous
           then pure [(Vacuous, currentGuardSource)]
           else
-            if isWrappedTruthfulExpression r
+            if NE.length currentGuardSource == 1 && isWrappedTruthfulExpression (NE.head currentGuardSource)
               then pure []
               else do
                 wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
