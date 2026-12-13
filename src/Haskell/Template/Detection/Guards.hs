@@ -39,7 +39,6 @@ import Language.Haskell.Exts (
   Rhs (GuardedRhss, UnGuardedRhs),
   SrcSpanInfo,
   Stmt (Qualifier),
-  ann,
  )
 import Language.Haskell.Names (
   NameInfo,
@@ -312,12 +311,12 @@ toIntermediateAST source =
       combine False [left, right]
     App
       _
-      (Var _ (qActName -> Just (Just "GHC.List", "and")))
+      (unwrapParens -> Var _ (qActName -> Just (Just "GHC.List", "and")))
       (unwrapParens -> List _ conditions) ->
         combine True conditions
     App
       _
-      (Var _ (qActName -> Just (Just "GHC.List", "or")))
+      (unwrapParens -> Var _ (qActName -> Just (Just "GHC.List", "or")))
       (unwrapParens -> List _ conditions) ->
         combine False conditions
     _ ->
@@ -352,7 +351,7 @@ arithAstToZ3 (unwrapParens -> expr) =
       Just $ mkRational (fromInteger value)
     (Lit _ (Frac _ value _)) ->
       Just $ mkRational value
-    (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
+    (App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg) ->
       arithAppToZ3 mModName name [arg]
     (App _ (unwrapParens -> App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg1) arg2) ->
       arithAppToZ3 mModName name [arg1, arg2]
@@ -417,7 +416,7 @@ arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
   combineMaybeArithExprs True haskellMod l r
 arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
   combineMaybeArithExprs True haskellRem l r
-arithAppToZ3 (Just "GHC.List") "length" [ls] = Just $ do
+arithAppToZ3 (Just "GHC.List") "length" [unwrapParens -> ls] = Just $ do
   v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
   assert =<< mkGe v =<< mkInteger 0
   return v
@@ -437,10 +436,10 @@ astToZ3 (unwrapParens -> expr) = case expr of
     Just $ mkBoolVar =<< mkStringSymbol (scopedVarName scopedName)
   (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
     -- application outside arithmetic comparison
-    appToZ3 expr mModName name [arg]
+    appToZ3 mModName name [arg]
   (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
     -- infix application outside arithmetic comparison
-    appToZ3 expr mModName name [l, r]
+    appToZ3 mModName name [l, r]
   (Con _ (qActName -> Just (Just "GHC.Types", "True"))) ->
     -- literal True
     Just mkTrue
@@ -452,29 +451,29 @@ astToZ3 (unwrapParens -> expr) = case expr of
   _ -> Nothing
 
 -- | Computes the z3 ast for a given function or operator application
-appToZ3 :: ScopedExp a -> Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
-appToZ3 _ (Just "GHC.Classes") opName [l, r]
+appToZ3 :: Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
+appToZ3 (Just "GHC.Classes") opName [l, r]
   | Just op <- lookup opName opMap =
       combineMaybeArithExprs False op l r
   where
     opMap = [("<", mkLt), ("<=", mkLe), (">", mkGt), (">=", mkGe), ("==", mkEq)]
-appToZ3 expr (Just "GHC.Classes") "&&" [l, r] =
-  appToZ3 expr (Just "GHC.List") "and" [List (ann l) [l, r]]
-appToZ3 expr (Just "GHC.Classes") "||" [l, r] =
-  appToZ3 expr (Just "GHC.List") "or" [List (ann l) [l, r]]
-appToZ3 _ (Just "GHC.Classes") "/=" [l, r] =
+appToZ3 (Just "GHC.Classes") "&&" [l, r] =
+  appToZ3 (Just "GHC.List") "and" [List undefined [l, r]]
+appToZ3 (Just "GHC.Classes") "||" [l, r] =
+  appToZ3 (Just "GHC.List") "or" [List undefined [l, r]]
+appToZ3 (Just "GHC.Classes") "/=" [l, r] =
   (mkNot =<<) <$> combineMaybeArithExprs False mkEq l r
-appToZ3 _ (Just "GHC.Classes") "not" [e] =
-  Just $ mkNot =<< fromMaybe (unknownExpressionToAST $ unwrapParens e) (astToZ3 e)
-appToZ3 _ (Just "GHC.List") "null" [ls] =
+appToZ3 (Just "GHC.Classes") "not" [e] =
+  Just $ mkNot =<< fromMaybe (unknownExpressionToAST e) (astToZ3 e)
+appToZ3 (Just "GHC.List") "null" [unwrapParens -> ls] =
   Just $ do
     v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
-appToZ3 _ (Just "GHC.List") "and" [unwrapParens -> List _ es] =
+appToZ3 (Just "GHC.List") "and" [unwrapParens -> List _ es] =
   (mkAnd <=< sequence) <$> mapM astToZ3 es
-appToZ3 _ (Just "GHC.List") "or" [unwrapParens -> List _ es] =
+appToZ3 (Just "GHC.List") "or" [unwrapParens -> List _ es] =
   (mkOr <=< sequence) <$> mapM astToZ3 es
-appToZ3 _ _ _ _ =
+appToZ3 _ _ _ =
   Nothing
 
 -- | Represents an unsupported expression as a symbolic Boolean.
