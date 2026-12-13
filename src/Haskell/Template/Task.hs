@@ -1111,7 +1111,7 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (FSolutionConfig Identity, (String,String), [(String,String)])
+  -> m (SolutionConfig, (String,String), [(String,String)])
 processConfig reject inform rawConfig = do
   (config, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Parsed the following setting options:\n" ++ show config
