@@ -96,6 +96,7 @@ import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason 
 import qualified Data.List.NonEmpty as NE (toList, head)
 import Haskell.Template.Detection.Helper (unscope)
 import Language.Haskell.Names.Annotated (Scoped)
+import Data.Traversable (for)
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
@@ -812,7 +813,7 @@ getMaybeFeedback
   -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
 getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast = do
-  flip traverse (collectIfsWithMaybeChecks ast) $ \(foundIf, caseReplacement) ->
+  for (collectIfsWithMaybeChecks ast) $ \(foundIf, caseReplacement) ->
     documentInfo $ vcat
     [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
     , if runIdentity offerReplacement
@@ -830,8 +831,8 @@ getGuardsFeedback
 getGuardsFeedback reject documentInfo ast = do
   result <- liftIO $ detectRedundantGuardCondition True ast
   results <- maybe (reject $ vcat [notifyLecturerHint, "Guard condition analysis timed out."]) pure result
-  infos <- flip traverse results $ \(definitionName, findings) -> do
-    flip traverse (NE.toList findings) $ \(reason, source) -> do
+  infos <- for results $ \(definitionName, findings) -> do
+    for (NE.toList findings) $ \(reason, source) -> do
       let
         line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ E.ann $ NE.head source
         elementDisplay = intercalate ", " (map E.prettyPrint $ NE.toList source)
