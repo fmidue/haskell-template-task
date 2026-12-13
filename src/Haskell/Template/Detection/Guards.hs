@@ -11,7 +11,7 @@ module Haskell.Template.Detection.Guards (
 import Control.Applicative ((<|>))
 import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
 import Control.Monad.Extra (findM)
-import Control.Monad.State.Lazy (get, put, runStateT)
+import Control.Monad.State.Lazy (get, put, runStateT, StateT)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
@@ -126,6 +126,7 @@ childAtomNeutralElementReplacements (Layer b children) =
   map (second fromJust) $
     drop 1 (runStateT (visitLayer b children) Nothing)
 
+visitLayer :: Bool -> NonSingleton IntermediateAST -> StateT (Maybe (ScopedExp SrcSpanInfo)) [] IntermediateAST
 visitLayer b =
       fmap (Layer b) . traverse visitChild
       where
