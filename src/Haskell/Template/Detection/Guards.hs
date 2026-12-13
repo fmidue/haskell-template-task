@@ -15,8 +15,8 @@ import Control.Monad.State.Lazy (StateT, get, put, runStateT)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
-import Data.List.NonEmpty (NonEmpty ((:|)), fromList)
-import qualified Data.List.NonEmpty as NE (head, length)
+import Data.List.NonEmpty (NonEmpty ((:|)))
+import qualified Data.List.NonEmpty as NE (fromList, head, length)
 import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
@@ -211,7 +211,7 @@ detectRedundantGuardCondition onlyFirstFinding mod' = do
       redundant <- checkForRedundancy onlyFirstFinding constraints
       case concat redundant of
         [] -> pure Nothing
-        xs -> pure $ Just (name, fromList xs)
+        xs -> pure $ Just (name, NE.fromList xs)
 
 -- | Extracts all guard qualifiers from a definition using guards
 extractFromModule
