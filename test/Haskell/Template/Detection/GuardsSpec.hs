@@ -33,7 +33,7 @@ detect code = case parse code of
 guardConfig :: Status -> SolutionConfigOpt
 guardConfig statusValue =
   adjustedDefaultConfig {
-    detectGuard =
+    detectOpportunitiesToSimplifyGuards =
       Just statusValue
     }
 

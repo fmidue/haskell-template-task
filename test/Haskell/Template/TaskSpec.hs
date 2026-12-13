@@ -46,7 +46,7 @@ baseConfig = fromJust $ toMaybeSolutionConfig
         offerReplacement = Just True,
         additionalMessage = Just Nothing
       },
-      detectGuard = Just Hint,
+      detectOpportunitiesToSimplifyGuards = Just Hint,
       provideSampleSolution = Just True,
       rigorousValidation = Just True } )
 

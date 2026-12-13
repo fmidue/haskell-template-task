@@ -113,7 +113,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
          offerReplacement = Nothing,
          additionalMessage = Nothing
        },
-       detectGuard = Just Ignore,
+       detectOpportunitiesToSimplifyGuards = Just Ignore,
        rigorousValidation = Just True } )) ++
   [SI.i|\#\#\#\#\# parameter description:
 \# allowAdding                 - allow adding program parts; defaults to true
@@ -151,8 +151,8 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \#    additionalMessage - potential message to show; defaults to no message,
 \#                        and cannot be set to anything if status is set to Ignore
 \#
-\# detectGuard                 - status to use for findings by the guards checker; supports the same options as
-\#                               the status field of detectOpportunitiesToUseCaseOfWithMaybe
+\# detectOpportunitiesToSimplifyGuards - status to use for findings by the guards checker; supports the same options
+\#                               as the status field of detectOpportunitiesToUseCaseOfWithMaybe
 \#
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
@@ -327,7 +327,7 @@ data FSolutionConfig m = SolutionConfig {
     configHlintSuggestions      :: m [String],
     configLanguageExtensions    :: m [E.Extension],
     detectOpportunitiesToUseCaseOfWithMaybe :: m (FCaseOfWithMaybeConfig m),
-    detectGuard                 :: m Status,
+    detectOpportunitiesToSimplifyGuards :: m Status,
     maxLineLength               :: m (Maybe Natural),
     provideSampleSolution       :: m Bool,
     messageOnCloningSampleSolution :: m (Maybe String),
@@ -373,7 +373,7 @@ emptySolutionConfig = SolutionConfig {
     configHlintSuggestions                  = Nothing,
     configLanguageExtensions                = Nothing,
     detectOpportunitiesToUseCaseOfWithMaybe = Nothing,
-    detectGuard                             = Nothing,
+    detectOpportunitiesToSimplifyGuards     = Nothing,
     maxLineLength                           = Nothing,
     provideSampleSolution                   = Nothing,
     messageOnCloningSampleSolution          = Nothing,
@@ -404,7 +404,7 @@ defaultSolutionConfig = SolutionConfig {
       offerReplacement = Just True,
       additionalMessage = Just Nothing
     },
-    detectGuard                 = Nothing,
+    detectOpportunitiesToSimplifyGuards = Nothing,
     maxLineLength               = Just Nothing,
     provideSampleSolution       = Just False,
     messageOnCloningSampleSolution = Just Nothing,
@@ -431,7 +431,7 @@ toSolutionConfigOpt SolutionConfig {..} = runIdentity $ SolutionConfig
   <*> fmap Just configHlintSuggestions
   <*> fmap Just configLanguageExtensions
   <*> fmap (Just . toCaseOfWithMaybeConfigOpt) detectOpportunitiesToUseCaseOfWithMaybe
-  <*> fmap Just detectGuard
+  <*> fmap Just detectOpportunitiesToSimplifyGuards
   <*> fmap Just maxLineLength
   <*> fmap Just provideSampleSolution
   <*> fmap Just messageOnCloningSampleSolution
@@ -457,7 +457,7 @@ toMaybeSolutionConfig SolutionConfig{..} = SolutionConfig
       <*> fmap Identity configHlintSuggestions
       <*> fmap Identity configLanguageExtensions
       <*> fmap Identity (detectOpportunitiesToUseCaseOfWithMaybe >>= toMaybeCaseOfWithMaybeConfig)
-      <*> fmap Identity detectGuard
+      <*> fmap Identity detectOpportunitiesToSimplifyGuards
       <*> fmap Identity maxLineLength
       <*> fmap Identity provideSampleSolution
       <*> fmap Identity messageOnCloningSampleSolution
@@ -486,7 +486,7 @@ combineConfigs x y = SolutionConfig {
           = combineDetectOpportunitiesToUseCaseOfWithMaybe
               (detectOpportunitiesToUseCaseOfWithMaybe x)
               (detectOpportunitiesToUseCaseOfWithMaybe y),
-        detectGuard                 = detectGuard                 x <|> detectGuard                 y,
+        detectOpportunitiesToSimplifyGuards = detectOpportunitiesToSimplifyGuards x <|> detectOpportunitiesToSimplifyGuards y,
         maxLineLength               = maxLineLength               x <|> maxLineLength               y,
         provideSampleSolution       = provideSampleSolution       x <|> provideSampleSolution       y,
         messageOnCloningSampleSolution = messageOnCloningSampleSolution x <|> messageOnCloningSampleSolution y,
@@ -614,7 +614,7 @@ check reject inform path i = do
               , offerReplacement = Identity True
               , additionalMessage = Identity Nothing
               }
-            , detectGuard = Identity Reject
+            , detectOpportunitiesToSimplifyGuards = Identity Reject
             , maxLineLength
             , provideSampleSolution
             , messageOnCloningSampleSolution
@@ -1297,7 +1297,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
     maybeDetectionStatus = runIdentity $ status maybeDetectionConfig
-    guardDetectionStatus = runIdentity detectGuard
+    guardDetectionStatus = runIdentity detectOpportunitiesToSimplifyGuards
 
     noTest = delete "Test" modules
     exts = runIdentity configLanguageExtensions
