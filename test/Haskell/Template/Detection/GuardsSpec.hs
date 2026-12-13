@@ -85,7 +85,7 @@ spec = do
         isRight mResult
           && any
             ( \info ->
-                "seems redundant and can be replaced with 'otherwise'." `isInfixOf` info
+                "seems redundant, i.e., that it can be replaced with 'otherwise'." `isInfixOf` info
                   && "n >= 0" `isInfixOf` info
             )
             infos
@@ -103,7 +103,7 @@ spec = do
 
       result `shouldSatisfy` \(mResult, _) -> case mResult of
         Left err ->
-          "seems redundant and can be replaced with 'otherwise'." `isInfixOf` err
+          "seems redundant, i.e., that it can be replaced with 'otherwise'." `isInfixOf` err
             && not ("later test ran" `isInfixOf` err)
         Right _ -> False
     it "provides all guard feedback forms" $ do
@@ -131,19 +131,19 @@ vacuousCommaGuard n
                 (\info -> source `isInfixOf` info && message `isInfixOf` info)
                 infos
         in isRight mResult
-             && hasFeedback "The guard n >= 0" "seems redundant and can be replaced with 'otherwise'."
+             && hasFeedback "The guard n >= 0" "seems redundant, i.e., that it can be replaced with 'otherwise'."
              && hasFeedback
                "The guard n < 0"
-               "seems vacuous i.e. the right-hand side of this definition will never be used."
+               "seems vacuous, i.e., that the right-hand side of this definition case will never be used."
              && hasFeedback
                "An atom n >= 0"
-               "seems redundant and can be removed"
+               "seems redundant, i.e., that it can be removed."
              && hasFeedback
                "The guard n < 0 || n >= 0"
-               "seems redundant and can be replaced with 'otherwise'."
+               "seems redundant, i.e., that it can be replaced with 'otherwise'."
              && hasFeedback
                "The guard n < 0, n >= 0"
-               "seems vacuous i.e. the right-hand side of this definition will never be used."
+               "seems vacuous, i.e., that the right-hand side of this definition case will never be used."
   describe "redundant guard condition detection" $ do
     it "should find one redundant guard condition" $ do
       let code =
