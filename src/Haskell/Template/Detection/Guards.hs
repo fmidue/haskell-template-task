@@ -116,7 +116,10 @@ intermediateToAST (Layer b children) =
   mapM intermediateToAST (toList children)
     >>= (if b then mkAnd else mkOr)
 
--- | Generate variants by replacing each child atom with its connective's neutral element.
+{- | Generate variants by replacing each child atom with its connective's neutral element.
+|
+| Returns the altered ast alongside the source expression of the replaced atom.
+-}
 childAtomNeutralElementReplacements
   :: IntermediateAST
   -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
