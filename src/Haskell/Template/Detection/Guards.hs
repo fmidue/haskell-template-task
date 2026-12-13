@@ -162,8 +162,8 @@ checkForRedundancy onlyFirstFinding guards = do
       currentGuard <- intermediateToAST r
       currentGuardNegated <- mkNot currentGuard
 
-      guardIsSuperfluous <- prove =<< mkImplies known currentGuardNegated
-      findings <-
+      findings <- do
+        guardIsSuperfluous <- prove =<< mkImplies known currentGuardNegated
         if guardIsSuperfluous
           then pure [(Vacuous, currentGuardSource)]
           else
