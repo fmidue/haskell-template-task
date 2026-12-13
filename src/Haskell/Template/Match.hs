@@ -198,7 +198,7 @@ matchSrcSpanInfo _ _ _ = continue
 
 getFunctionName
   :: Decl l
-  -> [(DeclarationKind l, Decl l)]
+  -> [Decl' l (Decl l)]
 getFunctionName d = case d of
   TypeSig x xs tf ->
     [ (TypeDeclaration n, TypeSig x [i] tf)
@@ -246,8 +246,8 @@ matchDecl ds1 ds2 =
 
 go
   :: What
-  -> [(DeclarationKind S.SrcSpanInfo, Decl S.SrcSpanInfo)]
-  -> [(DeclarationKind S.SrcSpanInfo, Decl S.SrcSpanInfo)]
+  -> [Decl' S.SrcSpanInfo (Decl S.SrcSpanInfo)]
+  -> [Decl' S.SrcSpanInfo (Decl S.SrcSpanInfo)]
   -> [Location]
 go w ds1@((n1, d1) : ds1') ds2@((n2, d2) : ds2')
   | Unnamed {} <- n1 = matchLocation w d1 d2 ++ go w ds1' ds2'
