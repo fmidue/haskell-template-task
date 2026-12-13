@@ -10,7 +10,7 @@ module Haskell.Template.Detection.Guards (
 
 import Control.Applicative ((<|>))
 import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
-import Control.Monad.Extra (findM)
+import Control.Monad.Extra (findM, ifM)
 import Control.Monad.State.Lazy (StateT, get, put, runStateT)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
@@ -154,22 +154,17 @@ checkForRedundancy onlyFirstFinding guards = do
       currentGuard <- intermediateToAST r
       currentGuardNegated <- mkNot currentGuard
 
-      findings <- do
-        guardIsSuperfluous <- prove =<< mkImplies known currentGuardNegated
-        if guardIsSuperfluous
-          then pure [(Vacuous, currentGuardSource)]
-          else
-            if NE.length currentGuardSource == 1 && isWrappedTruthfulExpression (NE.head currentGuardSource)
-              then pure []
-              else do
-                wholeGuardIsRedundant <- prove =<< mkImplies known currentGuard
-                if wholeGuardIsRedundant
-                  then pure [(RedundantGuard, currentGuardSource)]
-                  else
-                    findRedundantAtoms
-                      known
-                      currentGuard
-                      (childAtomNeutralElementReplacements r)
+      findings <-
+        ifM
+          (prove =<< mkImplies known currentGuardNegated)
+          (pure [(Vacuous, currentGuardSource)])
+          $ if NE.length currentGuardSource == 1 && isWrappedTruthfulExpression (NE.head currentGuardSource)
+            then pure []
+            else
+              ifM
+                (prove =<< mkImplies known currentGuard)
+                (pure [(RedundantGuard, currentGuardSource)])
+                $ findRedundantAtoms known currentGuard (childAtomNeutralElementReplacements r)
 
       pure (currentGuardNegated : skippedNegatively, findings)
 
