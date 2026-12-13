@@ -335,8 +335,8 @@ scopedVarName :: Show a => (NameInfo a, String) -> String
 scopedVarName (scope, name) = show scope ++ "::" ++ name
 
 -- | Returns the z3 variable name representing the length of the list encapsulated in the expression
-listVarName :: ScopedExp () -> String
-listVarName expr = "::length_" ++ show expr
+listLengthVarName :: ScopedExp () -> String
+listLengthVarName expr = "::length_" ++ show expr
 
 -- | Computes the z3 ast for a given expression inside an arithmetical expression
 arithAstToZ3 :: Show a => ScopedExp a -> Maybe (Z3 AST)
@@ -418,7 +418,7 @@ arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
 arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
   combineMaybeArithExprs True haskellRem l r
 arithAppToZ3 (Just "GHC.List") "length" [ls] = Just $ do
-  v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
+  v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
   assert =<< mkGe v =<< mkInteger 0
   return v
 arithAppToZ3 (Just "Data.List") "sum" [unwrapParens -> List _ es] =
@@ -468,7 +468,7 @@ appToZ3 _ (Just "GHC.Classes") "not" [e] =
   Just $ mkNot =<< fromMaybe (unknownExpressionToAST $ unwrapParens e) (astToZ3 e)
 appToZ3 _ (Just "GHC.List") "null" [ls] =
   Just $ do
-    v <- mkIntVar =<< mkStringSymbol (listVarName $ fmap void ls)
+    v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
 appToZ3 _ (Just "GHC.List") "and" [unwrapParens -> List _ es] =
   (mkAnd <=< sequence) <$> mapM astToZ3 es
