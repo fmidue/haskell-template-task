@@ -289,15 +289,15 @@ extractGuardQualifiers
   -> Maybe (Source, IntermediateAST)
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
-    Just [(source, x)] -> Just (source :| [], x)
-    Just ((sx, x) : (sy, y) : zs) ->
+    Just [ source ] -> Just (source :| [], toIntermediateAST source)
+    Just (sx : sy : zs) ->
       Just
-        ( fromList (sx : sy : map fst zs)
-        , Layer True (NonSingleton (Just (x, y, map snd zs)))
+        ( sx :| sy : zs
+        , Layer True (NonSingleton (Just (toIntermediateAST sx, toIntermediateAST sy, map toIntermediateAST zs)))
         )
     _ -> Nothing
   where
-    extractQualifier (Qualifier _ e) = Just (e, toIntermediateAST e)
+    extractQualifier (Qualifier _ e) = Just e
     extractQualifier _ = Nothing
 
 {- | Translate a guard expression into a tree of
