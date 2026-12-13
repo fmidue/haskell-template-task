@@ -50,7 +50,7 @@ import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, unless, void, when)
 import Control.Monad.Extra              ((&&^), whenJust)
 import Control.Monad.IO.Class           (MonadIO)
-import Control.Monad.State.Strict       (StateT (..), evalStateT, put, execStateT, get, gets)
+import Control.Monad.State.Strict       (StateT (..), evalStateT, get, gets, put, execStateT)
 import Control.Monad.Trans.Class        (MonadTrans (..))
 import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value (..))
 import Data.Functor.Identity            (Identity (..))
@@ -812,7 +812,7 @@ getMaybeFeedback
   -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
 getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast = do
-  sequence $ flip map (collectIfsWithMaybeChecks ast) $ \(foundIf,caseReplacement) ->
+  flip traverse (collectIfsWithMaybeChecks ast) $ \(foundIf, caseReplacement) ->
     documentInfo $ vcat
     [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
     , if runIdentity offerReplacement
@@ -830,21 +830,21 @@ getGuardsFeedback
 getGuardsFeedback reject documentInfo ast = do
   result <- liftIO $ detectRedundantGuardCondition True ast
   results <- maybe (reject $ vcat [notifyLecturerHint, "Guard condition analysis timed out."]) pure result
-  infos <- sequence $ flip map results $ \(definitionName,findings) -> do
-    sequence $ flip map (NE.toList findings) $ \(reason,source) -> do
+  infos <- flip traverse results $ \(definitionName, findings) -> do
+    flip traverse (NE.toList findings) $ \(reason, source) -> do
       let
         line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ E.ann $ NE.head source
         elementDisplay = intercalate ", " (map E.prettyPrint $ NE.toList source)
         element =
-          (case (source, reason) of
-            (_, RedundantAtom) -> "An atom "
+          (case reason of
+            RedundantAtom -> "An atom "
             _ -> "The guard "
           )
             ++ elementDisplay
         reasonNote = case reason of
-          Vacuous -> "seems vacuous i.e. the right-hand side of this definition will never be used."
-          RedundantAtom -> "seems redundant and can be removed."
-          RedundantGuard -> "seems redundant and can be replaced with 'otherwise'."
+          Vacuous -> "seems vacuous, i.e., that the right-hand side of this definition case will never be used."
+          RedundantAtom -> "seems redundant, i.e., that it can be removed."
+          RedundantGuard -> "seems redundant, i.e., that it can be replaced with 'otherwise'."
 
       documentInfo $ hsep
         [ string element
@@ -1266,11 +1266,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     lift $ void $ hlintFeedback rejectWithHint (runIdentity configHlintErrors)
 
     -- Reject if checks on maybe values encounter a hit and were configured to reject.
-    when (Reject == maybeDetectionStatus) $
+    when (maybeDetectionStatus == Reject) $
       getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
     -- Reject if checks on guards return findings
-    when (Reject == guardDetectionStatus) $
+    when (guardDetectionStatus == Reject) $
       getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
   ,
     lift $ do
@@ -1286,11 +1286,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     lift $ void $ hlintFeedback inform (runIdentity configHlintSuggestions)
 
     -- Display suggestions involving checks on maybe values if configured as hints.
-    when (Hint == maybeDetectionStatus) $
+    when (maybeDetectionStatus == Hint) $
       getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
     -- Display findings from guard checks
-    when (Hint == guardDetectionStatus) $
+    when (guardDetectionStatus == Hint) $
       getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
   ]
   where
@@ -1323,7 +1323,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
         Nothing -> do
           case ast of
             E.Module l mHead pragmas imports decls -> do
-              let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) :  pragmas
+              let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) : pragmas
                   ast' = E.Module l mHead newPragmas imports decls
 
               baseEnv <- liftIO loadBase
