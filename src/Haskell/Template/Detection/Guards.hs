@@ -11,7 +11,7 @@ module Haskell.Template.Detection.Guards (
 import Control.Applicative ((<|>))
 import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
 import Control.Monad.Extra (findM)
-import Control.Monad.State.Lazy (get, put, runStateT, StateT)
+import Control.Monad.State.Lazy (StateT, get, put, runStateT)
 import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
@@ -128,16 +128,16 @@ childAtomNeutralElementReplacements (Layer b children) =
 
 visitLayer :: Bool -> NonSingleton IntermediateAST -> StateT (Maybe (ScopedExp SrcSpanInfo)) [] IntermediateAST
 visitLayer b =
-      fmap (Layer b) . traverse visitChild
-      where
-        neutral = Layer b (NonSingleton Nothing)
+  fmap (Layer b) . traverse visitChild
+  where
+    neutral = Layer b (NonSingleton Nothing)
 
-        visitChild atom@(Atom expr) =
-          pure atom <|> do
-            guard . isNothing =<< get
-            put (Just expr)
-            pure neutral
-        visitChild (Layer newB children) = visitLayer newB children
+    visitChild atom@(Atom expr) =
+      pure atom <|> do
+        guard . isNothing =<< get
+        put (Just expr)
+        pure neutral
+    visitChild (Layer newB children) = visitLayer newB children
 
 -- | Recognize `otherwise` and `True` at a leaf, including through parentheses.
 isWrappedTruthfulExpression :: IntermediateAST -> Bool
@@ -289,7 +289,7 @@ extractGuardQualifiers
   -> Maybe (Source, IntermediateAST)
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
-    Just [ source ] -> Just (source :| [], toIntermediateAST source)
+    Just [source] -> Just (source :| [], toIntermediateAST source)
     Just (sx : sy : zs) ->
       Just
         ( sx :| sy : zs
