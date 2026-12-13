@@ -276,7 +276,7 @@ extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
             Just binds -> (id, (binds :))
             Nothing ->
               let nested = foldr combine (id, id) $ gmapQ collect node
-              in case cast node :: Maybe (Exp (Scoped SrcSpanInfo)) of
+              in case cast node :: Maybe (ScopedExp SrcSpanInfo) of
                    Just (Case _ _ alternatives) -> combine ((alternatives ++), id) nested
                    _ -> nested
 
