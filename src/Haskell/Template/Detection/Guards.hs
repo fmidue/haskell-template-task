@@ -13,7 +13,7 @@ import Control.Applicative ((<|>))
 import Control.Monad (filterM, guard, join, liftM2, liftM3, void, (<=<))
 import Control.Monad.Extra (findM, ifM)
 import Control.Monad.State.Lazy (StateT, get, put, runStateT)
-import Data.Bifunctor (second)
+import Data.Bifunctor (first, second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.List.NonEmpty (NonEmpty ((:|)))
@@ -110,8 +110,8 @@ data IntermediateAST
 
 -- | Convert an intermediate tree to a Z3 AST.
 intermediateToAST :: IntermediateAST -> Z3 AST
-intermediateToAST (Atom expr) =
-  fromMaybe (unknownExpressionToAST expr) (astToZ3 expr)
+intermediateToAST (Atom (unwrapParens -> expr)) =
+  fromMaybe (unknownExpressionToAST $ fmap void expr) (astToZ3 expr)
 intermediateToAST (Layer b children) =
   mapM intermediateToAST (toList children)
     >>= (if b then mkAnd else mkOr)
@@ -319,8 +319,8 @@ toIntermediateAST source =
           Layer neutral (NonSingleton (Just (x, y, zs)))
 
 -- | Returns the z3 variable name representing a scoped variable
-scopedVarName :: (NameInfo a, String) -> String
-scopedVarName (scope, name) = show (void scope) ++ "::" ++ name
+scopedVarName :: (NameInfo (), String) -> String
+scopedVarName (scope, name) = show scope ++ "::" ++ name
 
 -- | Returns the z3 variable name representing the length of the list encapsulated in the expression
 listLengthVarName :: ScopedExp () -> String
@@ -335,27 +335,27 @@ arithAstToZ3 (unwrapParens -> expr) =
         ( qActScopedName ->
             Just scopedName
           )
-      ) -> Just $ mkRealVar =<< mkStringSymbol (scopedVarName scopedName)
+      ) -> Just $ mkRealVar =<< mkStringSymbol (scopedVarName $ first void scopedName)
     (Lit _ (Int _ value _)) ->
       Just $ mkRational (fromInteger value)
     (Lit _ (Frac _ value _)) ->
       Just $ mkRational value
-    (App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg) ->
-      maybeUnknown $ arithAppToZ3 mModName name [arg]
-    (App _ (unwrapParens -> App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg1) arg2) ->
-      maybeUnknown $ arithAppToZ3 mModName name [arg1, arg2]
-    (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
-      maybeUnknown $ arithAppToZ3 mModName name [l, r]
     (NegApp _ e) ->
       (>>= mkUnaryMinus) <$> arithAstToZ3 e
+    (App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg) ->
+      arithAppToZ3 mModName name [arg] <|> Just unknownExprAsAST
+    (App _ (unwrapParens -> App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg1) arg2) ->
+      arithAppToZ3 mModName name [arg1, arg2] <|> Just unknownExprAsAST
+    (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
+      arithAppToZ3 mModName name [l, r] <|> Just unknownExprAsAST
     _ ->
-      Just $ unknownArithmeticExpressionToAST expr
+      Just unknownExprAsAST
   where
-    maybeUnknown = Just . fromMaybe (unknownArithmeticExpressionToAST expr)
+    unknownExprAsAST = unknownArithmeticExpressionToAST $ fmap void expr
 
-unknownArithmeticExpressionToAST :: ScopedExp a -> Z3 AST
+unknownArithmeticExpressionToAST :: ScopedExp () -> Z3 AST
 unknownArithmeticExpressionToAST expr =
-  mkRealVar =<< mkStringSymbol ("::arith_" ++ show (fmap void (unwrapParens expr)))
+  mkRealVar =<< mkStringSymbol ("::arith_" ++ show expr)
 
 -- | Defines division according to Haskell's div interpretation
 haskellDiv :: AST -> AST -> Z3 AST
@@ -443,7 +443,7 @@ astToZ3 (unwrapParens -> expr) = case expr of
     Just mkTrue
   (Var _ (qActScopedName -> Just scopedName)) ->
     -- variable outside arithmetic comparison
-    Just $ mkBoolVar =<< mkStringSymbol (scopedVarName scopedName)
+    Just $ mkBoolVar =<< mkStringSymbol (scopedVarName $ first void scopedName)
   (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
     -- application outside arithmetic comparison
     appToZ3 mModName name [arg]
@@ -473,8 +473,8 @@ appToZ3 (Just "GHC.Classes") "||" [l, r] =
   appToZ3 (Just "GHC.List") "or" [List undefined [l, r]]
 appToZ3 (Just "GHC.Classes") "/=" [l, r] =
   (mkNot =<<) <$> combineMaybeArithExprs False mkEq l r
-appToZ3 (Just "GHC.Classes") "not" [e] =
-  Just $ mkNot =<< fromMaybe (unknownExpressionToAST e) (astToZ3 e)
+appToZ3 (Just "GHC.Classes") "not" [unwrapParens -> e] =
+  Just $ mkNot =<< fromMaybe (unknownExpressionToAST $ fmap void e) (astToZ3 e)
 appToZ3 (Just "GHC.List") "null" [unwrapParens -> ls] =
   Just $ do
     v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
@@ -487,8 +487,8 @@ appToZ3 _ _ _ =
   Nothing
 
 -- | Represents an unsupported expression as a symbolic Boolean.
-unknownExpressionToAST :: ScopedExp a -> Z3 AST
-unknownExpressionToAST expr = mkBoolVar =<< mkStringSymbol (show $ fmap void (unwrapParens expr))
+unknownExpressionToAST :: ScopedExp () -> Z3 AST
+unknownExpressionToAST expr = mkBoolVar =<< mkStringSymbol (show expr)
 
 -- | Computes the z3 ast for a composition of two expressions, abstracting unsupported terms as reals.
 combineMaybeArithExprs :: Bool -> (AST -> AST -> Z3 AST) -> ScopedExp a -> ScopedExp a -> Maybe (Z3 AST)
