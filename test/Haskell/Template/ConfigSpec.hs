@@ -20,9 +20,10 @@ import Haskell.Template.Task (
   check,
   defaultCode,
   defaultSolutionConfig,
+  processConfig,
  )
 import System.IO.Temp (withSystemTempDirectory)
-import Test.Hspec (Spec, describe, it, shouldSatisfy)
+import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 import Data.Either.Extra (mapLeft)
 import Data.Maybe (fromMaybe)
@@ -57,8 +58,12 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
 spec :: Spec
 spec = describe "Task config" $ do
   describe "defaultCode" $ do
+    it "should have rigorousValidation enabled" $ do
+      (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
+
+      rigorousValidation config `shouldBe` Identity True
     it "should provide a complete config whose sample solution passes grading without any findings" $ do
-      result <- evaluateCheck (defaultCode { rigorousValidation = Just True })
+      result <- evaluateCheck defaultCode
 
       result `shouldSatisfy` \(mRejection, _) -> isRight mRejection
   describe "detectOpportunitiesToUseCaseOfWithMaybe" $ do

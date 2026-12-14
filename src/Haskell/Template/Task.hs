@@ -24,6 +24,7 @@ module Haskell.Template.Task (
   matchTemplate,
   maybeSampleSolution,
   parse,
+  processConfig,
   rejectHint,
   rejectMatch,
   toSolutionConfigOpt,
