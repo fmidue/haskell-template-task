@@ -904,4 +904,24 @@ f x
     | (\\y -> isPrime y) x && not ((\\y -> isPrime y) x) = 1
   |]
       detect code `shouldReturn` []
-
+    it "should also consider guarded class method declarations" $ do
+      let code =
+            [SI.i|module Main where
+class Example a where
+  method :: a -> Int
+  method x
+    | True = 0
+    | True = 1
+|]
+      detect code `shouldReturn` [("method", [(Vacuous, "True")])]
+    it "should also consider guarded class method instances" $ do
+      let code =
+            [SI.i|module Main where
+class Example a where
+  method :: a -> Int
+instance Example Int where
+  method x
+    | True = 0
+    | True = 1
+|]
+      detect code `shouldReturn` [("method", [(Vacuous, "True")])]

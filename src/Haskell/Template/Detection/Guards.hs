@@ -31,9 +31,11 @@ import Haskell.Template.Detection.Helper (
 import Language.Haskell.Exts (
   Alt (Alt),
   Binds (BDecls),
-  Decl (FunBind, PatBind),
+  ClassDecl (ClsDecl),
+  Decl (ClassDecl, FunBind, InstDecl, PatBind),
   Exp (..),
   GuardedRhs (..),
+  InstDecl (InsDecl),
   Literal (..),
   Match (InfixMatch, Match),
   Module (Module),
@@ -208,7 +210,17 @@ extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
       asDefinition name rhs
         ++ caseAlternatives name rhs
         ++ fromBinds localBinds
+    fromDecl (ClassDecl _ _ _ _ classDecls) =
+      maybe [] (concatMap fromClassDecl) classDecls
+    fromDecl (InstDecl _ _ _ instanceDecls) =
+      maybe [] (concatMap fromInstanceDecl) instanceDecls
     fromDecl _ = []
+
+    fromClassDecl (ClsDecl _ decl) = fromDecl decl
+    fromClassDecl _ = []
+
+    fromInstanceDecl (InsDecl _ decl) = fromDecl decl
+    fromInstanceDecl _ = []
 
     fromRhs (UnGuardedRhs _ _) = []
     fromRhs (GuardedRhss _ gRhss) = mapMaybe extractGuardQualifiers gRhss
