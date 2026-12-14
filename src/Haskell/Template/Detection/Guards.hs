@@ -157,7 +157,7 @@ checkForRedundancy onlyFirstFinding guards = do
       currentGuard <- intermediateToAST r
       currentGuardNegated <- mkNot currentGuard
 
-      findings <-
+      (currentGuardNegated : skippedNegatively,) <$>
         ifM
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
@@ -167,20 +167,15 @@ checkForRedundancy onlyFirstFinding guards = do
               ifM
                 (prove =<< mkImplies known currentGuard)
                 (pure [(RedundantGuard, currentGuardSource)])
-                $ findRedundantAtoms known currentGuard (childAtomNeutralElementReplacements r)
-
-      pure (currentGuardNegated : skippedNegatively, findings)
-
-    findRedundantAtoms known currentGuard xs = do
-      matches <-
-        if onlyFirstFinding
-          then maybeToList <$> findM isRedundant xs
-          else filterM isRedundant xs
-
-      pure $ map (\(_, replaced) -> (RedundantAtom, replaced :| [])) matches
-      where
-        isRedundant (ast, _) =
-          prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
+                $ let
+                    xs = childAtomNeutralElementReplacements r
+                    isRedundant (ast, _) =
+                      prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
+                  in
+                    map (\(_, replaced) -> (RedundantAtom, replaced :| [])) <$>
+                      if onlyFirstFinding
+                        then maybeToList <$> findM isRedundant xs
+                        else filterM isRedundant xs
 
     setSolverTimeout = do
       params <- mkParams
