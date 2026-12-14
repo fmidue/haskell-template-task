@@ -58,9 +58,9 @@ declName _ = Nothing
 
 exprToIfInfo :: String -> Exp (Scoped SrcSpanInfo) -> Maybe (Exp (Scoped SrcSpanInfo), Exp ())
 exprToIfInfo valueName expr@(If _ cond t e) = case removeParens cond of
-  (App _ (Var _ vn) maybeVal)
-    | hasName maybeMod "isJust" vn -> transform maybeVal t e
-    | hasName maybeMod "isNothing" vn -> transform maybeVal e t
+  (App _ fn maybeVal)
+    | hasFunctionName maybeMod "isJust" fn -> transform maybeVal t e
+    | hasFunctionName maybeMod "isNothing" fn -> transform maybeVal e t
   (InfixApp _ l (QVarOp _ opName) r) -> case getMaybeVal l r of
     Just maybeVal
       | hasName eqMod "==" opName -> transform maybeVal e t
@@ -70,8 +70,9 @@ exprToIfInfo valueName expr@(If _ cond t e) = case removeParens cond of
   where
     eqMod = Just "GHC.Classes"
     maybeMod = Just "Data.Maybe"
-    isNothingExpression (Con _ vName) = hasName maybeMod "Nothing" vName
-    isNothingExpression _ = False
+    isNothingExpression e = case removeParens e of
+      Con _ vName -> hasName maybeMod "Nothing" vName
+      _ -> False
 
     getMaybeVal l r
       | isNothingExpression l && isNothingExpression r = Nothing
@@ -106,8 +107,8 @@ hasFromJust :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo) -> Bool
 hasFromJust mExpr expr = notNull $ listify isFromJustApp expr
   where
     isFromJustApp :: Exp (Scoped SrcSpanInfo) -> Bool
-    isFromJustApp (App _ (Var _ vn) maybeVal) =
-      hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens maybeVal) == fmap void mExpr
+    isFromJustApp (App _ fn maybeVal) =
+      hasFunctionName (Just "Data.Maybe") "fromJust" fn && fmap void (removeParens maybeVal) == fmap void mExpr
     isFromJustApp _ = False
 
 asCaseExpression
@@ -133,14 +134,20 @@ replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
   where
     replace :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo)
     replace expr = case removeParens expr of
-      App l (Var _ vn) fnBody
-        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens fnBody) == fmap void maybeValue ->
+      App l fn fnBody
+        | hasFunctionName (Just "Data.Maybe") "fromJust" fn && fmap void (removeParens fnBody) == fmap void maybeValue ->
             Var l (UnQual l (Ident l valueName))
       _ -> expr
 
 removeParens :: Exp a -> Exp a
 removeParens (Paren _ e) = removeParens e
 removeParens e = e
+
+-- Recognize a variable used as a function, even when its name is parenthesized.
+hasFunctionName :: Maybe String -> String -> Exp (Scoped l) -> Bool
+hasFunctionName moduleName functionName function = case removeParens function of
+  Var _ qn -> hasName moduleName functionName qn
+  _ -> False
 
 hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
 hasName mModuleName qName (UnQual scope (Ident _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
