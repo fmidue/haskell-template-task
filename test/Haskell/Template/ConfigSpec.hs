@@ -58,7 +58,7 @@ spec :: Spec
 spec = describe "Task config" $ do
   describe "defaultCode" $ do
     it "should provide a complete config whose sample solution passes grading without any findings" $ do
-      result <- evaluateCheck defaultCode
+      result <- evaluateCheck (defaultCode { rigorousValidation = Just True })
 
       result `shouldSatisfy` \(mRejection, _) -> isRight mRejection
   describe "detectOpportunitiesToUseCaseOfWithMaybe" $ do
