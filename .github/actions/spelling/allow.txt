@@ -4,6 +4,7 @@ autotool
 BDecls
 Bifunctor
 bimap
+Cls
 concat
 Disj
 elems
