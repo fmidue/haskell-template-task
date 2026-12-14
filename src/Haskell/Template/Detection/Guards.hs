@@ -357,6 +357,20 @@ mkAbs v = do
   zero <- mkInteger 0
   join $ mkIte <$> mkGe v zero <*> pure v <*> mkUnaryMinus v
 
+-- | Defines division according to Haskell's quot interpretation
+haskellQuot :: AST -> AST -> Z3 AST
+haskellQuot x y = do
+  zero <- mkInteger 0
+  absX <- mkAbs x
+  absY <- mkAbs y
+  absQuot <- mkDiv absX absY
+  xNonNegative <- mkGe x zero
+  yNonNegative <- mkGe y zero
+  sameSign <- mkEq xNonNegative yNonNegative
+  negQuot <- mkUnaryMinus absQuot
+
+  mkIte sameSign absQuot negQuot
+
 haskellMod :: AST -> AST -> Z3 AST
 haskellMod x y = do
   q <- haskellDiv x y
@@ -388,6 +402,8 @@ arithAppToZ3 (Just "GHC.Real") "/" [l, r] =
   combineMaybeArithExprs False mkDiv l r
 arithAppToZ3 (Just "GHC.Real") "div" [l, r] =
   combineMaybeArithExprs True haskellDiv l r
+arithAppToZ3 (Just "GHC.Real") "quot" [l, r] =
+  combineMaybeArithExprs True haskellQuot l r
 arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
   combineMaybeArithExprs True haskellMod l r
 arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
