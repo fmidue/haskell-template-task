@@ -470,7 +470,7 @@ appToZ3 _ _ _ =
 
 -- | Represents an unsupported expression as a symbolic Boolean.
 unknownExpressionToAST :: ScopedExp a -> Z3 AST
-unknownExpressionToAST expr = mkBoolVar =<< mkStringSymbol (show $ void (unwrapParens expr))
+unknownExpressionToAST expr = mkBoolVar =<< mkStringSymbol (show $ fmap void (unwrapParens expr))
 
 {- | Computes the z3 ast for a composition of two (arithmetic) expressions.
 |
