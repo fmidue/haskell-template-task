@@ -70,6 +70,7 @@ import Z3.Monad (
   mkIte,
   mkLe,
   mkLt,
+  mkMod,
   mkMul,
   mkNot,
   mkOr,
@@ -80,7 +81,6 @@ import Z3.Monad (
   mkSub,
   mkTrue,
   mkUnaryMinus,
-  mkXor,
   solverPop,
   solverPush,
  )
@@ -352,6 +352,11 @@ haskellDiv x y = do
 
   mkIte yGreaterZero lhs rhs
 
+mkAbs :: AST -> Z3 AST
+mkAbs v = do
+  zero <- mkInteger 0
+  join $ mkIte <$> mkGe v zero <*> pure v <*> mkUnaryMinus v
+
 haskellMod :: AST -> AST -> Z3 AST
 haskellMod x y = do
   q <- haskellDiv x y
@@ -360,22 +365,16 @@ haskellMod x y = do
 
 haskellRem :: AST -> AST -> Z3 AST
 haskellRem x y = do
-  res <- do
-    zero <- mkInteger 0
-    let mkAbs v = join $ mkIte <$> mkGe v zero <*> pure v <*> mkUnaryMinus v
+  zero <- mkInteger 0
 
-    absX <- mkAbs x
-    absY <- mkAbs y
-    q <- mkDiv absX absY
-    negQ <- mkUnaryMinus q
+  absX <- mkAbs x
+  absY <- mkAbs y
 
-    xIsNeg <- mkLt x zero
-    yIsNeg <- mkLt y zero
-    signsDiffer <- mkXor xIsNeg yIsNeg
+  r <- mkMod absX absY
+  negR <- mkUnaryMinus r
+  xIsNeg <- mkLt x zero
 
-    mkIte signsDiffer negQ q
-  prod <- mkMul [y, res]
-  mkSub [x, prod]
+  mkIte xIsNeg negR r
 
 -- | Computes the z3 ast for a given function or operator application inside an arithmetical expression
 arithAppToZ3 :: Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
