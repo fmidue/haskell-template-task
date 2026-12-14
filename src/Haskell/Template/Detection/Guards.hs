@@ -73,7 +73,6 @@ import Z3.Monad (
   mkMul,
   mkNot,
   mkOr,
-  mkParams,
   mkRational,
   mkReal2Int,
   mkRealVar,
@@ -82,10 +81,8 @@ import Z3.Monad (
   mkTrue,
   mkUnaryMinus,
   mkXor,
-  paramsSetUInt,
   solverPop,
   solverPush,
-  solverSetParams,
  )
 
 -- | Classification of a reported guard condition
@@ -147,9 +144,7 @@ visitLayer b =
 -- | Returns a list of redundant or vacuous guards or guard conditions
 checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [[(Reason, Source)]]
 checkForRedundancy onlyFirstFinding guards = do
-  (_, findings) <- evalZ3 $ do
-    setSolverTimeout
-    mapAccumM checking [] guards
+  (_, findings) <- evalZ3 $ mapAccumM checking [] guards
   pure findings
   where
     checking :: [AST] -> (Source, IntermediateAST) -> Z3 ([AST], [(Reason, Source)])
@@ -158,32 +153,26 @@ checkForRedundancy onlyFirstFinding guards = do
       currentGuard <- intermediateToAST r
       currentGuardNegated <- mkNot currentGuard
 
-      (currentGuardNegated : skippedNegatively,) <$>
-        ifM
+      (currentGuardNegated : skippedNegatively,)
+        <$> ifM
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
-          (case currentGuardSource of
-             (isWrappedTruthfulExpression -> True) :| [] -> pure []
-             _ ->
-              ifM
-                (prove =<< mkImplies known currentGuard)
-                (pure [(RedundantGuard, currentGuardSource)])
-                $ let
-                    xs = childAtomNeutralElementReplacements r
-                    isRedundant ast =
-                      prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
-                  in
-                    map ((RedundantAtom,) . NE.singleton . snd) <$>
-                      if onlyFirstFinding
-                        then maybeToList <$> findM (isRedundant . fst) xs
-                        else filterM (isRedundant . fst) xs
+          ( case currentGuardSource of
+              (isWrappedTruthfulExpression -> True) :| [] -> pure []
+              _ ->
+                ifM
+                  (prove =<< mkImplies known currentGuard)
+                  (pure [(RedundantGuard, currentGuardSource)])
+                  $ let
+                      xs = childAtomNeutralElementReplacements r
+                      isRedundant ast =
+                        prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
+                    in
+                      map ((RedundantAtom,) . NE.singleton . snd)
+                        <$> if onlyFirstFinding
+                          then maybeToList <$> findM (isRedundant . fst) xs
+                          else filterM (isRedundant . fst) xs
           )
-
-    setSolverTimeout = do
-      params <- mkParams
-      to <- mkStringSymbol "timeout"
-      paramsSetUInt params to 5000
-      solverSetParams params
 
 {- | Finds redundant or vacuous guards or guard conditions in a scoped Haskell module.
 
