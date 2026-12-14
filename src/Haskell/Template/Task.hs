@@ -152,7 +152,7 @@ defaultCode = BS.unpack (encode ( emptySolutionConfig {
 \#                        and cannot be set to anything if status is set to Ignore
 \#
 \# detectOpportunitiesToSimplifyGuards - status to use for findings by the guards checker; supports the same options
-\#                               as the status field of detectOpportunitiesToUseCaseOfWithMaybe
+\#                                       as the status field of detectOpportunitiesToUseCaseOfWithMaybe
 \#
 \# maxLineLength               - submissions with lines longer than this value are rejected; defaults to no limit
 \# syntaxCutoff                - determines the last step in the syntax phase (later steps are considered semantics);
