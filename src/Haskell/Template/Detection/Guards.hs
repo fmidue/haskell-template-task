@@ -199,7 +199,7 @@ detectRedundantGuardCondition onlyFirstFinding mod' = do
         [] -> pure Nothing
         xs -> pure $ Just (name, NE.fromList xs)
 
--- | Extracts all guard qualifiers from a definition using guards
+-- | Extracts all guard qualifiers from definitions, in guard lines using only qualifiers.
 extractFromModule
   :: Module (Scoped SrcSpanInfo)
   -> [(Name (Scoped SrcSpanInfo), [(Source, IntermediateAST)])]
@@ -271,7 +271,7 @@ extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
         combine (alts1, binds1) (alts2, binds2) = (alts1 . alts2, binds1 . binds2)
 extractFromModule _ = error "Unexpected module type at extractFromModule"
 
--- | Extracts all guard qualifiers from a guarded rhs.
+-- | Extracts all guard qualifiers from a guarded rhs using only qualifiers.
 extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
   -> Maybe (Source, IntermediateAST)
