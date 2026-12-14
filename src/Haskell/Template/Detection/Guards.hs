@@ -16,7 +16,7 @@ import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.List.NonEmpty (NonEmpty ((:|)))
-import qualified Data.List.NonEmpty as NE (fromList, head, length)
+import qualified Data.List.NonEmpty as NE (fromList)
 import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
@@ -161,9 +161,9 @@ checkForRedundancy onlyFirstFinding guards = do
         ifM
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
-          $ if NE.length currentGuardSource == 1 && isWrappedTruthfulExpression (NE.head currentGuardSource)
-            then pure []
-            else
+          $ case currentGuardSource of
+             (isWrappedTruthfulExpression -> True) :| [] -> pure []
+             _ ->
               ifM
                 (prove =<< mkImplies known currentGuard)
                 (pure [(RedundantGuard, currentGuardSource)])
