@@ -159,7 +159,7 @@ checkForRedundancy onlyFirstFinding guards = do
       currentGuardNegated <- mkNot currentGuard
 
       (currentGuardNegated : skippedNegatively,) <$>
-        ifM
+        (ifM
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
           $ case currentGuardSource of
@@ -177,6 +177,7 @@ checkForRedundancy onlyFirstFinding guards = do
                       if onlyFirstFinding
                         then maybeToList <$> findM isRedundant xs
                         else filterM isRedundant xs
+        )
 
     setSolverTimeout = do
       params <- mkParams
