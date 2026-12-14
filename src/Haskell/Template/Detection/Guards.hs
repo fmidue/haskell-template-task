@@ -17,7 +17,7 @@ import Data.Bifunctor (second)
 import Data.Generics (Data, cast, gmapQ)
 import Data.List.Extra (notNull)
 import Data.List.NonEmpty (NonEmpty ((:|)))
-import qualified Data.List.NonEmpty as NE (fromList)
+import qualified Data.List.NonEmpty as NE (fromList, singleton)
 import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
@@ -159,10 +159,10 @@ checkForRedundancy onlyFirstFinding guards = do
       currentGuardNegated <- mkNot currentGuard
 
       (currentGuardNegated : skippedNegatively,) <$>
-        (ifM
+        ifM
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
-          $ case currentGuardSource of
+          (case currentGuardSource of
              (isWrappedTruthfulExpression -> True) :| [] -> pure []
              _ ->
               ifM
@@ -170,14 +170,14 @@ checkForRedundancy onlyFirstFinding guards = do
                 (pure [(RedundantGuard, currentGuardSource)])
                 $ let
                     xs = childAtomNeutralElementReplacements r
-                    isRedundant (ast, _) =
+                    isRedundant ast =
                       prove =<< mkImplies known =<< mkEq currentGuard =<< intermediateToAST ast
                   in
-                    map (\(_, replaced) -> (RedundantAtom, replaced :| [])) <$>
+                    map ((RedundantAtom,) . NE.singleton . snd) <$>
                       if onlyFirstFinding
-                        then maybeToList <$> findM isRedundant xs
-                        else filterM isRedundant xs
-        )
+                        then maybeToList <$> findM (isRedundant . fst) xs
+                        else filterM (isRedundant . fst) xs
+          )
 
     setSolverTimeout = do
       params <- mkParams
@@ -276,7 +276,7 @@ extractGuardQualifiers
   -> Maybe (Source, IntermediateAST)
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
-    Just [source] -> Just (source :| [], toIntermediateAST source)
+    Just [source] -> Just (NE.singleton source, toIntermediateAST source)
     Just (sx : sy : zs) ->
       Just
         ( sx :| sy : zs
