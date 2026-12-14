@@ -633,6 +633,14 @@ test t
   | t >= 4 = 1
 |]
       detect code `shouldReturn` []
+    it "should detect redundancy after an if-expression" $ do
+      let code =
+            [SI.i|module Main where
+test t
+  | if t < 0 then t < 1 else t < 2 = 0
+  | t >= 2 = 1
+|]
+      detect code `shouldReturn` [("test", [(RedundantGuard, "t >= 2")])]
     it "should not infer redundancy from comma-separated guards with an unknown condition" $ do
       let code =
             [SI.i|module Main where
@@ -889,3 +897,11 @@ f x
   | otherwise = 0
 |]
       detect code `shouldReturn` [("f", [(RedundantAtom, "0 < x"), (RedundantAtom, "x > 0")])]
+    it "preserves scopes inside unknown expressions" $ do
+      let code =
+            [SI.i|module Main where
+  f x
+    | (\\y -> isPrime y) x && not ((\\y -> isPrime y) x) = 1
+  |]
+      detect code `shouldReturn` []
+
