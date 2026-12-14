@@ -415,6 +415,48 @@ Perhaps:
     Nothing -> -3
     Just value -> 1 + value|]
           ]
+    it "recognizes parenthesized Nothing on either side of comparisons" $ do
+        let examples =
+              [ [SI.i|module Solution where
+import Data.Maybe
+def mVal = if mVal == ((Nothing)) then 0 else fromJust mVal|]
+              , [SI.i|module Solution where
+import Data.Maybe
+def mVal = if (((Nothing))) == mVal then 0 else fromJust mVal|]
+              , [SI.i|module Solution where
+import Data.Maybe
+def mVal = if mVal /= (Nothing) then fromJust mVal else 0|]
+              , [SI.i|module Solution where
+import Data.Maybe
+def mVal = if (Nothing) /= mVal then fromJust mVal else 0|]
+              ]
+        mapM_ (\code -> do
+          result <- maybeCheckIO False True Nothing code
+          length result `shouldBe` 1
+          ) examples
+    it "recognizes parenthesized isJust, isNothing and fromJust functions" $ do
+        let examples =
+              [ [SI.i|module Solution where
+import Data.Maybe
+def mVal = if ((isJust)) mVal then ((fromJust)) mVal else 0|]
+              , [SI.i|module Solution where
+import Data.Maybe
+def mVal = if (isNothing) mVal then 0 else (fromJust) mVal|]
+              , [SI.i|module Solution where
+import Data.Maybe
+def mVal = if ((isJust) (mVal)) then (fromJust) ((mVal)) else 0|]
+              ]
+        mapM_ (\code -> do
+          result <- maybeCheckIO False True Nothing code
+          length result `shouldBe` 1
+          ) examples
+    it "does not confuse parenthesized shadowed functions with Data.Maybe" $ do
+        let code = [SI.i|module Solution where
+import Data.Maybe
+def mVal = if (isJust) mVal then (fromJust) mVal else 0
+  where isJust _ = True|]
+        result <- maybeCheckIO False True Nothing code
+        length result `shouldBe` 0
     it "replacement should not replace unrelated fromJust expressions" $ do
         result <- maybeCheckIO False True Nothing [SI.i|
   module Solution where
