@@ -881,14 +881,14 @@ g x
   | otherwise = 0
 |]
       detect code `shouldReturn` [("f", [(RedundantAtom, "and [x > 5]")]), ("g", [(RedundantAtom, "x > 0")])]
-    it "doesn't know acos but would probably lead to wrong reports if it were so" $ do
+    it "doesn't know that two NaN values are not equal" $ do
       let code =
             [SI.i|module Main where
 f x
   | acos 2 == acos 2 = 1
   | otherwise = 0
 |]
-      detect code `shouldReturn` []
+      detect code `shouldReturn` [("f", [(RedundantGuard, "acos 2 == acos 2"), (Vacuous, "otherwise")])]
     it "would produce irritating results when not only the first finding per guard was reported" $ do
       let code =
             [SI.i|module Main where
@@ -925,3 +925,11 @@ instance Example Int where
     | True = 1
 |]
       detect code `shouldReturn` [("method", [(Vacuous, "True")])]
+    it "should preserve known comparisons around unknown arithmetic expressions" $ do
+      let code =
+            [SI.i|module Main where
+test x
+  | sin x > 0.5 = 0
+  | sin x <= 0.5 = 1
+|]
+      detect code `shouldReturn` [("test", [(RedundantGuard, "sin x <= 0.5")])]

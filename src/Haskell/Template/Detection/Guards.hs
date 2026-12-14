@@ -341,15 +341,21 @@ arithAstToZ3 (unwrapParens -> expr) =
     (Lit _ (Frac _ value _)) ->
       Just $ mkRational value
     (App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg) ->
-      arithAppToZ3 mModName name [arg]
+      maybeUnknown $ arithAppToZ3 mModName name [arg]
     (App _ (unwrapParens -> App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg1) arg2) ->
-      arithAppToZ3 mModName name [arg1, arg2]
+      maybeUnknown $ arithAppToZ3 mModName name [arg1, arg2]
     (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
-      arithAppToZ3 mModName name [l, r]
+      maybeUnknown $ arithAppToZ3 mModName name [l, r]
     (NegApp _ e) ->
       (>>= mkUnaryMinus) <$> arithAstToZ3 e
     _ ->
-      Nothing
+      Just $ unknownArithmeticExpressionToAST expr
+  where
+    maybeUnknown = Just . fromMaybe (unknownArithmeticExpressionToAST expr)
+
+unknownArithmeticExpressionToAST :: ScopedExp a -> Z3 AST
+unknownArithmeticExpressionToAST expr =
+  mkRealVar =<< mkStringSymbol ("::arith_" ++ show (fmap void (unwrapParens expr)))
 
 -- | Defines division according to Haskell's div interpretation
 haskellDiv :: AST -> AST -> Z3 AST
@@ -484,10 +490,7 @@ appToZ3 _ _ _ =
 unknownExpressionToAST :: ScopedExp a -> Z3 AST
 unknownExpressionToAST expr = mkBoolVar =<< mkStringSymbol (show $ fmap void (unwrapParens expr))
 
-{- | Computes the z3 ast for a composition of two (arithmetic) expressions.
-|
-| Only returns `Just` when both expressions are arithmetic expressions.
--}
+-- | Computes the z3 ast for a composition of two expressions, abstracting unsupported terms as reals.
 combineMaybeArithExprs :: Bool -> (AST -> AST -> Z3 AST) -> ScopedExp a -> ScopedExp a -> Maybe (Z3 AST)
 combineMaybeArithExprs onInt f l r = liftM2 (\a b -> join $ liftM2 f a b) (toZ3 l) (toZ3 r)
   where
