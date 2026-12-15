@@ -23,7 +23,6 @@ import Language.Haskell.Exts (
   QName (..),
   QOp (..),
   Rhs (..),
-  SrcSpanInfo,
  )
 import Language.Haskell.Names (Scoped (..))
 
@@ -89,17 +88,17 @@ exprToIfInfo valueName expr@(If _ cond t e) = case unwrapParens cond of
       _ -> Nothing
 exprToIfInfo _ _ = Nothing
 
-allNames :: Data a => a -> Set String
+allNames :: forall a. Data a => Decl (Scoped a) -> Set String
 allNames = everything Set.union $ mkQ Set.empty extract
   where
-    extract :: Name (Scoped SrcSpanInfo) -> Set String
+    extract :: Name (Scoped a) -> Set String
     extract (Ident _ n) = Set.singleton n
     extract (Symbol _ n) = Set.singleton n
 
-recordFieldNames :: Data a => a -> Set String
+recordFieldNames :: forall a. Data a => [Decl (Scoped a)] -> Set String
 recordFieldNames = everything Set.union $ mkQ Set.empty extract
   where
-    extract :: FieldDecl (Scoped SrcSpanInfo) -> Set String
+    extract :: FieldDecl (Scoped a) -> Set String
     extract (FieldDecl _ names _) = Set.fromList $ map nameToString names
 
     nameToString (Ident _ n) = n
