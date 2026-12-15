@@ -456,9 +456,9 @@ appToZ3 (Just "GHC.List") "null" [unwrapParens -> ls] =
     v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
 appToZ3 (Just "Data.Maybe") "isJust" [unwrapParens -> maybeExpr] =
-  Just $ isJustAST maybeExpr
+  Just $ isJustAST (fmap void maybeExpr)
 appToZ3 (Just "Data.Maybe") "isNothing" [unwrapParens -> maybeExpr] =
-  Just $ mkNot =<< isJustAST maybeExpr
+  Just $ mkNot =<< isJustAST (fmap void maybeExpr)
 appToZ3 (Just "GHC.List") "and" [unwrapParens -> List _ es] =
   (mkAnd <=< sequence) <$> mapM astToZ3 es
 appToZ3 (Just "GHC.List") "or" [unwrapParens -> List _ es] =
@@ -491,9 +491,9 @@ appToZ3 _ _ _ =
   Nothing
 
 -- | Computes the symbolic Boolean AST indicating whether the expression is 'Just'.
-isJustAST :: ScopedExp a -> Z3 AST
+isJustAST :: ScopedExp () -> Z3 AST
 isJustAST expr =
-  mkBoolVar =<< mkStringSymbol (maybePresenceVarName $ fmap void expr)
+  mkBoolVar =<< mkStringSymbol (maybePresenceVarName expr)
 
 -- | Represents an unsupported expression as a symbolic Boolean.
 unknownExpressionToAST :: ScopedExp () -> Z3 AST
