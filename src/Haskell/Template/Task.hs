@@ -749,13 +749,13 @@ grade withSyntax withSemantics reject inform dirname task submission = do
      (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
       $ testPhases reject inform template submissionFile modules config submission dirname
     astState <- withSyntax $ execStateT (sequence_ syntax) undefined
-    -- astState could still be undefined here
+    -- astState could still be undefined here.
     if runIdentity disableSemantics
     then pure False
     else do
      submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
-     -- submissionAST will be fst astState if that was already defined
-     -- we don't care about the other state component here
+     -- submissionAST will be fst astState if that was already defined.
+     -- we don't care about the other state component here.
      case
       (,) <$> lookup "SampleSolution" others
           <*> runIdentity messageOnCloningSampleSolution
@@ -1272,7 +1272,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     when (maybeDetectionStatus == Reject) $
       getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
-    -- Reject if checks on guards return findings
+    -- Reject if checks on guards return findings.
     when (guardDetectionStatus == Reject) $
       getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
   ,
@@ -1292,7 +1292,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     when (maybeDetectionStatus == Hint) $
       getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
-    -- Display findings from guard checks
+    -- Display findings from guard checks.
     when (guardDetectionStatus == Hint) $
       getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
   ]
