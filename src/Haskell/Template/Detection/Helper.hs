@@ -63,7 +63,10 @@ qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
 qOpActName' (QVarOp _ (qActName -> res)) = res
 qOpActName' (QConOp _ (qActName -> res)) = res
 
--- | Check if a (potentially qualified) name matches a specified name and optionally from a given module
+{- | Check whether a name matches the specified identifier and module.
+|
+| Use `Nothing` to match names whose scope does not resolve to a global module.
+-}
 hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
 hasName mModuleName gName (qActName -> Just (modName, name)) = modName == mModuleName && name == gName
 hasName _ _ _ = False

@@ -91,9 +91,9 @@ import Z3.Monad (
 data Reason = RedundantAtom | RedundantGuard | Vacuous
   deriving (Eq, Ord, Show)
 
-{- | The source syntax node associated with a finding.
+{- | The guard expression or expressions represented by a finding.
 
-The wrapped node may be a guard expression or a complete guard.
+Contains one expression for a single guard, or one expression per comma-separated guard.
 -}
 type Source = NonEmpty (ScopedExp SrcSpanInfo)
 
