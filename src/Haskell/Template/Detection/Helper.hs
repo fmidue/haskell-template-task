@@ -9,7 +9,7 @@ module Haskell.Template.Detection.Helper (
   qOpActName',
   hasName,
   getOriginalAnnotation,
-  isWrappedTruthyExpression,
+  isTruthExpression,
 ) where
 
 import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..), QOp (..))
@@ -73,8 +73,8 @@ getOriginalAnnotation :: Scoped a -> a
 getOriginalAnnotation (Scoped _ l) = l
 
 -- | Recognizes `otherwise` and `True` as expressions, including when enclosed in parentheses.
-isWrappedTruthyExpression :: ScopedExp a -> Bool
-isWrappedTruthyExpression (unwrapParens -> expr) =
+isTruthExpression :: ScopedExp a -> Bool
+isTruthExpression (unwrapParens -> expr) =
   case expr of
     Var _ (qActName -> Just (Just "GHC.Base", "otherwise")) -> True
     Con _ (qActName -> Just (Just "GHC.Types", "True")) -> True
