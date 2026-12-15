@@ -95,7 +95,7 @@ import Haskell.Template.Detection.Maybe       (collectIfsWithMaybeChecks)
 import Data.Generics (everything, mkQ)
 import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..))
 import qualified Data.List.NonEmpty as NE (toList, head)
-import Haskell.Template.Detection.Helper (unscope)
+import Haskell.Template.Detection.Helper (getOriginalAnnotation)
 import Language.Haskell.Names.Annotated (Scoped)
 import Data.Traversable (for)
 
@@ -836,7 +836,7 @@ getGuardsFeedback reject documentInfo ast = do
   infos <- for results $ \(definitionName, findings) -> do
     for (NE.toList findings) $ \(reason, source) -> do
       let
-        line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ E.ann $ NE.head source
+        line = E.srcSpanStartLine $ E.srcInfoSpan $ getOriginalAnnotation $ E.ann $ NE.head source
         elementDisplay = intercalate ", " (map E.prettyPrint $ NE.toList source)
         element =
           (case reason of
