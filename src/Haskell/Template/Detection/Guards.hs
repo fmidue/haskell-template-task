@@ -151,8 +151,8 @@ checkForRedundancy
   :: Bool
   -> [(Source, IntermediateAST SrcSpanInfo)]
   -> IO [[(Reason, Source)]]
-checkForRedundancy onlyFirstFinding guards = do
-  snd <$> evalZ3 (mapAccumM checking [] guards)
+checkForRedundancy onlyFirstFinding guards =
+  evalZ3 (snd <$> mapAccumM checking [] guards)
   where
     checking
       :: [AST]
