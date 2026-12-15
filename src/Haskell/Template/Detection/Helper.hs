@@ -8,8 +8,8 @@ module Haskell.Template.Detection.Helper (
   qActScopedName,
   qOpActName',
   hasName,
-  unscope,
-  isWrappedTruthfulExpression,
+  getOriginalAnnotation,
+  isWrappedTruthyExpression,
 ) where
 
 import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..), QOp (..))
@@ -57,7 +57,7 @@ qActScopedName q = case qName q of
 
 {- | Returns the actual name of a (potentially) qualified operator together with the module name if under global scope.
 |
-| Returns `Nothing` when the operators name uses `Special` as the constructor.
+| Returns `Nothing` when the operator's name uses `Special` as the constructor.
 -}
 qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
 qOpActName' (QVarOp _ (qActName -> res)) = res
@@ -68,13 +68,13 @@ hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
 hasName mModuleName gName (qActName -> Just (modName, name)) = modName == mModuleName && name == gName
 hasName _ _ _ = False
 
--- | Extract a value out of the Scoped constructor
-unscope :: Scoped a -> a
-unscope (Scoped _ l) = l
+-- | Returns the original annotation stored in the Scoped constructor.
+getOriginalAnnotation :: Scoped a -> a
+getOriginalAnnotation (Scoped _ l) = l
 
--- | Recognize `otherwise` and `True` at an expression, including through parentheses.
-isWrappedTruthfulExpression :: ScopedExp a -> Bool
-isWrappedTruthfulExpression (unwrapParens -> expr) =
+-- | Recognizes `otherwise` and `True` as expressions, including when enclosed in parentheses.
+isWrappedTruthyExpression :: ScopedExp a -> Bool
+isWrappedTruthyExpression (unwrapParens -> expr) =
   case expr of
     Var _ (qActName -> Just (Just "GHC.Base", "otherwise")) -> True
     Con _ (qActName -> Just (Just "GHC.Types", "True")) -> True
