@@ -72,7 +72,7 @@ hasName _ _ _ = False
 getOriginalAnnotation :: Scoped a -> a
 getOriginalAnnotation (Scoped _ l) = l
 
--- | Recognizes `otherwise` and `True` as expressions, including when enclosed in parentheses.
+-- | Recognizes expressions `otherwise` and `True`, including when enclosed in parentheses.
 isTruthExpression :: ScopedExp a -> Bool
 isTruthExpression (unwrapParens -> expr) =
   case expr of
