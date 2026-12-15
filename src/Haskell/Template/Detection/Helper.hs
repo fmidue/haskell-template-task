@@ -15,7 +15,7 @@ module Haskell.Template.Detection.Helper (
 import Language.Haskell.Exts (Exp (..), ModuleName (..), Name (..), QName (..), QOp (..))
 import Language.Haskell.Names (NameInfo (..), Scoped (..), Symbol (..))
 
--- | Unwraps an expression from parentheses
+-- | Unwraps an expression from parentheses.
 unwrapParens :: Exp a -> Exp a
 unwrapParens (Paren _ e) = unwrapParens e
 unwrapParens e = e
@@ -42,7 +42,7 @@ qActName q = case qName q of
     globalModName (Scoped (GlobalSymbol (symbolModule -> ModuleName () name) _) _) = Just name
     globalModName _ = Nothing
 
--- | Shorthand for a scoped expression
+-- | Shorthand for a scoped expression.
 type ScopedExp a = Exp (Scoped a)
 
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
@@ -63,7 +63,7 @@ qOpActName' :: QOp (Scoped a) -> Maybe (Maybe String, String)
 qOpActName' (QVarOp _ (qActName -> res)) = res
 qOpActName' (QConOp _ (qActName -> res)) = res
 
--- | Check if a (potentially qualified) name matches a specified name and optionally from a given module
+-- | Check if a (potentially qualified) name matches a specified name and optionally from a given module.
 hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
 hasName mModuleName gName (qActName -> Just (modName, name)) = modName == mModuleName && name == gName
 hasName _ _ _ = False
