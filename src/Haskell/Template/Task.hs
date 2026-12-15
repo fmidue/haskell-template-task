@@ -814,7 +814,7 @@ getMaybeFeedback
   -> CaseOfWithMaybeConfig
   -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
-getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast = do
+getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast =
   for (collectIfsWithMaybeChecks ast) $ \(foundIf, caseReplacement) ->
     documentInfo $ vcat
     [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
@@ -833,7 +833,7 @@ getGuardsFeedback
 getGuardsFeedback reject documentInfo ast = do
   result <- liftIO $ detectRedundantGuardCondition True ast
   results <- maybe (reject $ vcat [notifyLecturerHint, "Guard condition analysis timed out."]) pure result
-  infos <- for results $ \(definitionName, findings) -> do
+  concat <$> for results (\(definitionName, findings) ->
     for (NE.toList findings) $ \(reason, source) -> do
       let
         line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ E.ann $ NE.head source
@@ -854,8 +854,7 @@ getGuardsFeedback reject documentInfo ast = do
         , string $ "in your definition for '" ++ E.prettyPrint definitionName  ++ "' on line " ++ show line
         , string reasonNote
         ]
-
-  pure $ concat infos
+    )
 
 editFeedback :: String -> String
 editFeedback xs = case elemIndex ':' xs of
@@ -1323,7 +1322,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
       (ast, mAnnotatedAST) <- get
       case mAnnotatedAST of
         Just annotatedAST -> return annotatedAST
-        Nothing -> do
+        Nothing ->
           case ast of
             E.Module l mHead pragmas imports decls -> do
               let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) : pragmas
