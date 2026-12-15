@@ -42,7 +42,7 @@ qActName q = case qName q of
     globalModName (Scoped (GlobalSymbol (symbolModule -> ModuleName () name) _) _) = Just name
     globalModName _ = Nothing
 
--- | Shorthand for a scoped expression.
+-- | Shorthand for a scoped expression
 type ScopedExp a = Exp (Scoped a)
 
 {- | Returns the actual name of a (potentially) qualified name together with its scope information.
