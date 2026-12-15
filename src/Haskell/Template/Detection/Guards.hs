@@ -22,7 +22,7 @@ import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
-  isWrappedTruthfulExpression,
+  isWrappedTruthyExpression,
   qActName,
   qActScopedName,
   qOpActName',
@@ -160,7 +160,7 @@ checkForRedundancy onlyFirstFinding guards = do
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
           ( case currentGuardSource of
-              (isWrappedTruthfulExpression -> True) :| [] -> pure []
+              (isWrappedTruthyExpression -> True) :| [] -> pure []
               _ ->
                 ifM
                   (prove =<< mkImplies known currentGuard)
@@ -496,7 +496,7 @@ combineMaybeArithExprs onInt f l r = liftM2 (\a b -> join $ liftM2 f a b) (toZ3 
   where
     toZ3 v = (if onInt then (mkReal2Int =<<) else id) <$> arithAstToZ3 v
 
--- | Tries to prove if a given proposition in form of a z3 ast is valid. Returns `True` when it's certain.
+-- | Tries to prove whether a proposition represented as a Z3 AST is valid. Returns `True` when this is certain.
 prove :: AST -> Z3 Bool
 prove prop = do
   solverPush
