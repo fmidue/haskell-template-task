@@ -95,7 +95,7 @@ import Haskell.Template.Detection.Maybe       (collectIfsWithMaybeChecks)
 import Data.Generics (everything, mkQ)
 import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..))
 import qualified Data.List.NonEmpty as NE (toList, head)
-import Haskell.Template.Detection.Helper (unscope)
+import Haskell.Template.Detection.Helper (getOriginalAnnotation)
 import Language.Haskell.Names.Annotated (Scoped)
 import Data.Traversable (for)
 
@@ -754,7 +754,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
     then pure False
     else do
      submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
-     -- submissionAST will be fst astState if that was already defined
+     -- submissionAST will be fst astState if that was already defined;
      -- we don't care about the other state component here
      case
       (,) <$> lookup "SampleSolution" others
@@ -836,7 +836,7 @@ getGuardsFeedback reject documentInfo ast = do
   concat <$> for results (\(definitionName, findings) ->
     for (NE.toList findings) $ \(reason, source) -> do
       let
-        line = E.srcSpanStartLine $ E.srcInfoSpan $ unscope $ E.ann $ NE.head source
+        line = E.srcSpanStartLine $ E.srcInfoSpan $ getOriginalAnnotation $ E.ann $ NE.head source
         elementDisplay = intercalate ", " (map E.prettyPrint $ NE.toList source)
         element =
           (case reason of
@@ -1271,7 +1271,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     when (maybeDetectionStatus == Reject) $
       getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
-    -- Reject if checks on guards return findings
+    -- Reject if checks on guards return findings.
     when (guardDetectionStatus == Reject) $
       getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
   ,
@@ -1291,7 +1291,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
     when (maybeDetectionStatus == Hint) $
       getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
-    -- Display findings from guard checks
+    -- Display findings from guard checks.
     when (guardDetectionStatus == Hint) $
       getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
   ]

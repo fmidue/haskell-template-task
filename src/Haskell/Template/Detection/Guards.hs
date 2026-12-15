@@ -22,7 +22,7 @@ import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
-  isWrappedTruthfulExpression,
+  isTruthExpression,
   qActName,
   qActScopedName,
   qOpActName',
@@ -118,7 +118,7 @@ intermediateToAST (Layer b children) =
 
 {- | Generate variants by replacing each child atom with its connective's neutral element.
 |
-| Returns the altered ast alongside the source expression of the replaced atom.
+| Returns the altered AST alongside the source expression of the replaced atom.
 -}
 childAtomNeutralElementReplacements
   :: IntermediateAST a
@@ -146,7 +146,7 @@ visitLayer b =
         pure neutral
     visitChild (Layer newB children) = visitLayer newB children
 
--- | Returns a list of redundant or vacuous guards or guard conditions
+-- | Returns a list of redundant or vacuous guards or guard conditions.
 checkForRedundancy
   :: Bool
   -> [(Source, IntermediateAST SrcSpanInfo)]
@@ -168,7 +168,7 @@ checkForRedundancy onlyFirstFinding guards = do
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
           ( case currentGuardSource of
-              (isWrappedTruthfulExpression -> True) :| [] -> pure []
+              (isTruthExpression -> True) :| [] -> pure []
               _ ->
                 ifM
                   (prove =<< mkImplies known currentGuard)
@@ -326,11 +326,11 @@ toIntermediateAST source =
         x : y : zs ->
           Layer neutral (NonSingleton (Just (x, y, zs)))
 
--- | Returns the z3 variable name representing a scoped variable
+-- | Returns the Z3 variable name representing a scoped variable.
 scopedVarName :: (NameInfo (), String) -> String
 scopedVarName (scope, name) = show scope ++ "::" ++ name
 
--- | Returns the z3 variable name representing the length of the list encapsulated in the expression
+-- | Returns the Z3 variable name representing the length of the list encapsulated in the expression.
 listLengthVarName :: ScopedExp () -> String
 listLengthVarName expr = "::length_" ++ show expr
 
@@ -338,7 +338,7 @@ listLengthVarName expr = "::length_" ++ show expr
 maybePresenceVarName :: ScopedExp () -> String
 maybePresenceVarName expr = "::maybe_" ++ show expr
 
--- | Computes the z3 ast for a given expression inside an arithmetical expression
+-- | Computes the Z3 AST for a given expression inside an arithmetical expression.
 arithAstToZ3 :: ScopedExp a -> Z3 AST
 arithAstToZ3 (unwrapParens -> expr) =
   case expr of
@@ -369,7 +369,7 @@ unknownArithmeticExpressionToAST :: ScopedExp () -> Z3 AST
 unknownArithmeticExpressionToAST expr =
   mkRealVar =<< mkStringSymbol ("::arith_" ++ show expr)
 
--- | Defines division according to Haskell's div interpretation
+-- | Defines division according to Haskell's div interpretation.
 haskellDiv :: AST -> AST -> Z3 AST
 haskellDiv x y = do
   zero <- mkInteger 0
@@ -387,7 +387,7 @@ mkAbs v = do
   zero <- mkInteger 0
   join $ mkIte <$> mkGe v zero <*> pure v <*> mkUnaryMinus v
 
--- | Defines division according to Haskell's quot interpretation
+-- | Defines division according to Haskell's quot interpretation.
 haskellQuot :: AST -> AST -> Z3 AST
 haskellQuot x y = do
   zero <- mkInteger 0
@@ -420,7 +420,7 @@ haskellRem x y = do
 
   mkIte xIsNeg negR r
 
--- | Computes the z3 ast for a given expression
+-- | Computes the Z3 AST for a given expression.
 astToZ3 :: ScopedExp a -> Maybe (Z3 AST)
 astToZ3 (unwrapParens -> expr) = case expr of
   (Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) ->
@@ -444,7 +444,7 @@ astToZ3 (unwrapParens -> expr) = case expr of
     liftM3 (\a b c -> join $ liftM3 mkIte a b c) (astToZ3 cond) (astToZ3 t) (astToZ3 e)
   _ -> Nothing
 
--- | Computes the z3 ast for a given function or operator application
+-- | Computes the Z3 AST for a given function or operator application.
 appToZ3 :: Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
 appToZ3 (Just "GHC.Classes") opName [l, r]
   | Just op <- lookup opName opMap =
@@ -507,13 +507,13 @@ isJustAST expr =
 unknownExpressionToAST :: ScopedExp () -> Z3 AST
 unknownExpressionToAST expr = mkBoolVar =<< mkStringSymbol (show expr)
 
--- | Computes the z3 ast for a composition of two expressions, abstracting unsupported terms as reals.
+-- | Computes the Z3 AST for a composition of two expressions, abstracting unsupported terms as reals.
 combineMaybeArithExprs :: Bool -> (AST -> AST -> Z3 AST) -> ScopedExp a -> ScopedExp a -> Z3 AST
 combineMaybeArithExprs onInt f l r = join $ liftM2 f (toZ3 l) (toZ3 r)
   where
     toZ3 v = (if onInt then (mkReal2Int =<<) else id) $ arithAstToZ3 v
 
--- | Tries to prove if a given proposition in form of a z3 ast is valid. Returns `True` when it's certain.
+-- | Tries to prove whether a proposition represented as a Z3 AST is valid. Returns `True` when this is certain.
 prove :: AST -> Z3 Bool
 prove prop = do
   solverPush
