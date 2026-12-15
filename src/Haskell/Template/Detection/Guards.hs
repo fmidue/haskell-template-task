@@ -343,11 +343,11 @@ arithAstToZ3 (unwrapParens -> expr) =
     (NegApp _ e) ->
       mkUnaryMinus =<< arithAstToZ3 e
     (App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg) ->
-      fromJust (arithAppToZ3 mModName name [arg] <|> Just unknownExprAsAST)
+      fromJust (appToZ3 mModName name [arg] <|> Just unknownExprAsAST)
     (App _ (unwrapParens -> App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg1) arg2) ->
-      fromJust (arithAppToZ3 mModName name [arg1, arg2] <|> Just unknownExprAsAST)
+      fromJust (appToZ3 mModName name [arg1, arg2] <|> Just unknownExprAsAST)
     (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
-      fromJust (arithAppToZ3 mModName name [l, r] <|> Just unknownExprAsAST)
+      fromJust (appToZ3 mModName name [l, r] <|> Just unknownExprAsAST)
     _ ->
       unknownExprAsAST
   where
@@ -408,34 +408,6 @@ haskellRem x y = do
 
   mkIte xIsNeg negR r
 
--- | Computes the z3 ast for a given function or operator application inside an arithmetical expression
-arithAppToZ3 :: Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
-arithAppToZ3 (Just "GHC.Num") "+" [l, r] =
-  Just $ combineMaybeArithExprs False (\a b -> mkAdd [a, b]) l r
-arithAppToZ3 (Just "GHC.Num") "-" [l, r] =
-  Just $ combineMaybeArithExprs False (\a b -> mkSub [a, b]) l r
-arithAppToZ3 (Just "GHC.Num") "*" [l, r] =
-  Just $ combineMaybeArithExprs False (\a b -> mkMul [a, b]) l r
-arithAppToZ3 (Just "GHC.Real") "/" [l, r] =
-  Just $ combineMaybeArithExprs False mkDiv l r
-arithAppToZ3 (Just "GHC.Real") "div" [l, r] =
-  Just $ combineMaybeArithExprs True haskellDiv l r
-arithAppToZ3 (Just "GHC.Real") "quot" [l, r] =
-  Just $ combineMaybeArithExprs True haskellQuot l r
-arithAppToZ3 (Just "GHC.Real") "mod" [l, r] =
-  Just $ combineMaybeArithExprs True haskellMod l r
-arithAppToZ3 (Just "GHC.Real") "rem" [l, r] =
-  Just $ combineMaybeArithExprs True haskellRem l r
-arithAppToZ3 (Just "GHC.List") "length" [unwrapParens -> ls] = Just $ do
-  v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
-  assert =<< mkGe v =<< mkInteger 0
-  return v
-arithAppToZ3 (Just "Data.List") "sum" [unwrapParens -> List _ es] =
-  Just $ mkAdd =<< mapM arithAstToZ3 es
-arithAppToZ3 (Just "Data.List") "product" [unwrapParens -> List _ es] =
-  Just $ mkMul =<< mapM arithAstToZ3 es
-arithAppToZ3 _ _ _ = Nothing
-
 -- | Computes the z3 ast for a given expression
 astToZ3 :: ScopedExp a -> Maybe (Z3 AST)
 astToZ3 (unwrapParens -> expr) = case expr of
@@ -483,6 +455,30 @@ appToZ3 (Just "GHC.List") "and" [unwrapParens -> List _ es] =
   (mkAnd <=< sequence) <$> mapM astToZ3 es
 appToZ3 (Just "GHC.List") "or" [unwrapParens -> List _ es] =
   (mkOr <=< sequence) <$> mapM astToZ3 es
+appToZ3 (Just "GHC.Num") "+" [l, r] =
+  Just $ combineMaybeArithExprs False (\a b -> mkAdd [a, b]) l r
+appToZ3 (Just "GHC.Num") "-" [l, r] =
+  Just $ combineMaybeArithExprs False (\a b -> mkSub [a, b]) l r
+appToZ3 (Just "GHC.Num") "*" [l, r] =
+  Just $ combineMaybeArithExprs False (\a b -> mkMul [a, b]) l r
+appToZ3 (Just "GHC.Real") "/" [l, r] =
+  Just $ combineMaybeArithExprs False mkDiv l r
+appToZ3 (Just "GHC.Real") "div" [l, r] =
+  Just $ combineMaybeArithExprs True haskellDiv l r
+appToZ3 (Just "GHC.Real") "quot" [l, r] =
+  Just $ combineMaybeArithExprs True haskellQuot l r
+appToZ3 (Just "GHC.Real") "mod" [l, r] =
+  Just $ combineMaybeArithExprs True haskellMod l r
+appToZ3 (Just "GHC.Real") "rem" [l, r] =
+  Just $ combineMaybeArithExprs True haskellRem l r
+appToZ3 (Just "GHC.List") "length" [unwrapParens -> ls] = Just $ do
+  v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
+  assert =<< mkGe v =<< mkInteger 0
+  return v
+appToZ3 (Just "Data.List") "sum" [unwrapParens -> List _ es] =
+  Just $ mkAdd =<< mapM arithAstToZ3 es
+appToZ3 (Just "Data.List") "product" [unwrapParens -> List _ es] =
+  Just $ mkMul =<< mapM arithAstToZ3 es
 appToZ3 _ _ _ =
   Nothing
 
