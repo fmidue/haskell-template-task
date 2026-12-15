@@ -1,3 +1,5 @@
+{-# LANGUAGE ViewPatterns #-}
+
 module Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks) where
 
 import Control.Monad (void)
@@ -58,7 +60,7 @@ declName _ = Nothing
 
 exprToIfInfo :: String -> ScopedExp SrcSpanInfo -> Maybe (ScopedExp SrcSpanInfo, Exp ())
 exprToIfInfo valueName expr@(If _ cond t e) = case unwrapParens cond of
-  (App _ (Var _ vn) maybeVal)
+  (App _ (unwrapParens -> Var _ vn) maybeVal)
     | hasName maybeMod "isJust" vn -> transform maybeVal t e
     | hasName maybeMod "isNothing" vn -> transform maybeVal e t
   (InfixApp _ l (QVarOp _ opName) r) -> case getMaybeVal l r of
@@ -70,7 +72,7 @@ exprToIfInfo valueName expr@(If _ cond t e) = case unwrapParens cond of
   where
     eqMod = Just "GHC.Classes"
     maybeMod = Just "Data.Maybe"
-    isNothingExpression (Con _ vName) = hasName maybeMod "Nothing" vName
+    isNothingExpression (unwrapParens -> Con _ vName) = hasName maybeMod "Nothing" vName
     isNothingExpression _ = False
 
     getMaybeVal l r
@@ -106,7 +108,7 @@ hasFromJust :: ScopedExp SrcSpanInfo -> ScopedExp SrcSpanInfo -> Bool
 hasFromJust mExpr expr = notNull $ listify isFromJustApp expr
   where
     isFromJustApp :: ScopedExp SrcSpanInfo -> Bool
-    isFromJustApp (App _ (Var _ vn) maybeVal) =
+    isFromJustApp (App _ (unwrapParens -> Var _ vn) maybeVal) =
       hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens maybeVal) == fmap void mExpr
     isFromJustApp _ = False
 
@@ -133,7 +135,7 @@ replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
   where
     replace :: ScopedExp SrcSpanInfo -> ScopedExp SrcSpanInfo
     replace expr = case unwrapParens expr of
-      App l (Var _ vn) fnBody
+      App l (unwrapParens -> Var _ vn) fnBody
         | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens fnBody) == fmap void maybeValue ->
             Var l (UnQual l (Ident l valueName))
       _ -> expr
