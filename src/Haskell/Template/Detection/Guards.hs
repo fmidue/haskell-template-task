@@ -104,12 +104,12 @@ toList :: NonSingleton a -> [a]
 toList (NonSingleton Nothing) = []
 toList (NonSingleton (Just (x, y, zs))) = x : y : zs
 
-data IntermediateAST
-  = Atom (ScopedExp SrcSpanInfo)
-  | Layer Bool (NonSingleton IntermediateAST)
+data IntermediateAST a
+  = Atom (ScopedExp a)
+  | Layer Bool (NonSingleton (IntermediateAST a))
 
 -- | Convert an intermediate tree to a Z3 AST.
-intermediateToAST :: IntermediateAST -> Z3 AST
+intermediateToAST :: IntermediateAST a -> Z3 AST
 intermediateToAST (Atom (unwrapParens -> expr)) =
   fromMaybe (unknownExpressionToAST $ fmap void expr) (astToZ3 expr)
 intermediateToAST (Layer b children) =
@@ -121,8 +121,8 @@ intermediateToAST (Layer b children) =
 | Returns the altered AST alongside the source expression of the replaced atom.
 -}
 childAtomNeutralElementReplacements
-  :: IntermediateAST
-  -> [(IntermediateAST, ScopedExp SrcSpanInfo)]
+  :: IntermediateAST a
+  -> [(IntermediateAST a, ScopedExp a)]
 childAtomNeutralElementReplacements (Atom _) = []
 childAtomNeutralElementReplacements (Layer b children) =
   -- The first branch is unchanged.
@@ -130,7 +130,10 @@ childAtomNeutralElementReplacements (Layer b children) =
   map (second fromJust) $
     drop 1 (runStateT (visitLayer b children) Nothing)
 
-visitLayer :: Bool -> NonSingleton IntermediateAST -> StateT (Maybe (ScopedExp SrcSpanInfo)) [] IntermediateAST
+visitLayer
+  :: Bool
+  -> NonSingleton (IntermediateAST a)
+  -> StateT (Maybe (ScopedExp a)) [] (IntermediateAST a)
 visitLayer b =
   fmap (Layer b) . traverse visitChild
   where
@@ -144,12 +147,18 @@ visitLayer b =
     visitChild (Layer newB children) = visitLayer newB children
 
 -- | Returns a list of redundant or vacuous guards or guard conditions.
-checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [[(Reason, Source)]]
+checkForRedundancy
+  :: Bool
+  -> [(Source, IntermediateAST SrcSpanInfo)]
+  -> IO [[(Reason, Source)]]
 checkForRedundancy onlyFirstFinding guards = do
   (_, findings) <- evalZ3 $ mapAccumM checking [] guards
   pure findings
   where
-    checking :: [AST] -> (Source, IntermediateAST) -> Z3 ([AST], [(Reason, Source)])
+    checking
+      :: [AST]
+      -> (Source, IntermediateAST SrcSpanInfo)
+      -> Z3 ([AST], [(Reason, Source)])
     checking skippedNegatively (currentGuardSource, r) = do
       known <- mkAnd skippedNegatively
       currentGuard <- intermediateToAST r
@@ -202,7 +211,7 @@ detectRedundantGuardCondition onlyFirstFinding mod' = do
 -- | Extracts all guard qualifiers from definitions, in guard lines using only qualifiers.
 extractFromModule
   :: Module (Scoped SrcSpanInfo)
-  -> [(Name (Scoped SrcSpanInfo), [(Source, IntermediateAST)])]
+  -> [(Name (Scoped SrcSpanInfo), [(Source, IntermediateAST SrcSpanInfo)])]
 extractFromModule (Module _ _ _ _ decls) = concatMap fromDecl decls
   where
     fromDecl (FunBind _ matches) = concatMap fromMatch matches
@@ -274,7 +283,7 @@ extractFromModule _ = error "Unexpected module type at extractFromModule"
 -- | Extracts all guard qualifiers from a guarded rhs using only qualifiers.
 extractGuardQualifiers
   :: GuardedRhs (Scoped SrcSpanInfo)
-  -> Maybe (Source, IntermediateAST)
+  -> Maybe (Source, IntermediateAST SrcSpanInfo)
 extractGuardQualifiers (GuardedRhs _ statements _) =
   case mapM extractQualifier statements of
     Just [source] -> Just (NE.singleton source, toIntermediateAST source)
@@ -291,7 +300,7 @@ extractGuardQualifiers (GuardedRhs _ statements _) =
 {- | Translate a guard expression into a tree of
 conjunctions, disjunctions and atoms.
 -}
-toIntermediateAST :: ScopedExp SrcSpanInfo -> IntermediateAST
+toIntermediateAST :: ScopedExp a -> IntermediateAST a
 toIntermediateAST source =
   case unwrapParens source of
     InfixApp _ left (qOpActName' -> Just (Just "GHC.Classes", "&&")) right ->
