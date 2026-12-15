@@ -22,7 +22,7 @@ import Data.Maybe (fromJust, fromMaybe, isNothing, mapMaybe, maybeToList)
 import Data.Traversable (mapAccumM)
 import Haskell.Template.Detection.Helper (
   ScopedExp,
-  isWrappedTruthyExpression,
+  isTruthExpression,
   qActName,
   qActScopedName,
   qOpActName',
@@ -160,7 +160,7 @@ checkForRedundancy onlyFirstFinding guards = do
           (prove =<< mkImplies known currentGuardNegated)
           (pure [(Vacuous, currentGuardSource)])
           ( case currentGuardSource of
-              (isWrappedTruthyExpression -> True) :| [] -> pure []
+              (isTruthExpression -> True) :| [] -> pure []
               _ ->
                 ifM
                   (prove =<< mkImplies known currentGuard)
