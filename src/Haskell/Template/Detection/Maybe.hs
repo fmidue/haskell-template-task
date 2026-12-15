@@ -61,18 +61,16 @@ declName _ = Nothing
 exprToIfInfo :: Data a => String -> ScopedExp a -> Maybe (ScopedExp a, Exp ())
 exprToIfInfo valueName expr@(If _ cond t e) = case unwrapParens cond of
   (App _ (unwrapParens -> Var _ vn) maybeVal)
-    | hasName maybeMod "isJust" vn -> transform maybeVal t e
-    | hasName maybeMod "isNothing" vn -> transform maybeVal e t
+    | hasName "Data.Maybe" "isJust" vn -> transform maybeVal t e
+    | hasName "Data.Maybe" "isNothing" vn -> transform maybeVal e t
   (InfixApp _ l (QVarOp _ opName) r) -> case getMaybeVal l r of
     Just maybeVal
-      | hasName eqMod "==" opName -> transform maybeVal e t
-      | hasName eqMod "/=" opName -> transform maybeVal t e
+      | hasName "GHC.Classes" "==" opName -> transform maybeVal e t
+      | hasName "GHC.Classes" "/=" opName -> transform maybeVal t e
     _ -> Nothing
   _ -> Nothing
   where
-    eqMod = Just "GHC.Classes"
-    maybeMod = Just "Data.Maybe"
-    isNothingExpression (unwrapParens -> Con _ vName) = hasName maybeMod "Nothing" vName
+    isNothingExpression (unwrapParens -> Con _ vName) = hasName "Data.Maybe" "Nothing" vName
     isNothingExpression _ = False
 
     getMaybeVal l r
@@ -109,7 +107,7 @@ hasFromJust mExpr expr = notNull $ listify isFromJustApp expr
   where
     isFromJustApp :: ScopedExp a -> Bool
     isFromJustApp (App _ (unwrapParens -> Var _ vn) maybeVal) =
-      hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens maybeVal) == fmap void mExpr
+      hasName "Data.Maybe" "fromJust" vn && fmap void (unwrapParens maybeVal) == fmap void mExpr
     isFromJustApp _ = False
 
 asCaseExpression
@@ -137,6 +135,6 @@ replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
     replace :: Data a => ScopedExp a -> ScopedExp a
     replace expr = case unwrapParens expr of
       App l (unwrapParens -> Var _ vn) fnBody
-        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (unwrapParens fnBody) == fmap void maybeValue ->
+        | hasName "Data.Maybe" "fromJust" vn && fmap void (unwrapParens fnBody) == fmap void maybeValue ->
             Var l (UnQual l (Ident l valueName))
       _ -> expr

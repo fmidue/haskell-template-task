@@ -67,8 +67,8 @@ qOpActName' (QConOp _ (qActName -> res)) = res
 |
 | Use `Nothing` to match names whose scope does not resolve to a global module.
 -}
-hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
-hasName mModuleName gName (qActName -> Just (modName, name)) = modName == mModuleName && name == gName
+hasName :: String -> String -> QName (Scoped l) -> Bool
+hasName moduleName gName (qActName -> Just (modName, name)) = modName == Just moduleName && name == gName
 hasName _ _ _ = False
 
 -- | Extract a value out of the Scoped constructor
