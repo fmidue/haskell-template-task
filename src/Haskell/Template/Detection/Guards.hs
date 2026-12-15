@@ -347,11 +347,11 @@ arithAstToZ3 (unwrapParens -> expr) =
     (NegApp _ e) ->
       mkUnaryMinus =<< arithAstToZ3 e
     (App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg) ->
-      fromJust (appToZ3 mModName name [arg] <|> Just unknownExprAsAST)
+      fromMaybe unknownExprAsAST (appToZ3 mModName name [arg])
     (App _ (unwrapParens -> App _ (unwrapParens -> Var _ (qActName -> Just (mModName, name))) arg1) arg2) ->
-      fromJust (appToZ3 mModName name [arg1, arg2] <|> Just unknownExprAsAST)
+      fromMaybe unknownExprAsAST (appToZ3 mModName name [arg1, arg2])
     (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
-      fromJust (appToZ3 mModName name [l, r] <|> Just unknownExprAsAST)
+      fromMaybe unknownExprAsAST (appToZ3 mModName name [l, r])
     _ ->
       unknownExprAsAST
   where
