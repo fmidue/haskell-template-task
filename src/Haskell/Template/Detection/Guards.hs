@@ -152,8 +152,7 @@ checkForRedundancy
   -> [(Source, IntermediateAST SrcSpanInfo)]
   -> IO [[(Reason, Source)]]
 checkForRedundancy onlyFirstFinding guards = do
-  (_, findings) <- evalZ3 $ mapAccumM checking [] guards
-  pure findings
+  snd <$> evalZ3 (mapAccumM checking [] guards)
   where
     checking
       :: [AST]
