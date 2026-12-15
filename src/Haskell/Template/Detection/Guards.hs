@@ -87,7 +87,7 @@ import Z3.Monad (
   solverPush,
  )
 
--- | Classification of a reported guard condition
+-- | Classification of a reported guard condition.
 data Reason = RedundantAtom | RedundantGuard | Vacuous
   deriving (Eq, Ord, Show)
 
@@ -143,7 +143,7 @@ visitLayer b =
         pure neutral
     visitChild (Layer newB children) = visitLayer newB children
 
--- | Returns a list of redundant or vacuous guards or guard conditions
+-- | Returns a list of redundant or vacuous guards or guard conditions.
 checkForRedundancy :: Bool -> [(Source, IntermediateAST)] -> IO [[(Reason, Source)]]
 checkForRedundancy onlyFirstFinding guards = do
   (_, findings) <- evalZ3 $ mapAccumM checking [] guards
@@ -191,7 +191,7 @@ detectRedundantGuardCondition
   -> Module (Scoped SrcSpanInfo)
   -> IO (Maybe [(Name (Scoped SrcSpanInfo), NonEmpty (Reason, Source))])
 detectRedundantGuardCondition onlyFirstFinding mod' = do
-  -- 10 second timeout
+  -- 10 second timeout.
   timeout (10 * 1000000) $
     flip witherM (extractFromModule mod') $ \(name, constraints) -> do
       redundant <- checkForRedundancy onlyFirstFinding constraints
@@ -318,15 +318,15 @@ toIntermediateAST source =
         x : y : zs ->
           Layer neutral (NonSingleton (Just (x, y, zs)))
 
--- | Returns the z3 variable name representing a scoped variable
+-- | Returns the z3 variable name representing a scoped variable.
 scopedVarName :: (NameInfo (), String) -> String
 scopedVarName (scope, name) = show scope ++ "::" ++ name
 
--- | Returns the z3 variable name representing the length of the list encapsulated in the expression
+-- | Returns the z3 variable name representing the length of the list encapsulated in the expression.
 listLengthVarName :: ScopedExp () -> String
 listLengthVarName expr = "::length_" ++ show expr
 
--- | Computes the z3 ast for a given expression inside an arithmetical expression
+-- | Computes the z3 ast for a given expression inside an arithmetical expression.
 arithAstToZ3 :: ScopedExp a -> Maybe (Z3 AST)
 arithAstToZ3 (unwrapParens -> expr) =
   case expr of
@@ -357,7 +357,7 @@ unknownArithmeticExpressionToAST :: ScopedExp () -> Z3 AST
 unknownArithmeticExpressionToAST expr =
   mkRealVar =<< mkStringSymbol ("::arith_" ++ show expr)
 
--- | Defines division according to Haskell's div interpretation
+-- | Defines division according to Haskell's div interpretation.
 haskellDiv :: AST -> AST -> Z3 AST
 haskellDiv x y = do
   zero <- mkInteger 0
@@ -375,7 +375,7 @@ mkAbs v = do
   zero <- mkInteger 0
   join $ mkIte <$> mkGe v zero <*> pure v <*> mkUnaryMinus v
 
--- | Defines division according to Haskell's quot interpretation
+-- | Defines division according to Haskell's quot interpretation.
 haskellQuot :: AST -> AST -> Z3 AST
 haskellQuot x y = do
   zero <- mkInteger 0
@@ -408,7 +408,7 @@ haskellRem x y = do
 
   mkIte xIsNeg negR r
 
--- | Computes the z3 ast for a given function or operator application inside an arithmetical expression
+-- | Computes the z3 ast for a given function or operator application inside an arithmetical expression.
 arithAppToZ3 :: Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
 arithAppToZ3 (Just "GHC.Num") "+" [l, r] =
   combineMaybeArithExprs False (\a b -> mkAdd [a, b]) l r
@@ -436,31 +436,31 @@ arithAppToZ3 (Just "Data.List") "product" [unwrapParens -> List _ es] =
   (mkMul <=< sequence) <$> mapM arithAstToZ3 es
 arithAppToZ3 _ _ _ = Nothing
 
--- | Computes the z3 ast for a given expression
+-- | Computes the z3 ast for a given expression.
 astToZ3 :: ScopedExp a -> Maybe (Z3 AST)
 astToZ3 (unwrapParens -> expr) = case expr of
   (Var _ (qActName -> Just (Just "GHC.Base", "otherwise"))) ->
     Just mkTrue
   (Var _ (qActScopedName -> Just scopedName)) ->
-    -- variable outside arithmetic comparison
+    -- variable outside arithmetic comparison.
     Just $ mkBoolVar =<< mkStringSymbol (scopedVarName $ first void scopedName)
   (App _ (Var _ (qActName -> Just (mModName, name))) arg) ->
-    -- application outside arithmetic comparison
+    -- application outside arithmetic comparison.
     appToZ3 mModName name [arg]
   (InfixApp _ l (qOpActName' -> Just (mModName, name)) r) ->
-    -- infix application outside arithmetic comparison
+    -- infix application outside arithmetic comparison.
     appToZ3 mModName name [l, r]
   (Con _ (qActName -> Just (Just "GHC.Types", "True"))) ->
-    -- literal True
+    -- literal True.
     Just mkTrue
   (Con _ (qActName -> Just (Just "GHC.Types", "False"))) ->
-    -- literal False
+    -- literal False.
     Just mkFalse
   (If _ cond t e) ->
     liftM3 (\a b c -> join $ liftM3 mkIte a b c) (astToZ3 cond) (astToZ3 t) (astToZ3 e)
   _ -> Nothing
 
--- | Computes the z3 ast for a given function or operator application
+-- | Computes the z3 ast for a given function or operator application.
 appToZ3 :: Maybe String -> String -> [ScopedExp a] -> Maybe (Z3 AST)
 appToZ3 (Just "GHC.Classes") opName [l, r]
   | Just op <- lookup opName opMap =
