@@ -962,12 +962,12 @@ test2 m
         `shouldReturn` [ ("test", [(RedundantGuard, "isNothing m")])
                        , ("test2", [(RedundantGuard, "isJust m")])
                        ]
-    it "only supports arithmetic comparisons" $ do
+    it "only supports arithmetic comparisons but can still derive some information" $ do
       let code =
             [SI.i|module Main where
 test m
   | False < True = 0
   | False == True = 1
-  | otherwise = m
+  | False > True = m
 |]
-      detect code `shouldReturn` []
+      detect code `shouldReturn` [("test", [(RedundantGuard, "False > True")])]
