@@ -1,3 +1,6 @@
+{-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE ViewPatterns #-}
+
 module Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks) where
 
 import Control.Monad (void)
@@ -7,6 +10,7 @@ import Data.List.Extra (notNull)
 import Data.Maybe (listToMaybe, mapMaybe, maybeToList)
 import Data.Set (Set)
 import qualified Data.Set as Set (empty, fromList, member, singleton, union)
+import Haskell.Template.Detection.Helper (ScopedExp, hasName, unwrapParens)
 import Language.Haskell.Exts (
   Alt (..),
   Decl (..),
@@ -14,17 +18,15 @@ import Language.Haskell.Exts (
   FieldDecl (..),
   Match (..),
   Module (..),
-  ModuleName (..),
   Name (..),
   Pat (..),
   QName (..),
   QOp (..),
   Rhs (..),
-  SrcSpanInfo,
  )
-import Language.Haskell.Names (NameInfo (..), Scoped (..), symbolModule)
+import Language.Haskell.Names (Scoped (..))
 
-collectIfsWithMaybeChecks :: Module (Scoped SrcSpanInfo) -> [(Exp (Scoped SrcSpanInfo), Exp ())]
+collectIfsWithMaybeChecks :: Data a => Module (Scoped a) -> [(ScopedExp a, Exp ())]
 collectIfsWithMaybeChecks (Module _ _ _ _ decls) = concat $ mapMaybe process decls
   where
     -- Imports are disregarded as no module (available to the students) exports a 'value'-named symbol.
@@ -56,21 +58,19 @@ declName (PatBind _ (PVar _ pn) _ _) = Just $ fromName pn
     fromName (Symbol _ n) = n
 declName _ = Nothing
 
-exprToIfInfo :: String -> Exp (Scoped SrcSpanInfo) -> Maybe (Exp (Scoped SrcSpanInfo), Exp ())
-exprToIfInfo valueName expr@(If _ cond t e) = case removeParens cond of
-  (App _ (Var _ vn) maybeVal)
-    | hasName maybeMod "isJust" vn -> transform maybeVal t e
-    | hasName maybeMod "isNothing" vn -> transform maybeVal e t
+exprToIfInfo :: Data a => String -> ScopedExp a -> Maybe (ScopedExp a, Exp ())
+exprToIfInfo valueName expr@(If _ cond t e) = case unwrapParens cond of
+  (App _ (unwrapParens -> Var _ vn) maybeVal)
+    | hasName "Data.Maybe" "isJust" vn -> transform maybeVal t e
+    | hasName "Data.Maybe" "isNothing" vn -> transform maybeVal e t
   (InfixApp _ l (QVarOp _ opName) r) -> case getMaybeVal l r of
     Just maybeVal
-      | hasName eqMod "==" opName -> transform maybeVal e t
-      | hasName eqMod "/=" opName -> transform maybeVal t e
+      | hasName "GHC.Classes" "==" opName -> transform maybeVal e t
+      | hasName "GHC.Classes" "/=" opName -> transform maybeVal t e
     _ -> Nothing
   _ -> Nothing
   where
-    eqMod = Just "GHC.Classes"
-    maybeMod = Just "Data.Maybe"
-    isNothingExpression (Con _ vName) = hasName maybeMod "Nothing" vName
+    isNothingExpression (unwrapParens -> Con _ vName) = hasName "Data.Maybe" "Nothing" vName
     isNothingExpression _ = False
 
     getMaybeVal l r
@@ -79,42 +79,43 @@ exprToIfInfo valueName expr@(If _ cond t e) = case removeParens cond of
       | isNothingExpression r = Just l
       | otherwise = Nothing
 
-    transform mValExpr j n = case removeParens mValExpr of
+    transform mValExpr j n = case unwrapParens mValExpr of
       mVal@(Var _ _)
         | hasFromJust mVal j -> Just (expr, asCaseExpression valueName mVal j n)
         | otherwise -> Nothing
       _ -> Nothing
 exprToIfInfo _ _ = Nothing
 
-allNames :: Data a => a -> Set String
+allNames :: forall a. Data a => Decl (Scoped a) -> Set String
 allNames = everything Set.union $ mkQ Set.empty extract
   where
-    extract :: Name (Scoped SrcSpanInfo) -> Set String
+    extract :: Name (Scoped a) -> Set String
     extract (Ident _ n) = Set.singleton n
     extract (Symbol _ n) = Set.singleton n
 
-recordFieldNames :: Data a => a -> Set String
+recordFieldNames :: forall a. Data a => [Decl (Scoped a)] -> Set String
 recordFieldNames = everything Set.union $ mkQ Set.empty extract
   where
-    extract :: FieldDecl (Scoped SrcSpanInfo) -> Set String
+    extract :: FieldDecl (Scoped a) -> Set String
     extract (FieldDecl _ names _) = Set.fromList $ map nameToString names
 
     nameToString (Ident _ n) = n
     nameToString (Symbol _ n) = n
 
-hasFromJust :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo) -> Bool
+hasFromJust :: forall a. Data a => ScopedExp a -> ScopedExp a -> Bool
 hasFromJust mExpr expr = notNull $ listify isFromJustApp expr
   where
-    isFromJustApp :: Exp (Scoped SrcSpanInfo) -> Bool
-    isFromJustApp (App _ (Var _ vn) maybeVal) =
-      hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens maybeVal) == fmap void mExpr
+    isFromJustApp :: ScopedExp a -> Bool
+    isFromJustApp (App _ (unwrapParens -> Var _ vn) maybeVal) =
+      hasName "Data.Maybe" "fromJust" vn && fmap void (unwrapParens maybeVal) == fmap void mExpr
     isFromJustApp _ = False
 
 asCaseExpression
-  :: String
-  -> Exp (Scoped SrcSpanInfo)
-  -> Exp (Scoped SrcSpanInfo)
-  -> Exp (Scoped SrcSpanInfo)
+  :: Data a
+  => String
+  -> ScopedExp a
+  -> ScopedExp a
+  -> ScopedExp a
   -> Exp ()
 asCaseExpression valueName maybeValue justCase nothingCase =
   Case
@@ -128,28 +129,12 @@ asCaseExpression valueName maybeValue justCase nothingCase =
         Nothing
     ]
 
-replaceFromJustWithValue :: String -> Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo) -> Exp ()
+replaceFromJustWithValue :: forall a. Data a => String -> ScopedExp a -> ScopedExp a -> Exp ()
 replaceFromJustWithValue valueName maybeValue = void . everywhere' (mkT replace)
   where
-    replace :: Exp (Scoped SrcSpanInfo) -> Exp (Scoped SrcSpanInfo)
-    replace expr = case removeParens expr of
-      App l (Var _ vn) fnBody
-        | hasName (Just "Data.Maybe") "fromJust" vn && fmap void (removeParens fnBody) == fmap void maybeValue ->
+    replace :: Data a => ScopedExp a -> ScopedExp a
+    replace expr = case unwrapParens expr of
+      App l (unwrapParens -> Var _ vn) fnBody
+        | hasName "Data.Maybe" "fromJust" vn && fmap void (unwrapParens fnBody) == fmap void maybeValue ->
             Var l (UnQual l (Ident l valueName))
       _ -> expr
-
-removeParens :: Exp a -> Exp a
-removeParens (Paren _ e) = removeParens e
-removeParens e = e
-
-hasName :: Maybe String -> String -> QName (Scoped l) -> Bool
-hasName mModuleName qName (UnQual scope (Ident _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
-hasName mModuleName qName (Qual scope _ (Ident _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
-hasName mModuleName qName (UnQual scope (Symbol _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
-hasName mModuleName qName (Qual scope _ (Symbol _ n)) = n == qName && isGloballyScopedInModule mModuleName scope
-hasName _ _ _ = False
-
-isGloballyScopedInModule :: Maybe String -> Scoped l -> Bool
-isGloballyScopedInModule Nothing _ = True
-isGloballyScopedInModule (Just modName) (Scoped (GlobalSymbol sym _) _) = symbolModule sym == ModuleName () modName
-isGloballyScopedInModule (Just _) _ = False

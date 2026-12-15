@@ -33,6 +33,7 @@ completedDefaultSolutionConfig =
         offerReplacement = Just True,
         additionalMessage = Just Nothing
       },
+      detectOpportunitiesToSimplifyGuards = Just Hint,
       rigorousValidation = Just True }
 
 withAdding :: SolutionConfig
