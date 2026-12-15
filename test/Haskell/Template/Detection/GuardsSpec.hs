@@ -933,3 +933,18 @@ test x
   | sin x <= 0.5 = 1
 |]
       detect code `shouldReturn` [("test", [(RedundantGuard, "sin x <= 0.5")])]
+    it "should find redundant guards for complementary Maybe predicates" $ do
+      let code =
+            [SI.i|module Main where
+import Data.Maybe (isJust, isNothing)
+test m
+  | isJust m = 0
+  | isNothing m = 1
+test2 m
+  | isNothing m = 0
+  | isJust m = 1
+|]
+      detect code
+        `shouldReturn` [ ("test", [(RedundantGuard, "isNothing m")])
+                       , ("test2", [(RedundantGuard, "isJust m")])
+                       ]

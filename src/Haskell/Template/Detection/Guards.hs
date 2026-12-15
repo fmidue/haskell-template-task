@@ -326,6 +326,10 @@ scopedVarName (scope, name) = show scope ++ "::" ++ name
 listLengthVarName :: ScopedExp () -> String
 listLengthVarName expr = "::length_" ++ show expr
 
+-- | Returns the symbolic variable name representing whether the expression is 'Just'.
+maybePresenceVarName :: ScopedExp () -> String
+maybePresenceVarName expr = "::maybe_" ++ show expr
+
 -- | Computes the z3 ast for a given expression inside an arithmetical expression
 arithAstToZ3 :: ScopedExp a -> Z3 AST
 arithAstToZ3 (unwrapParens -> expr) =
@@ -451,6 +455,10 @@ appToZ3 (Just "GHC.List") "null" [unwrapParens -> ls] =
   Just $ do
     v <- mkIntVar =<< mkStringSymbol (listLengthVarName $ fmap void ls)
     mkEq v =<< mkInteger 0
+appToZ3 (Just "Data.Maybe") "isJust" [unwrapParens -> maybeExpr] =
+  Just $ isJustAST maybeExpr
+appToZ3 (Just "Data.Maybe") "isNothing" [unwrapParens -> maybeExpr] =
+  Just $ mkNot =<< isJustAST maybeExpr
 appToZ3 (Just "GHC.List") "and" [unwrapParens -> List _ es] =
   (mkAnd <=< sequence) <$> mapM astToZ3 es
 appToZ3 (Just "GHC.List") "or" [unwrapParens -> List _ es] =
@@ -481,6 +489,11 @@ appToZ3 (Just "Data.List") "product" [unwrapParens -> List _ es] =
   Just $ mkMul =<< mapM arithAstToZ3 es
 appToZ3 _ _ _ =
   Nothing
+
+-- | Computes the symbolic Boolean AST indicating whether the expression is 'Just'.
+isJustAST :: ScopedExp a -> Z3 AST
+isJustAST expr =
+  mkBoolVar =<< mkStringSymbol (maybePresenceVarName $ fmap void expr)
 
 -- | Represents an unsupported expression as a symbolic Boolean.
 unknownExpressionToAST :: ScopedExp () -> Z3 AST
