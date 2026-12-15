@@ -781,6 +781,20 @@ test :: Integer -> Integer
 test t | div (-5) (-2) == 2 = 0
 |]
       detect code `shouldReturn` [("test", [(RedundantGuard, "div (-5) (-2) == 2")])]
+    it "uses Haskell's quot interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | quot (-7) 2 == -3 = 0
+|]
+      detect code `shouldReturn` [("test", [(RedundantGuard, "quot (-7) 2 == (-3)")])]
+    it "uses Haskell's quot interpretation" $ do
+      let code =
+            [SI.i|module Main where
+test :: Integer -> Integer
+test t | quot (-7) (-2) == 3 = 0
+|]
+      detect code `shouldReturn` [("test", [(RedundantGuard, "quot (-7) (-2) == 3")])]
     it "uses Haskell's mod interpretation" $ do
       let code =
             [SI.i|module Main where
