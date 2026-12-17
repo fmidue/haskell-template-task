@@ -15,6 +15,7 @@ fmap
 fmidue
 foldl
 foldr
+FOURMOLU
 fst
 ghc
 GHC

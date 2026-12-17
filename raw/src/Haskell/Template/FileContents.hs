@@ -1,22 +1,24 @@
 {-# LANGUAGE CPP #-}
 {-# LANGUAGE TemplateHaskell #-}
+
 {-# OPTIONS -fforce-recomp #-}
 module Haskell.Template.FileContents (
   testHarnessContents,
   testHelperContents,
-  ) where
+) where
 
+import Language.Haskell.TH (runIO, stringE)
 import Language.Preprocessor.Cpphs (
-  BoolOptions(..),
-  CpphsOptions(..),
+  BoolOptions (..),
+  CpphsOptions (..),
   defaultBoolOptions,
   defaultCpphsOptions,
-  runCpphs
-  )
-import Language.Haskell.TH              (runIO, stringE)
-import System.FilePath                  ((</>))
-import TH.RelativePaths                 (pathRelativeToCabalPackage)
+  runCpphs,
+ )
+import System.FilePath ((</>))
+import TH.RelativePaths (pathRelativeToCabalPackage)
 
+{- FOURMOLU_DISABLE -}
 testHelperContents :: String
 testHelperContents  =
   $(do file     <- pathRelativeToCabalPackage
@@ -33,10 +35,14 @@ testHelperContents  =
          }
          ""
        stringE contents)
+{- FOURMOLU_ENABLE -}
 
 testHarnessContents :: String
 testHarnessContents =
-  $(do file     <- pathRelativeToCabalPackage
-         $ "embedded" </> "src" </> "TestHarness.hs"
+  $( do
+       file <-
+         pathRelativeToCabalPackage $
+           "embedded" </> "src" </> "TestHarness.hs"
        contents <- runIO $ readFile file
-       stringE contents)
+       stringE contents
+   )
