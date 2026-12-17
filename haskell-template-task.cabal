@@ -77,7 +77,7 @@ test-suite haskell-template-task-test
       Paths_haskell_template_task
   hs-source-dirs:
       test
-  ghc-options: -Wall -Wwarn=incomplete-uni-patterns -threaded -rtsopts -with-rtsopts=-N
+  ghc-options: -Wall -Wwarn=incomplete-uni-patterns -threaded -rtsopts -with-rtsopts=-N -Werror=all
   build-depends:
       HUnit
     , IOTasks
