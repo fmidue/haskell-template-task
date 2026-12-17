@@ -188,7 +188,7 @@ spec = do
     withCloneMessage = toCode cloneMessageSetting $ map unlines $ drop 1 baseConfigSections
     withSyntaxCheck withReverse = unlines $ intercalate ["-------"] $
       take 2 baseConfigSections
-        ++ lines (syntaxCheck withReverse) : drop 3 baseConfigSections
+        ++ [syntaxCheck withReverse] : drop 3 baseConfigSections
     tests = case drop 2 baseConfigSections of
       t:_ -> unlines t
       _ -> error "should not occur"
