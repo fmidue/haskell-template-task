@@ -184,13 +184,15 @@ spec = do
       r :: [a] -> [a]
       r (x:xs) = [x|xs]
       |]
-    withCloneMessage = toCode cloneMessageSetting $ program : tests : remaining
-    (_ : program : tests : remaining) =
-      map unlines $ split ("---" `isPrefixOf`) $ lines baseConfigString
+    baseConfigSections = split ("---" `isPrefixOf`) $ lines baseConfigString
+    withCloneMessage = toCode cloneMessageSetting $ drop 1 $ map unlines baseConfigSections
     withSyntaxCheck withReverse = unlines $ intercalate ["-------"] $
-      let (config : program : _ : remaining) =
-            split ("---" `isPrefixOf`) $ lines baseConfigString
-      in config : program : [syntaxCheck withReverse] : remaining
+      take 2 baseConfigSections
+        ++ [lines $ syntaxCheck withReverse]
+        ++ drop 3 baseConfigSections
+    tests = case drop 2 baseConfigSections of
+      t:_ -> unlines t
+      _ -> error "should not occur"
     syntaxCheck :: Bool -> String
     syntaxCheck withReverse = [SI.__i|
       module Test (test) where
