@@ -49,7 +49,7 @@ import qualified Haskell.Template.Match as Match (test)
 
 import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, unless, void, when)
-import Control.Monad.Extra              ((&&^), whenJust)
+import Control.Monad.Extra              ((&&^))
 import Control.Monad.IO.Class           (MonadIO)
 import Control.Monad.State.Strict       (StateT (..), evalStateT, get, gets, put, execStateT)
 import Control.Monad.Trans.Class        (MonadTrans (..))
@@ -61,10 +61,9 @@ import Data.List
    )
 import Data.List.Extra
   (genericTake, nubOrd, replace, takeEnd, takeWhileEnd)
-import Data.Maybe                       (fromJust, fromMaybe, isJust, mapMaybe)
+import Data.Maybe                       (fromMaybe, isJust, mapMaybe)
 import qualified Data.Text as T         (pack, unpack)
 import Data.Text.Lazy                   (pack)
-import Data.Typeable                    (Typeable)
 import Data.Yaml
   (FromJSON (..), ParseException, ToJSON (..), decodeEither')
 import Data.Yaml.Pretty
@@ -74,7 +73,7 @@ import Language.Haskell.HLint           (hlint)
 import Language.Haskell.Interpreter
   (GhcError (..), InterpreterError (..), MonadInterpreter, OptionVal (..),
    Extension(UnknownExtension), as, installedModulesInScope, interpret, languageExtensions, liftIO,
-   loadModules, reset, runInterpreter, set, setImports, setTopLevelModules, searchPath)
+   loadModules, reset, runInterpreter, set, setImports, searchPath)
 import Language.Haskell.Interpreter.Unsafe
   (unsafeRunInterpreterWithArgs)
 import Numeric.Natural                  (Natural)
