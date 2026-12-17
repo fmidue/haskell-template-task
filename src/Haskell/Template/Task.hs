@@ -559,7 +559,7 @@ check
   -> m ()
 check reject inform path i = do
   checkUnsafe reject i
-  (config@SolutionConfig{..}, (m,s), ms) <- processConfig reject inform i
+  (SolutionConfig{..}, (m,s), ms) <- processConfig reject inform i
 
   let maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
   case runIdentity $ status maybeDetectionConfig of
