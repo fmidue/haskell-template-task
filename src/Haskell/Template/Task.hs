@@ -66,7 +66,7 @@ import Data.Maybe                       (fromMaybe, isJust, mapMaybe)
 import qualified Data.Text as T         (pack, unpack)
 import Data.Text.Lazy                   (pack)
 import Data.Yaml
-  (FromJSON (..), ParseException, ToJSON (..), decodeEither')
+  (FromJSON (..), ToJSON (..), decodeEither')
 import Data.Yaml.Pretty
   (defConfig, encodePretty, setConfCompare)
 import GHC.Generics                     (Generic (..))
@@ -899,6 +899,7 @@ matchTemplate reject config context exts template submission submissionAST =
       where
         rejectWithHint = rejectWithMessage reject rejectHint
     Ok ()    -> return ()
+    Continue -> error "shouldn't occur here"
 
 catchSampleSolutionClone
   :: Monad m
@@ -1096,14 +1097,12 @@ splitConfigAndModules
   :: Monad m
   => (forall a. Doc -> m a)
   -> String -> m (SolutionConfigOpt, [String])
-splitConfigAndModules reject configAndModules =
-  either (reject . string . ("Error while parsing config:\n" <>) . show)
+splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
+  configJson:rawModules -> 
+    either (reject . string . ("Error while parsing config:\n" <>) . show)
          (return . (,rawModules))
-         eConfig
-  where
-    configJson:rawModules = splitModules False configAndModules
-    eConfig :: Either ParseException SolutionConfigOpt
-    eConfig = decodeEither' $ BS.pack configJson
+         (decodeEither' $ BS.pack configJson)
+  _ -> error "Failed to split task config (invalid config)"
 
 addDefaults :: Monad m => (forall a. Doc -> m a) -> SolutionConfigOpt -> m SolutionConfig
 addDefaults reject f = maybe
