@@ -1098,7 +1098,7 @@ splitConfigAndModules
   => (forall a. Doc -> m a)
   -> String -> m (SolutionConfigOpt, [String])
 splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
-  configJson:rawModules -> 
+  configJson:rawModules ->
     either (reject . string . ("Error while parsing config:\n" <>) . show)
          (return . (,rawModules))
          (decodeEither' $ BS.pack configJson)
