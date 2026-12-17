@@ -185,7 +185,7 @@ spec = do
       r (x:xs) = [x|xs]
       |]
     baseConfigSections = split ("---" `isPrefixOf`) $ lines baseConfigString
-    withCloneMessage = toCode cloneMessageSetting $ drop 1 $ map unlines baseConfigSections
+    withCloneMessage = toCode cloneMessageSetting $ map unlines $ drop 1 baseConfigSections
     withSyntaxCheck withReverse = unlines $ intercalate ["-------"] $
       take 2 baseConfigSections
         ++ [lines $ syntaxCheck withReverse]
