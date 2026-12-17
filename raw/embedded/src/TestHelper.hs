@@ -1,5 +1,6 @@
 {-# LANGUAGE CPP #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{- FOURMOLU_DISABLE -}
 module TestHelper (
   isDefined,
   isDeeplyDefined,
@@ -17,19 +18,44 @@ module TestHelper (
   tcWithInputsOnFailure,
 #endif
   ) where
+{- FOURMOLU_ENABLE -}
 import Prelude (
-  Bool (..), Either (Left, Right), Int, IO, String,
-  const, error, return, seq, ($), (++))
+  Bool (..),
+  Either (Left, Right),
+  IO,
+  Int,
+  String,
+  const,
+  error,
+  return,
+  seq,
+  ($),
+  (++),
+ )
 
-import Control.Exception
-  (ErrorCall, SomeException, catch, evaluate, try)
-import Test.HUnit                       (Assertion, assertFailure)
-import Test.QuickCheck
-  (Args, Property, Result (GaveUp, Failure, Success), Testable,
-   chatty, failingTestCase, maxSuccess, output,
-   quickCheckWithResult, stdArgs, within)
-import Test.QuickCheck.Monadic          (monadicIO, run)
-import Control.DeepSeq                  (NFData, deepseq)
+import Control.DeepSeq (NFData, deepseq)
+import Control.Exception (
+  ErrorCall,
+  SomeException,
+  catch,
+  evaluate,
+  try,
+ )
+import Test.HUnit (Assertion, assertFailure)
+import Test.QuickCheck (
+  Args,
+  Property,
+  Result (Failure, GaveUp, Success),
+  Testable,
+  chatty,
+  failingTestCase,
+  maxSuccess,
+  output,
+  quickCheckWithResult,
+  stdArgs,
+  within,
+ )
+import Test.QuickCheck.Monadic (monadicIO, run)
 
 #ifdef IOTASKS
 import Test.IOTasks (
@@ -72,10 +98,11 @@ qcWithTimeout timeout = qcWithTimeoutAndRuns timeout 1000
 
 assertFailureCustom :: Result -> IO ()
 assertFailureCustom Success {} = return ()
-assertFailureCustom GaveUp {} = assertFailure $
-  "Gave up on testing. This usually indicates that your code breaks an assumed invariant.\n"
-  ++ "Perhaps you missed a detail within the task description."
-assertFailureCustom Failure { failingTestCase = [t] } =
+assertFailureCustom GaveUp {} =
+  assertFailure $
+    "Gave up on testing. This usually indicates that your code breaks an assumed invariant.\n"
+      ++ "Perhaps you missed a detail within the task description."
+assertFailureCustom Failure {failingTestCase = [t]} =
   assertFailure $ "Failing test case:\n" ++ t
 assertFailureCustom x = assertFailure $ output x
 
@@ -84,18 +111,20 @@ mustFail x msg =
   monadicIO $ run $ do
     resultOrError <- try (evaluate x)
     case resultOrError of
-      Left (_::SomeException) -> return () -- expected failure occurred.
-      Right _                 -> error msg
+      Left (_ :: SomeException) -> return () -- expected failure occurred.
+      Right _ -> error msg
 
 isDeeplyDefined :: NFData a => a -> IO Bool
-isDeeplyDefined x = catch
-  (deepseq x $ return True)
-  ((const $ return False) :: ErrorCall -> IO Bool)
+isDeeplyDefined x =
+  catch
+    (deepseq x $ return True)
+    ((const $ return False) :: ErrorCall -> IO Bool)
 
 isDefined :: a -> IO Bool
-isDefined x = catch
-  (seq x $ return True)
-  ((const $ return False) :: ErrorCall -> IO Bool)
+isDefined x =
+  catch
+    (seq x $ return True)
+    ((const $ return False) :: ErrorCall -> IO Bool)
 
 #ifdef IOTASKS
 -- helper for new IOTasks implementation

@@ -2,14 +2,15 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TupleSections #-}
-{-# LANGUAGE NamedFieldPuns #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
+
 module Haskell.Template.Task (
   FSolutionConfig (..),
   SolutionConfig,
@@ -35,88 +36,146 @@ module Haskell.Template.Task (
   FCaseOfWithMaybeConfig (..),
   CaseOfWithMaybeConfigOpt,
   Status (..),
-  ) where
+) where
 
-import qualified Data.ByteString.Char8            as BS
-import qualified Language.Haskell.Exts            as E
-import qualified Language.Haskell.Exts.Parser     as P
-import qualified System.IO                        as IO {- required to avoid encoding problems -}
-import qualified Data.String.Interpolate          as SI (i, iii)
+import qualified Data.ByteString.Char8 as BS
+import qualified Data.String.Interpolate as SI (i, iii)
+import qualified Language.Haskell.Exts as E
+import qualified Language.Haskell.Exts.Parser as P
+import qualified System.IO as IO {- required to avoid encoding problems -}
 
-import Haskell.Template.FileContents    (testHelperContents, testHarnessContents)
-import Haskell.Template.Match
-  (Location (..), Result (..), What (..), Where (..), highlight_ssi)
+import Haskell.Template.FileContents (testHarnessContents, testHelperContents)
+import Haskell.Template.Match (
+  Location (..),
+  Result (..),
+  What (..),
+  Where (..),
+  highlight_ssi,
+ )
 import qualified Haskell.Template.Match as Match (test)
 
-import Control.Applicative              ((<|>))
-import Control.Monad                    (forM, guard, unless, void, when)
-import Control.Monad.Extra              ((&&^))
-import Control.Monad.IO.Class           (MonadIO)
-import Control.Monad.State.Strict       (StateT (..), evalStateT, get, gets, put, execStateT)
-import Control.Monad.Trans.Class        (MonadTrans (..))
-import Data.Aeson (rejectUnknownFields, defaultOptions, genericParseJSON, Value (..))
-import Data.Functor.Identity            (Identity (..))
-import Data.List
-  (delete, elemIndex, groupBy, intercalate, isInfixOf, isPrefixOf,
-   union, intersect,
-   )
-import Data.List.Extra
-  (genericTake, nubOrd, replace, takeEnd, takeWhileEnd)
-import Data.Maybe                       (fromMaybe, isJust, mapMaybe)
-import qualified Data.Text as T         (pack, unpack)
-import Data.Text.Lazy                   (pack)
-import Data.Yaml
-  (FromJSON (..), ToJSON (..), decodeEither')
-import Data.Yaml.Pretty
-  (defConfig, encodePretty, setConfCompare)
-import GHC.Generics                     (Generic (..))
-import Language.Haskell.HLint           (hlint)
-import Language.Haskell.Interpreter
-  (GhcError (..), InterpreterError (..), MonadInterpreter, OptionVal (..),
-   Extension(UnknownExtension), as, installedModulesInScope, interpret, languageExtensions, liftIO,
-   loadModules, reset, runInterpreter, set, setImports, searchPath)
-import Language.Haskell.Interpreter.Unsafe
-  (unsafeRunInterpreterWithArgs)
-import Numeric.Natural                  (Natural)
+import Control.Applicative ((<|>))
+import Control.Monad (forM, guard, unless, void, when)
+import Control.Monad.Extra ((&&^))
+import Control.Monad.IO.Class (MonadIO)
+import Control.Monad.State.Strict (StateT (..), evalStateT, execStateT, get, gets, put)
+import Control.Monad.Trans.Class (MonadTrans (..))
+import Data.Aeson (Value (..), defaultOptions, genericParseJSON, rejectUnknownFields)
+import Data.Functor.Identity (Identity (..))
+import Data.Generics (everything, mkQ)
+import Data.List (
+  delete,
+  elemIndex,
+  groupBy,
+  intercalate,
+  intersect,
+  isInfixOf,
+  isPrefixOf,
+  union,
+ )
+import Data.List.Extra (
+  genericTake,
+  nubOrd,
+  replace,
+  takeEnd,
+  takeWhileEnd,
+ )
+import qualified Data.List.NonEmpty as NE (head, toList)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
+import qualified Data.Text as T (pack, unpack)
+import Data.Text.Lazy (pack)
+import Data.Traversable (for)
+import Data.Yaml (
+  FromJSON (..),
+  ToJSON (..),
+  decodeEither',
+ )
+import Data.Yaml.Pretty (
+  defConfig,
+  encodePretty,
+  setConfCompare,
+ )
+import GHC.Generics (Generic (..))
+import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
+import Haskell.Template.Detection.Helper (getOriginalAnnotation)
+import Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks)
+import Language.Haskell.HLint (hlint)
+import Language.Haskell.Interpreter (
+  Extension (UnknownExtension),
+  GhcError (..),
+  InterpreterError (..),
+  MonadInterpreter,
+  OptionVal (..),
+  as,
+  installedModulesInScope,
+  interpret,
+  languageExtensions,
+  liftIO,
+  loadModules,
+  reset,
+  runInterpreter,
+  searchPath,
+  set,
+  setImports,
+ )
+import Language.Haskell.Interpreter.Unsafe (
+  unsafeRunInterpreterWithArgs,
+ )
+import Language.Haskell.Names (annotate, loadBase)
+import Language.Haskell.Names.Annotated (Scoped)
+import Numeric.Natural (Natural)
 import System.FilePath (
-  (<.>),
-  (</>),
   pathSeparator,
   takeBaseName,
   takeExtension,
-  )
-import Test.HUnit                       (Counts (..))
-import Text.PrettyPrint.Leijen.Text
-  (Doc, (<+>), empty, int, linebreak, nest, punctuate, text, vcat, indent, (<$$>), enclose, hsep)
-import Text.Read                        (readMaybe)
-import Text.Regex.PCRE.Heavy            (re, sub, (=~))
-import Language.Haskell.Names           (loadBase, annotate)
-import Haskell.Template.Detection.Maybe       (collectIfsWithMaybeChecks)
-import Data.Generics (everything, mkQ)
-import Haskell.Template.Detection.Guards (detectRedundantGuardCondition, Reason (..))
-import qualified Data.List.NonEmpty as NE (toList, head)
-import Haskell.Template.Detection.Helper (getOriginalAnnotation)
-import Language.Haskell.Names.Annotated (Scoped)
-import Data.Traversable (for)
+  (<.>),
+  (</>),
+ )
+import Test.HUnit (Counts (..))
+import Text.PrettyPrint.Leijen.Text (
+  Doc,
+  empty,
+  enclose,
+  hsep,
+  indent,
+  int,
+  linebreak,
+  nest,
+  punctuate,
+  text,
+  vcat,
+  (<$$>),
+  (<+>),
+ )
+import Text.Read (readMaybe)
+import Text.Regex.PCRE.Heavy (re, sub, (=~))
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
 
 defaultCode :: String
-defaultCode = BS.unpack (encode ( emptySolutionConfig {
-       addRunButton = Just False,
-       configGhcErrors = Just [],
-       configGhcWarnings = Just [],
-       configHlintErrors = Just [],
-       configHlintSuggestions = Just [],
-       detectOpportunitiesToUseCaseOfWithMaybe = Just $ CaseOfWithMaybeConfig {
-         status = Just Ignore,
-         offerReplacement = Nothing,
-         additionalMessage = Nothing
-       },
-       detectOpportunitiesToSimplifyGuards = Just Ignore,
-       rigorousValidation = Just True } )) ++
-  [SI.i|\#\#\#\#\# parameter description:
+defaultCode =
+  BS.unpack
+    ( encode
+        ( emptySolutionConfig {
+            addRunButton = Just False
+            , configGhcErrors = Just []
+            , configGhcWarnings = Just []
+            , configHlintErrors = Just []
+            , configHlintSuggestions = Just []
+            , detectOpportunitiesToUseCaseOfWithMaybe =
+                Just $
+                  CaseOfWithMaybeConfig {
+                    status = Just Ignore
+                    , offerReplacement = Nothing
+                    , additionalMessage = Nothing
+                    }
+            , detectOpportunitiesToSimplifyGuards = Just Ignore
+            , rigorousValidation = Just True
+            }
+        )
+    )
+    ++ [SI.i|\#\#\#\#\# parameter description:
 \# allowAdding                 - allow adding program parts; defaults to true
 \# allowModifying              - allow modifying program parts; defaults to false
 \# allowRemoving               - allow removing program parts; defaults to false
@@ -259,16 +318,17 @@ data FeedbackPhase
   | GhcErrors
   | LinterErrors
   | TestSuite
-  deriving (Enum, Eq, Generic, Ord, Show, FromJSON, ToJSON)
+  deriving (Enum, Eq, FromJSON, Generic, Ord, Show, ToJSON)
 
 data Status = Ignore | Hint | Reject
-  deriving (Eq, Generic, Show, FromJSON, ToJSON)
+  deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
 data FCaseOfWithMaybeConfig m = CaseOfWithMaybeConfig {
-    status :: m Status,
-    offerReplacement :: m Bool,
-    additionalMessage :: m (Maybe String)
-  } deriving (Generic)
+  status :: m Status
+  , offerReplacement :: m Bool
+  , additionalMessage :: m (Maybe String)
+  }
+  deriving Generic
 
 type CaseOfWithMaybeConfigOpt = FCaseOfWithMaybeConfig Maybe
 
@@ -285,57 +345,60 @@ deriving instance Show CaseOfWithMaybeConfig
 toCaseOfWithMaybeConfigOpt
   :: CaseOfWithMaybeConfig
   -> CaseOfWithMaybeConfigOpt
-toCaseOfWithMaybeConfigOpt CaseOfWithMaybeConfig{..} = runIdentity $
-  CaseOfWithMaybeConfig
-    <$> fmap Just status
-    <*> fmap Just offerReplacement
-    <*> fmap Just additionalMessage
+toCaseOfWithMaybeConfigOpt CaseOfWithMaybeConfig {..} =
+  runIdentity $
+    CaseOfWithMaybeConfig
+      <$> fmap Just status
+      <*> fmap Just offerReplacement
+      <*> fmap Just additionalMessage
 
 toMaybeCaseOfWithMaybeConfig
   :: CaseOfWithMaybeConfigOpt
   -> Maybe CaseOfWithMaybeConfig
-toMaybeCaseOfWithMaybeConfig CaseOfWithMaybeConfig{..} =
-    CaseOfWithMaybeConfig
-      <$> fmap Identity status
-      <*> fmap Identity offerReplacement
-      <*> fmap Identity additionalMessage
+toMaybeCaseOfWithMaybeConfig CaseOfWithMaybeConfig {..} =
+  CaseOfWithMaybeConfig
+    <$> fmap Identity status
+    <*> fmap Identity offerReplacement
+    <*> fmap Identity additionalMessage
 
 combineCaseOfWithMaybeConfigs
   :: CaseOfWithMaybeConfigOpt
   -> CaseOfWithMaybeConfigOpt
   -> CaseOfWithMaybeConfigOpt
-combineCaseOfWithMaybeConfigs x y = CaseOfWithMaybeConfig {
-  status = status x <|> status y,
-  -- automatically ignore default values when status was explicitly set to ignore
-  offerReplacement = offerReplacement x <|> (if status x == Just Ignore then Just False else offerReplacement y),
-  additionalMessage = additionalMessage x <|> (if status x == Just Ignore then Just Nothing else additionalMessage y)
-  }
+combineCaseOfWithMaybeConfigs x y =
+  CaseOfWithMaybeConfig {
+    status = status x <|> status y
+    , -- automatically ignore default values when status was explicitly set to ignore
+      offerReplacement = offerReplacement x <|> (if status x == Just Ignore then Just False else offerReplacement y)
+    , additionalMessage = additionalMessage x <|> (if status x == Just Ignore then Just Nothing else additionalMessage y)
+    }
 
 data FSolutionConfig m = SolutionConfig {
-    allowAdding                 :: m Bool,
-    allowModifying              :: m Bool,
-    allowRemoving               :: m Bool,
-    addCodeWorldEditButton      :: m Bool,
-    addRunButton                :: m Bool,
-    addCodeWorldPartialRenderButton :: m Bool,
-    configGhcLimit              :: m (Maybe Natural),
-    configGhcErrors             :: m [String],
-    configGhcWarnings           :: m [String],
-    configHlintSuggestionsLimit :: m (Maybe Natural),
-    configHlintErrors           :: m [String],
-    configHlintGroups           :: m [String],
-    configHlintRules            :: m [String],
-    configHlintSuggestions      :: m [String],
-    configLanguageExtensions    :: m [E.Extension],
-    detectOpportunitiesToUseCaseOfWithMaybe :: m (FCaseOfWithMaybeConfig m),
-    detectOpportunitiesToSimplifyGuards :: m Status,
-    maxLineLength               :: m (Maybe Natural),
-    provideSampleSolution       :: m Bool,
-    messageOnCloningSampleSolution :: m (Maybe String),
-    disableSemantics            :: m Bool,
-    rigorousValidation          :: m Bool,
-    syntaxCutoff                :: m FeedbackPhase
-  } deriving Generic
+  allowAdding :: m Bool
+  , allowModifying :: m Bool
+  , allowRemoving :: m Bool
+  , addCodeWorldEditButton :: m Bool
+  , addRunButton :: m Bool
+  , addCodeWorldPartialRenderButton :: m Bool
+  , configGhcLimit :: m (Maybe Natural)
+  , configGhcErrors :: m [String]
+  , configGhcWarnings :: m [String]
+  , configHlintSuggestionsLimit :: m (Maybe Natural)
+  , configHlintErrors :: m [String]
+  , configHlintGroups :: m [String]
+  , configHlintRules :: m [String]
+  , configHlintSuggestions :: m [String]
+  , configLanguageExtensions :: m [E.Extension]
+  , detectOpportunitiesToUseCaseOfWithMaybe :: m (FCaseOfWithMaybeConfig m)
+  , detectOpportunitiesToSimplifyGuards :: m Status
+  , maxLineLength :: m (Maybe Natural)
+  , provideSampleSolution :: m Bool
+  , messageOnCloningSampleSolution :: m (Maybe String)
+  , disableSemantics :: m Bool
+  , rigorousValidation :: m Bool
+  , syntaxCutoff :: m FeedbackPhase
+  }
+  deriving Generic
 
 type SolutionConfigOpt = FSolutionConfig Maybe
 
@@ -352,155 +415,163 @@ deriving instance ToJSON SolutionConfigOpt
 instance FromJSON SolutionConfigOpt where
   parseJSON = genericParseJSON defaultOptions {rejectUnknownFields = True}
 
-type SolutionConfig  = FSolutionConfig Identity
+type SolutionConfig = FSolutionConfig Identity
 
 deriving instance Show SolutionConfig
 
 emptySolutionConfig :: SolutionConfigOpt
-emptySolutionConfig = SolutionConfig {
-    allowAdding                             = Nothing,
-    allowModifying                          = Nothing,
-    allowRemoving                           = Nothing,
-    addCodeWorldEditButton                  = Nothing,
-    addRunButton                            = Nothing,
-    addCodeWorldPartialRenderButton         = Nothing,
-    configGhcLimit                          = Nothing,
-    configGhcErrors                         = Nothing,
-    configGhcWarnings                       = Nothing,
-    configHlintSuggestionsLimit             = Nothing,
-    configHlintErrors                       = Nothing,
-    configHlintGroups                       = Nothing,
-    configHlintRules                        = Nothing,
-    configHlintSuggestions                  = Nothing,
-    configLanguageExtensions                = Nothing,
-    detectOpportunitiesToUseCaseOfWithMaybe = Nothing,
-    detectOpportunitiesToSimplifyGuards     = Nothing,
-    maxLineLength                           = Nothing,
-    provideSampleSolution                   = Nothing,
-    messageOnCloningSampleSolution          = Nothing,
-    disableSemantics                        = Nothing,
-    rigorousValidation                      = Nothing,
-    syntaxCutoff                            = Nothing
-  }
+emptySolutionConfig =
+  SolutionConfig {
+    allowAdding = Nothing
+    , allowModifying = Nothing
+    , allowRemoving = Nothing
+    , addCodeWorldEditButton = Nothing
+    , addRunButton = Nothing
+    , addCodeWorldPartialRenderButton = Nothing
+    , configGhcLimit = Nothing
+    , configGhcErrors = Nothing
+    , configGhcWarnings = Nothing
+    , configHlintSuggestionsLimit = Nothing
+    , configHlintErrors = Nothing
+    , configHlintGroups = Nothing
+    , configHlintRules = Nothing
+    , configHlintSuggestions = Nothing
+    , configLanguageExtensions = Nothing
+    , detectOpportunitiesToUseCaseOfWithMaybe = Nothing
+    , detectOpportunitiesToSimplifyGuards = Nothing
+    , maxLineLength = Nothing
+    , provideSampleSolution = Nothing
+    , messageOnCloningSampleSolution = Nothing
+    , disableSemantics = Nothing
+    , rigorousValidation = Nothing
+    , syntaxCutoff = Nothing
+    }
 
 defaultSolutionConfig :: SolutionConfigOpt
-defaultSolutionConfig = SolutionConfig {
-    allowAdding                 = Just True,
-    allowModifying              = Just False,
-    allowRemoving               = Just False,
-    addCodeWorldEditButton      = Just False,
-    addRunButton                = Nothing,
-    addCodeWorldPartialRenderButton = Just False,
-    configGhcLimit              = Just Nothing,
-    configGhcErrors             = Nothing,
-    configGhcWarnings           = Nothing,
-    configHlintSuggestionsLimit = Just Nothing,
-    configHlintErrors           = Nothing,
-    configHlintGroups           = Just [],
-    configHlintRules            = Just [],
-    configHlintSuggestions      = Nothing,
-    configLanguageExtensions    = Just [E.EnableExtension E.NPlusKPatterns, E.EnableExtension E.ScopedTypeVariables],
-    detectOpportunitiesToUseCaseOfWithMaybe = Just $ CaseOfWithMaybeConfig {
-      status = Nothing,
-      offerReplacement = Just True,
-      additionalMessage = Just Nothing
-    },
-    detectOpportunitiesToSimplifyGuards = Nothing,
-    maxLineLength               = Just Nothing,
-    provideSampleSolution       = Just False,
-    messageOnCloningSampleSolution = Just Nothing,
-    disableSemantics            = Just False,
-    rigorousValidation          = Nothing,
-    syntaxCutoff                = Just LinterErrors
-  }
+defaultSolutionConfig =
+  SolutionConfig {
+    allowAdding = Just True
+    , allowModifying = Just False
+    , allowRemoving = Just False
+    , addCodeWorldEditButton = Just False
+    , addRunButton = Nothing
+    , addCodeWorldPartialRenderButton = Just False
+    , configGhcLimit = Just Nothing
+    , configGhcErrors = Nothing
+    , configGhcWarnings = Nothing
+    , configHlintSuggestionsLimit = Just Nothing
+    , configHlintErrors = Nothing
+    , configHlintGroups = Just []
+    , configHlintRules = Just []
+    , configHlintSuggestions = Nothing
+    , configLanguageExtensions = Just [E.EnableExtension E.NPlusKPatterns, E.EnableExtension E.ScopedTypeVariables]
+    , detectOpportunitiesToUseCaseOfWithMaybe =
+        Just $
+          CaseOfWithMaybeConfig {
+            status = Nothing
+            , offerReplacement = Just True
+            , additionalMessage = Just Nothing
+            }
+    , detectOpportunitiesToSimplifyGuards = Nothing
+    , maxLineLength = Just Nothing
+    , provideSampleSolution = Just False
+    , messageOnCloningSampleSolution = Just Nothing
+    , disableSemantics = Just False
+    , rigorousValidation = Nothing
+    , syntaxCutoff = Just LinterErrors
+    }
 
 toSolutionConfigOpt :: SolutionConfig -> SolutionConfigOpt
-toSolutionConfigOpt SolutionConfig {..} = runIdentity $ SolutionConfig
-  <$> fmap Just allowAdding
-  <*> fmap Just allowModifying
-  <*> fmap Just allowRemoving
-  <*> fmap Just addCodeWorldEditButton
-  <*> fmap Just addRunButton
-  <*> fmap Just addCodeWorldPartialRenderButton
-  <*> fmap Just configGhcLimit
-  <*> fmap Just configGhcErrors
-  <*> fmap Just configGhcWarnings
-  <*> fmap Just configHlintSuggestionsLimit
-  <*> fmap Just configHlintErrors
-  <*> fmap Just configHlintGroups
-  <*> fmap Just configHlintRules
-  <*> fmap Just configHlintSuggestions
-  <*> fmap Just configLanguageExtensions
-  <*> fmap (Just . toCaseOfWithMaybeConfigOpt) detectOpportunitiesToUseCaseOfWithMaybe
-  <*> fmap Just detectOpportunitiesToSimplifyGuards
-  <*> fmap Just maxLineLength
-  <*> fmap Just provideSampleSolution
-  <*> fmap Just messageOnCloningSampleSolution
-  <*> fmap Just disableSemantics
-  <*> fmap Just rigorousValidation
-  <*> fmap Just syntaxCutoff
+toSolutionConfigOpt SolutionConfig {..} =
+  runIdentity $
+    SolutionConfig
+      <$> fmap Just allowAdding
+      <*> fmap Just allowModifying
+      <*> fmap Just allowRemoving
+      <*> fmap Just addCodeWorldEditButton
+      <*> fmap Just addRunButton
+      <*> fmap Just addCodeWorldPartialRenderButton
+      <*> fmap Just configGhcLimit
+      <*> fmap Just configGhcErrors
+      <*> fmap Just configGhcWarnings
+      <*> fmap Just configHlintSuggestionsLimit
+      <*> fmap Just configHlintErrors
+      <*> fmap Just configHlintGroups
+      <*> fmap Just configHlintRules
+      <*> fmap Just configHlintSuggestions
+      <*> fmap Just configLanguageExtensions
+      <*> fmap (Just . toCaseOfWithMaybeConfigOpt) detectOpportunitiesToUseCaseOfWithMaybe
+      <*> fmap Just detectOpportunitiesToSimplifyGuards
+      <*> fmap Just maxLineLength
+      <*> fmap Just provideSampleSolution
+      <*> fmap Just messageOnCloningSampleSolution
+      <*> fmap Just disableSemantics
+      <*> fmap Just rigorousValidation
+      <*> fmap Just syntaxCutoff
 
 toMaybeSolutionConfig :: SolutionConfigOpt -> Maybe SolutionConfig
-toMaybeSolutionConfig SolutionConfig{..} = SolutionConfig
-      <$> fmap Identity allowAdding
-      <*> fmap Identity allowModifying
-      <*> fmap Identity allowRemoving
-      <*> fmap Identity addCodeWorldEditButton
-      <*> fmap Identity addRunButton
-      <*> fmap Identity addCodeWorldPartialRenderButton
-      <*> fmap Identity configGhcLimit
-      <*> fmap Identity configGhcErrors
-      <*> fmap Identity configGhcWarnings
-      <*> fmap Identity configHlintSuggestionsLimit
-      <*> fmap Identity configHlintErrors
-      <*> fmap Identity configHlintGroups
-      <*> fmap Identity configHlintRules
-      <*> fmap Identity configHlintSuggestions
-      <*> fmap Identity configLanguageExtensions
-      <*> fmap Identity (detectOpportunitiesToUseCaseOfWithMaybe >>= toMaybeCaseOfWithMaybeConfig)
-      <*> fmap Identity detectOpportunitiesToSimplifyGuards
-      <*> fmap Identity maxLineLength
-      <*> fmap Identity provideSampleSolution
-      <*> fmap Identity messageOnCloningSampleSolution
-      <*> fmap Identity disableSemantics
-      <*> fmap Identity rigorousValidation
-      <*> fmap Identity syntaxCutoff
+toMaybeSolutionConfig SolutionConfig {..} =
+  SolutionConfig
+    <$> fmap Identity allowAdding
+    <*> fmap Identity allowModifying
+    <*> fmap Identity allowRemoving
+    <*> fmap Identity addCodeWorldEditButton
+    <*> fmap Identity addRunButton
+    <*> fmap Identity addCodeWorldPartialRenderButton
+    <*> fmap Identity configGhcLimit
+    <*> fmap Identity configGhcErrors
+    <*> fmap Identity configGhcWarnings
+    <*> fmap Identity configHlintSuggestionsLimit
+    <*> fmap Identity configHlintErrors
+    <*> fmap Identity configHlintGroups
+    <*> fmap Identity configHlintRules
+    <*> fmap Identity configHlintSuggestions
+    <*> fmap Identity configLanguageExtensions
+    <*> fmap Identity (detectOpportunitiesToUseCaseOfWithMaybe >>= toMaybeCaseOfWithMaybeConfig)
+    <*> fmap Identity detectOpportunitiesToSimplifyGuards
+    <*> fmap Identity maxLineLength
+    <*> fmap Identity provideSampleSolution
+    <*> fmap Identity messageOnCloningSampleSolution
+    <*> fmap Identity disableSemantics
+    <*> fmap Identity rigorousValidation
+    <*> fmap Identity syntaxCutoff
 
 combineConfigs :: SolutionConfigOpt -> SolutionConfigOpt -> SolutionConfigOpt
-combineConfigs x y = SolutionConfig {
-        allowAdding                 = allowAdding                 x <|> allowAdding                 y,
-        allowModifying              = allowModifying              x <|> allowModifying              y,
-        allowRemoving               = allowRemoving               x <|> allowRemoving               y,
-        addCodeWorldEditButton      = addCodeWorldEditButton      x <|> addCodeWorldEditButton      y,
-        addRunButton                = addRunButton                x <|> addRunButton                y,
-        addCodeWorldPartialRenderButton = addCodeWorldPartialRenderButton x <|> addCodeWorldPartialRenderButton y,
-        configGhcLimit              = configGhcLimit              x <|> configGhcLimit              y,
-        configGhcErrors             = configGhcErrors             x <|> configGhcErrors             y,
-        configGhcWarnings           = configGhcWarnings           x <|> configGhcWarnings           y,
-        configHlintSuggestionsLimit = configHlintSuggestionsLimit x <|> configHlintSuggestionsLimit y,
-        configHlintErrors           = configHlintErrors           x <|> configHlintErrors           y,
-        configHlintGroups           = configHlintGroups           x <|> configHlintGroups           y,
-        configHlintRules            = configHlintRules            x <|> configHlintRules            y,
-        configHlintSuggestions      = configHlintSuggestions      x <|> configHlintSuggestions      y,
-        configLanguageExtensions    = configLanguageExtensions    x <|> configLanguageExtensions    y,
-        detectOpportunitiesToUseCaseOfWithMaybe
-          = combineDetectOpportunitiesToUseCaseOfWithMaybe
-              (detectOpportunitiesToUseCaseOfWithMaybe x)
-              (detectOpportunitiesToUseCaseOfWithMaybe y),
-        detectOpportunitiesToSimplifyGuards
-          = detectOpportunitiesToSimplifyGuards x <|> detectOpportunitiesToSimplifyGuards y,
-        maxLineLength               = maxLineLength               x <|> maxLineLength               y,
-        provideSampleSolution       = provideSampleSolution       x <|> provideSampleSolution       y,
-        messageOnCloningSampleSolution = messageOnCloningSampleSolution x <|> messageOnCloningSampleSolution y,
-        disableSemantics            = disableSemantics            x <|> disableSemantics            y,
-        rigorousValidation          = rigorousValidation          x <|> rigorousValidation          y,
-        syntaxCutoff                = syntaxCutoff                x <|> syntaxCutoff                y
-      }
-      where
-        combineDetectOpportunitiesToUseCaseOfWithMaybe (Just a) (Just b)
-          = Just $ combineCaseOfWithMaybeConfigs a b
-        combineDetectOpportunitiesToUseCaseOfWithMaybe Nothing b = b
-        combineDetectOpportunitiesToUseCaseOfWithMaybe a Nothing = a
+combineConfigs x y =
+  SolutionConfig {
+    allowAdding = allowAdding x <|> allowAdding y
+    , allowModifying = allowModifying x <|> allowModifying y
+    , allowRemoving = allowRemoving x <|> allowRemoving y
+    , addCodeWorldEditButton = addCodeWorldEditButton x <|> addCodeWorldEditButton y
+    , addRunButton = addRunButton x <|> addRunButton y
+    , addCodeWorldPartialRenderButton = addCodeWorldPartialRenderButton x <|> addCodeWorldPartialRenderButton y
+    , configGhcLimit = configGhcLimit x <|> configGhcLimit y
+    , configGhcErrors = configGhcErrors x <|> configGhcErrors y
+    , configGhcWarnings = configGhcWarnings x <|> configGhcWarnings y
+    , configHlintSuggestionsLimit = configHlintSuggestionsLimit x <|> configHlintSuggestionsLimit y
+    , configHlintErrors = configHlintErrors x <|> configHlintErrors y
+    , configHlintGroups = configHlintGroups x <|> configHlintGroups y
+    , configHlintRules = configHlintRules x <|> configHlintRules y
+    , configHlintSuggestions = configHlintSuggestions x <|> configHlintSuggestions y
+    , configLanguageExtensions = configLanguageExtensions x <|> configLanguageExtensions y
+    , detectOpportunitiesToUseCaseOfWithMaybe =
+        combineDetectOpportunitiesToUseCaseOfWithMaybe
+          (detectOpportunitiesToUseCaseOfWithMaybe x)
+          (detectOpportunitiesToUseCaseOfWithMaybe y)
+    , detectOpportunitiesToSimplifyGuards =
+        detectOpportunitiesToSimplifyGuards x <|> detectOpportunitiesToSimplifyGuards y
+    , maxLineLength = maxLineLength x <|> maxLineLength y
+    , provideSampleSolution = provideSampleSolution x <|> provideSampleSolution y
+    , messageOnCloningSampleSolution = messageOnCloningSampleSolution x <|> messageOnCloningSampleSolution y
+    , disableSemantics = disableSemantics x <|> disableSemantics y
+    , rigorousValidation = rigorousValidation x <|> rigorousValidation y
+    , syntaxCutoff = syntaxCutoff x <|> syntaxCutoff y
+    }
+  where
+    combineDetectOpportunitiesToUseCaseOfWithMaybe (Just a) (Just b) =
+      Just $ combineCaseOfWithMaybeConfigs a b
+    combineDetectOpportunitiesToUseCaseOfWithMaybe Nothing b = b
+    combineDetectOpportunitiesToUseCaseOfWithMaybe a Nothing = a
 
 string :: String -> Doc
 string = text . pack
@@ -516,8 +587,8 @@ forbiddenLanguageExtensions =
   , E.EnableExtension E.MultiWayIf
   , E.EnableExtension E.RecursiveDo
   , E.UnknownExtension "Haskell98"
-  , E.UnknownExtension "Haskell2010"  -- these two are probably on-by-default in the GHC used, though,
-  , E.UnknownExtension "GHC2021"      -- in which case forbidding them does not have the desired effect
+  , E.UnknownExtension "Haskell2010" -- these two are probably on-by-default in the GHC used, though,
+  , E.UnknownExtension "GHC2021" -- in which case forbidding them does not have the desired effect
   , E.UnknownExtension "GHC2024"
   ]
 
@@ -527,8 +598,11 @@ rejectForbiddenPragmas
   -> E.Module E.SrcSpanInfo
   -> m ()
 rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = do
-  unless (null usedForbidden) $
-    reject $ text $ pack $ "Task template uses forbidden language extensions: "
+  unless (null usedForbidden)
+    $ reject
+    $ text
+    $ pack
+    $ "Task template uses forbidden language extensions: "
       ++ intercalate ", " (map E.prettyExtension usedForbidden)
   when hasOptions $
     reject "Task template uses forbidden OPTIONS_GHC pragma"
@@ -538,10 +612,11 @@ rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = do
     evalPragma (E.OptionsPragma {}) = ([], True)
     evalPragma _ = ([], False)
 
-    (progLanguagePragmaNames,hasOptions) = everything
-      (\(xs,x) (ys,y) -> (xs ++ ys, x || y))
-      (mkQ ([], False) evalPragma)
-      pragmas
+    (progLanguagePragmaNames, hasOptions) =
+      everything
+        (\(xs, x) (ys, y) -> (xs ++ ys, x || y))
+        (mkQ ([], False) evalPragma)
+        pragmas
 
     exts = flip mapMaybe progLanguagePragmaNames $ \case
       E.Ident _ name -> Just $ E.parseExtension name
@@ -559,19 +634,19 @@ check
   -> m ()
 check reject inform path i = do
   checkUnsafe reject i
-  (SolutionConfig{..}, (m,s), ms) <- processConfig reject inform i
+  (SolutionConfig {..}, (m, s), ms) <- processConfig reject inform i
 
   let maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
   case runIdentity $ status maybeDetectionConfig of
     Ignore
       | runIdentity $ offerReplacement maybeDetectionConfig ->
-          reject
-            $ "Cannot set 'offerReplacement' to true when 'status' is 'Ignore'"
-            <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
+          reject $
+            "Cannot set 'offerReplacement' to true when 'status' is 'Ignore'"
+              <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
       | isJust (runIdentity $ additionalMessage maybeDetectionConfig) ->
-          reject
-            $ "Cannot set an 'additionalMessage' when 'status' is 'Ignore'"
-            <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
+          reject $
+            "Cannot set an 'additionalMessage' when 'status' is 'Ignore'"
+              <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
     _ -> pure ()
 
   unless (null (runIdentity configGhcErrors `intersect` runIdentity configGhcWarnings)) $
@@ -580,10 +655,14 @@ check reject inform path i = do
   unless (null (runIdentity configHlintErrors `intersect` runIdentity configHlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
-  let exts = runIdentity configLanguageExtensions
-      usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
-  unless (null usedForbiddenExtensions) $
-    reject $ text $ pack $ "You may not enable these forbidden language extensions: "
+  let
+    exts = runIdentity configLanguageExtensions
+    usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
+  unless (null usedForbiddenExtensions)
+    $ reject
+    $ text
+    $ pack
+    $ "You may not enable these forbidden language extensions: "
       ++ intercalate ", " (map E.prettyExtension usedForbiddenExtensions)
 
   checkUniqueness (m : map fst ms)
@@ -595,36 +674,39 @@ check reject inform path i = do
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when (runIdentity rigorousValidation) $ do
-      let stricterConfig = SolutionConfig
-            { allowAdding
-            , allowModifying
-            , allowRemoving
-            , addCodeWorldEditButton
-            , addRunButton
-            , addCodeWorldPartialRenderButton
-            , configGhcLimit = Identity Nothing
-            , configGhcErrors = configGhcWarnings <> configGhcErrors
-            , configGhcWarnings = Identity []
-            , configHlintSuggestionsLimit = Identity Nothing
-            , configHlintErrors = configHlintSuggestions <> configHlintErrors
-            , configHlintGroups
-            , configHlintRules
-            , configHlintSuggestions = Identity []
-            , configLanguageExtensions
-            , detectOpportunitiesToUseCaseOfWithMaybe = Identity $ CaseOfWithMaybeConfig
-              { status = Identity Reject
-              , offerReplacement = Identity True
-              , additionalMessage = Identity Nothing
+      let stricterConfig =
+            SolutionConfig {
+              allowAdding
+              , allowModifying
+              , allowRemoving
+              , addCodeWorldEditButton
+              , addRunButton
+              , addCodeWorldPartialRenderButton
+              , configGhcLimit = Identity Nothing
+              , configGhcErrors = configGhcWarnings <> configGhcErrors
+              , configGhcWarnings = Identity []
+              , configHlintSuggestionsLimit = Identity Nothing
+              , configHlintErrors = configHlintSuggestions <> configHlintErrors
+              , configHlintGroups
+              , configHlintRules
+              , configHlintSuggestions = Identity []
+              , configLanguageExtensions
+              , detectOpportunitiesToUseCaseOfWithMaybe =
+                  Identity $
+                    CaseOfWithMaybeConfig {
+                      status = Identity Reject
+                      , offerReplacement = Identity True
+                      , additionalMessage = Identity Nothing
+                      }
+              , detectOpportunitiesToSimplifyGuards = Identity Reject
+              , maxLineLength
+              , provideSampleSolution
+              , messageOnCloningSampleSolution
+              , disableSemantics
+              , rigorousValidation
+              , syntaxCutoff
               }
-            , detectOpportunitiesToSimplifyGuards = Identity Reject
-            , maxLineLength
-            , provideSampleSolution
-            , messageOnCloningSampleSolution
-            , disableSemantics
-            , rigorousValidation
-            , syntaxCutoff
-            }
-      let others = filter ((/="SampleSolution") . fst) ms
+      let others = filter ((/= "SampleSolution") . fst) ms
       let content = replace "SampleSolution" m sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ runIdentity maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
@@ -647,13 +729,13 @@ maybeSampleSolution task = do
   SolutionConfig {..} <- addDefaults abort config
   guard $ runIdentity $ (&&) <$> provideSampleSolution <*> fmap not disableSemantics
   let exts = runIdentity configLanguageExtensions
-  ((taskName,_), otherModules) <- nameModules abort exts modules
+  ((taskName, _), otherModules) <- nameModules abort exts modules
   sampleSolution <- lookup "SampleSolution" otherModules
   pure $ string $ replace "SampleSolution" taskName sampleSolution
   where
     abort = const Nothing
 
-{-|
+{- |
 Extract the value of the `addCodeWorldEditButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
@@ -663,7 +745,7 @@ getCodeWorldEditButtonOption s = fromMaybe False mOption
   where
     mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldEditButton . fst
 
-{-|
+{- |
 Extract the value of the `addRunButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
@@ -673,7 +755,7 @@ getRunButtonOption s = fromMaybe False mOption
   where
     mOption = splitConfigAndModules (const Nothing) s >>= addRunButton . fst
 
-{-|
+{- |
 Extract the value of the `addCodeWorldPartialRenderButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
@@ -683,7 +765,7 @@ getCodeWorldPartialRenderButtonOption s = fromMaybe False mOption
   where
     mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldPartialRenderButton . fst
 
-{-|
+{- |
 Enforces completely writing the file by flushing the output,
 closing the handle and waiting for it to being closed.
 -}
@@ -694,14 +776,14 @@ strictWriteFile f x = IO.withFile f IO.WriteMode $ \h -> do
   IO.hClose h
   whileOpen h
 
-{-|
+{- |
 Actively wait until the Handle is closed.
 -}
 whileOpen :: IO.Handle -> IO ()
 whileOpen h =
   IO.hIsClosed h >>= flip unless (whileOpen h)
 
-{-|
+{- |
 Generate consecutive syntax and possible semantics feedback in the context of an evaluation Monad.
 
 This Monad is expected to provide a mechanism to prematurely end the evaluation
@@ -734,42 +816,45 @@ grade
   -> m Bool
   -- ^ whether the conditions outlined in the description apply or not
 grade withSyntax withSemantics reject inform dirname task submission = do
-    withSyntax $ checkUnsafe reject submission
-    (config@SolutionConfig{..}, (moduleName', template), others) <- processConfig
+  withSyntax $ checkUnsafe reject submission
+  (config@SolutionConfig {..}, (moduleName', template), others) <-
+    processConfig
       (rejectWithMessage reject $ string informTutorMessage)
       (const $ pure ())
       task
-    withSyntax $ mapM_ (checkLineLength reject submission) $ runIdentity maxLineLength
-    (modules, submissionFile) <- if runIdentity $ fmap (< Compilation) syntaxCutoff &&^ disableSemantics
+  withSyntax $ mapM_ (checkLineLength reject submission) $ runIdentity maxLineLength
+  (modules, submissionFile) <-
+    if runIdentity $ fmap (< Compilation) syntaxCutoff &&^ disableSemantics
       -- Completely skip file writing if compilation is in semantics phase
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
       else writeModules (moduleName', submission) others dirname
-    let
-     (syntax, semantics) = splitAt (fromEnum syntaxCutoff)
-      $ testPhases reject inform template submissionFile modules config submission dirname
-    astState <- withSyntax $ execStateT (sequence_ syntax) undefined
-    -- astState could still be undefined here
-    if runIdentity disableSemantics
+  let (syntax, semantics) =
+        splitAt (fromEnum syntaxCutoff) $
+          testPhases reject inform template submissionFile modules config submission dirname
+  astState <- withSyntax $ execStateT (sequence_ syntax) undefined
+  -- astState could still be undefined here
+  if runIdentity disableSemantics
     then pure False
     else do
-     submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
-     -- submissionAST will be fst astState if that was already defined;
-     -- we don't care about the other state component here
-     case
-      (,) <$> lookup "SampleSolution" others
-          <*> runIdentity messageOnCloningSampleSolution
-      of
-        Nothing                       -> pure False
-        Just (sampleSolution,message) -> catchSampleSolutionClone
-          reject
-          (inform $ string message)
-          (runIdentity configLanguageExtensions)
-          (replace "SampleSolution" moduleName' sampleSolution)
-          submissionAST
+      submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
+      -- submissionAST will be fst astState if that was already defined;
+      -- we don't care about the other state component here
+      case (,)
+        <$> lookup "SampleSolution" others
+        <*> runIdentity messageOnCloningSampleSolution of
+        Nothing -> pure False
+        Just (sampleSolution, message) ->
+          catchSampleSolutionClone
+            reject
+            (inform $ string message)
+            (runIdentity configLanguageExtensions)
+            (replace "SampleSolution" moduleName' sampleSolution)
+            submissionAST
 
 rejectHint :: Doc
-rejectHint = [SI.iii|
+rejectHint =
+  [SI.iii|
   Unless you fix the above,
   your submission will not be considered further
   (e.g., no tests being run on it).
@@ -789,19 +874,22 @@ getHlintFeedback
   -> m [a]
 getHlintFeedback documentInfo dir file exts groups rules limit hints = case hints of
   [] -> return []
-  _  -> do
+  _ -> do
     liftIO $ strictWriteFile additional $ hlintConfig rules
-    feedbackIdeas <- liftIO $ hlint $ addRules $
-      file
-      :  fmap ("--only=" ++) hints
-      ++ ["--with-group=" ++ group | group <- groups]
-      ++ ["--language=" ++ E.prettyExtension ext | ext <- exts]
-      ++ ["--quiet"]
+    feedbackIdeas <-
+      liftIO
+        $ hlint
+        $ addRules
+        $ file
+          : fmap ("--only=" ++) hints
+          ++ ["--with-group=" ++ group | group <- groups]
+          ++ ["--language=" ++ E.prettyExtension ext | ext <- exts]
+          ++ ["--quiet"]
     sequence $ hlintFeedback feedbackIdeas
   where
     addRules
       | null rules = id
-      | otherwise  = (:) ("--hint=" ++ additional)
+      | otherwise = (:) ("--hint=" ++ additional)
     additional = dir </> "additional.yaml"
     hintLimit =
       maybe id genericTake limit
@@ -814,15 +902,16 @@ getMaybeFeedback
   -> CaseOfWithMaybeConfig
   -> E.Module (Scoped E.SrcSpanInfo)
   -> m [a]
-getMaybeFeedback documentInfo CaseOfWithMaybeConfig{..} ast =
+getMaybeFeedback documentInfo CaseOfWithMaybeConfig {..} ast =
   for (collectIfsWithMaybeChecks ast) $ \(foundIf, caseReplacement) ->
-    documentInfo $ vcat
-    [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
-    , if runIdentity offerReplacement
-        then string "Perhaps:" <$$> indent 2 (text $ pack $ E.prettyPrint caseReplacement)
-        else empty
-    , maybe empty (enclose linebreak linebreak . string) $ runIdentity additionalMessage
-    ]
+    documentInfo $
+      vcat
+        [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
+        , if runIdentity offerReplacement
+            then string "Perhaps:" <$$> indent 2 (text $ pack $ E.prettyPrint caseReplacement)
+            else empty
+        , maybe empty (enclose linebreak linebreak . string) $ runIdentity additionalMessage
+        ]
 
 getGuardsFeedback
   :: MonadIO m
@@ -833,35 +922,39 @@ getGuardsFeedback
 getGuardsFeedback reject documentInfo ast = do
   result <- liftIO $ detectRedundantGuardCondition True ast
   results <- maybe (reject $ vcat [notifyLecturerHint, "Guard condition analysis timed out."]) pure result
-  concat <$> for results (\(definitionName, findings) ->
-    for (NE.toList findings) $ \(reason, source) -> do
-      let
-        line = E.srcSpanStartLine $ E.srcInfoSpan $ getOriginalAnnotation $ E.ann $ NE.head source
-        elementDisplay = intercalate ", " (map E.prettyPrint $ NE.toList source)
-        element =
-          (case reason of
-            RedundantAtom -> "An atom "
-            _ -> "The guard "
-          )
-            ++ elementDisplay
-        reasonNote = case reason of
-          Vacuous -> "seems vacuous, i.e., that the right-hand side of this definition case will never be used."
-          RedundantAtom -> "seems redundant, i.e., that it can be removed."
-          RedundantGuard -> "seems redundant, i.e., that it can be replaced with 'otherwise'."
+  concat
+    <$> for
+      results
+      ( \(definitionName, findings) ->
+          for (NE.toList findings) $ \(reason, source) -> do
+            let
+              line = E.srcSpanStartLine $ E.srcInfoSpan $ getOriginalAnnotation $ E.ann $ NE.head source
+              elementDisplay = intercalate ", " (map E.prettyPrint $ NE.toList source)
+              element =
+                ( case reason of
+                    RedundantAtom -> "An atom "
+                    _ -> "The guard "
+                )
+                  ++ elementDisplay
+              reasonNote = case reason of
+                Vacuous -> "seems vacuous, i.e., that the right-hand side of this definition case will never be used."
+                RedundantAtom -> "seems redundant, i.e., that it can be removed."
+                RedundantGuard -> "seems redundant, i.e., that it can be replaced with 'otherwise'."
 
-      documentInfo $ hsep
-        [ string element
-        , string $ "in your definition for '" ++ E.prettyPrint definitionName  ++ "' on line " ++ show line
-        , string reasonNote
-        ]
-    )
+            documentInfo $
+              hsep
+                [ string element
+                , string $ "in your definition for '" ++ E.prettyPrint definitionName ++ "' on line " ++ show line
+                , string reasonNote
+                ]
+      )
 
 editFeedback :: String -> String
 editFeedback xs = case elemIndex ':' xs of
-      Just index ->
-        let (path, position) = splitAt index xs
-        in takeWhileEnd (/= pathSeparator) path ++ position ++ "\n"
-      Nothing    -> xs ++ "\n"
+  Just index ->
+    let (path, position) = splitAt index xs
+    in takeWhileEnd (/= pathSeparator) path ++ position ++ "\n"
+  Nothing -> xs ++ "\n"
 
 hlintConfig :: [String] -> String
 hlintConfig rules = unlines ["- " ++ r | r <- rules]
@@ -881,7 +974,7 @@ compileWithArgsAndCheck dirname reject how modules howMany extensions warnings =
     liftIO $ unsafeRunInterpreterWithArgs ghcOpts (compiler dirname extensions modules)
   checkResult reject ghcErrors how howMany $ const $ return ()
   where
-    ghcOpts = ("-w":) $ map ("-Werror=" ++) warnings
+    ghcOpts = ("-w" :) $ map ("-Werror=" ++) warnings
 
 matchTemplate
   :: Monad m
@@ -898,7 +991,7 @@ matchTemplate reject config context exts template submission submissionAST =
     Fail loc -> mapM_ (rejectMatch rejectWithHint config context template submission) loc
       where
         rejectWithHint = rejectWithMessage reject rejectHint
-    Ok ()    -> return ()
+    Ok () -> return ()
     Continue -> error "shouldn't occur here"
 
 catchSampleSolutionClone
@@ -911,12 +1004,13 @@ catchSampleSolutionClone
   -> m Bool
 catchSampleSolutionClone reject displayMessage exts sample submission =
   runMatchTestOn reject exts sample submission $ \case
-    Fail loc | any missingOrDifferent loc
-      -> pure False
+    Fail loc
+      | any missingOrDifferent loc ->
+          pure False
     _ -> displayMessage >> pure True
   where
     missingOrDifferent (SrcSpanInfo _ OnlySubmission _) = False
-    missingOrDifferent _                                = True
+    missingOrDifferent _ = True
 
 runMatchTestOn
   :: Monad m
@@ -927,9 +1021,11 @@ runMatchTestOn
   -> (Result () -> m b)
   -> m b
 runMatchTestOn reject exts rawTemplate submission whatToDo = do
-  template  <- parse reject exts rawTemplate
+  template <- parse reject exts rawTemplate
   case Match.test template submission of
-    Continue -> reject [SI.i|Haskell.Template.Central.matchTemplate:
+    Continue ->
+      reject
+        [SI.i|Haskell.Template.Central.matchTemplate:
 #{informTutorMessage}|]
     otherResult -> whatToDo otherResult
 
@@ -943,8 +1039,8 @@ handleCounts reject runResult = do
   case result of
     (Counts {errors = 0, failures = 0}, _) -> pure ()
     (Counts {failures = 0}, f) -> do
-      reject $ vcat [ "Some error(s) occurred before fully testing the submission:", empty, string (f "") ]
-      -- e.g. quickcheck timeout errors
+      reject $ vcat ["Some error(s) occurred before fully testing the submission:", empty, string (f "")]
+    -- e.g. quickcheck timeout errors
     (_, f) -> reject (string (f ""))
 
 checkResult
@@ -957,22 +1053,33 @@ checkResult
   -> m ()
 checkResult reject result handleError mErrorLimit handleResult = case result of
   Right result' -> handleResult result'
-  Left (WontCompile msgs) -> handleError $ string
-    $ intercalate "\n" $ amount
-      $ map (enhanceErrorMsgWithAdditionalInfos . editFeedback . formatHyperlinks) $ filterWerrors msgs
-  Left err -> reject $
-    vcat [notifyLecturerHint,
-          nest 4 $ string $ show err]
+  Left (WontCompile msgs) ->
+    handleError
+      $ string
+      $ intercalate "\n"
+      $ amount
+      $ map (enhanceErrorMsgWithAdditionalInfos . editFeedback . formatHyperlinks)
+      $ filterWerrors msgs
+  Left err ->
+    reject $
+      vcat
+        [ notifyLecturerHint
+        , nest 4 $ string $ show err
+        ]
   where
     amount = maybe id genericTake mErrorLimit
-    filterWerrors xs = nubOrd
-      -- 'nubOrd' is used only because hint provides duplicates for each error:
-      -- issue filed at: https://github.com/haskell-hint/hint/issues/83
-      [x | GhcError x <- xs
-         , x /= "<no location info>: error: \nFailing due to -Werror."]
+    filterWerrors xs =
+      nubOrd
+        -- 'nubOrd' is used only because hint provides duplicates for each error:
+        -- issue filed at: https://github.com/haskell-hint/hint/issues/83
+        [ x
+        | GhcError x <- xs
+        , x /= "<no location info>: error: \nFailing due to -Werror."
+        ]
     -- This fixes the broken formatting of terminal hyperlinks in an error message
-    formatHyperlinks = sub
-      [re|(?x)
+    formatHyperlinks =
+      sub
+        [re|(?x)
         \[
         \x1b]8;;
         (https?://[\w\.-]+(?:/[\w-]*)*/?)
@@ -982,29 +1089,29 @@ checkResult reject result handleError mErrorLimit handleResult = case result of
         \x1b\\
         \]
       |]
-      (\case
-          -- only keep the capture group (valid link) and discard rest of the match
-          (link:_) -> "[" ++ link ++ "]";
-          []       -> []
-      )
+        ( \case
+            -- only keep the capture group (valid link) and discard rest of the match
+            (link : _) -> "[" ++ link ++ "]"
+            [] -> []
+        )
 
 notifyLecturerHint :: Doc
-notifyLecturerHint = vcat
-  [ "An unexpected error occurred.",
-    "This is usually not caused by a fault within your submission.",
-    "Please contact your lecturers, providing the following error message:"
-  ]
+notifyLecturerHint =
+  vcat
+    [ "An unexpected error occurred."
+    , "This is usually not caused by a fault within your submission."
+    , "Please contact your lecturers, providing the following error message:"
+    ]
 
 enhanceErrorMsgWithAdditionalInfos :: String -> String
 enhanceErrorMsgWithAdditionalInfos errorMsg
-  | errorMsg =~ [re|(?s)Conflicting definition.*In an equation|]
-    = errorMsg
-      ++ "    • Are you using pattern-matching with a pattern containing a variable with multiple occurrences?\n"
-  | errorMsg =~
-    [re|(?s)Couldn't match expected type .Bool. with actual type .\[[^\]]+\].*In a stmt of a list comprehension|]
-    = errorMsg ++ "    • Are you trying to use '|' as a list constructor instead of ':'?\n"
+  | errorMsg =~ [re|(?s)Conflicting definition.*In an equation|] =
+      errorMsg
+        ++ "    • Are you using pattern-matching with a pattern containing a variable with multiple occurrences?\n"
+  | errorMsg
+      =~ [re|(?s)Couldn't match expected type .Bool. with actual type .\[[^\]]+\].*In a stmt of a list comprehension|] =
+      errorMsg ++ "    • Are you trying to use '|' as a list constructor instead of ':'?\n"
   | otherwise = errorMsg
-
 
 interpreter
   :: MonadInterpreter m
@@ -1043,8 +1150,10 @@ parse
 parse reject' exts' m = case E.readExtensions m of
   Nothing -> reject' "cannot parse LANGUAGE pragmas at top of file"
   Just (_, exts) ->
-    let parseMode = P.defaultParseMode
-                    { P.extensions = exts ++ exts' }
+    let parseMode =
+          P.defaultParseMode {
+            P.extensions = exts ++ exts'
+            }
     in case P.parseModuleWithMode parseMode m of
          P.ParseOk a -> return a
          P.ParseFailed loc _ ->
@@ -1052,12 +1161,16 @@ parse reject' exts' m = case E.readExtensions m of
 
 rejectParse :: (Doc -> t) -> String -> E.SrcLoc -> t
 rejectParse reject' m loc =
-  let (lPre, _) = splitAt (E.srcLine loc) $ lines m
-      lPre'     = takeEnd 3 lPre
-      tag       = replicate (E.srcColumn loc - 1) '.' ++ "^"
-  in reject' $ vcat
-       ["Syntax error (your submission is no Haskell program):",
-        bloc $ lPre' ++ [tag]]
+  let
+    (lPre, _) = splitAt (E.srcLine loc) $ lines m
+    lPre' = takeEnd 3 lPre
+    tag = replicate (E.srcColumn loc - 1) '.' ++ "^"
+  in
+    reject' $
+      vcat
+        [ "Syntax error (your submission is no Haskell program):"
+        , bloc $ lPre' ++ [tag]
+        ]
 
 rejectMatch
   :: Applicative m
@@ -1070,64 +1183,84 @@ rejectMatch
   -> m ()
 rejectMatch reject config context i b l = case l of
   SrcSpanInfoPair w sp1 sp2 ->
-    unless (allowedOperation w allowModifying) $ reject $ vcat
-      ["Your submission does not fit the template:" , empty,
-       "Template:"   , bloc $ highlight_ssi sp1 context i,
-       "Submission:" , bloc $ highlight_ssi sp2 context b]
+    unless (allowedOperation w allowModifying)
+      $ reject
+      $ vcat
+        [ "Your submission does not fit the template:"
+        , empty
+        , "Template:"
+        , bloc $ highlight_ssi sp1 context i
+        , "Submission:"
+        , bloc $ highlight_ssi sp2 context b
+        ]
   SrcSpanInfo w OnlyTemplate sp ->
-    unless (allowedOperation w allowRemoving) $ reject $ vcat
-      ["Missing within your submission:",
-       "Template:",
-       bloc $ highlight_ssi sp context i]
+    unless (allowedOperation w allowRemoving)
+      $ reject
+      $ vcat
+        [ "Missing within your submission:"
+        , "Template:"
+        , bloc $ highlight_ssi sp context i
+        ]
   SrcSpanInfo w OnlySubmission sp ->
-    unless (allowedOperation w allowAdding) $ reject $ vcat
-      ["Only within your submission (but not within the template):",
-       bloc $ highlight_ssi sp context b]
+    unless (allowedOperation w allowAdding)
+      $ reject
+      $ vcat
+        [ "Only within your submission (but not within the template):"
+        , bloc $ highlight_ssi sp context b
+        ]
   where
-    allowedOperation what conf = what `notElem` preventChangeTo
-      && runIdentity (conf config)
+    allowedOperation what conf =
+      what `notElem` preventChangeTo
+        && runIdentity (conf config)
     preventChangeTo = [CompleteModule, HeadOfModule, ModuleImport, Pragma]
 
 bloc :: [String] -> Doc
 bloc codeLines =
   let dash = string $ '+' : replicate 30 '-'
-  in  vcat [ dash, vcat $ map (string . ("| " ++)) codeLines, dash ]
+  in vcat [dash, vcat $ map (string . ("| " ++)) codeLines, dash]
 
 splitConfigAndModules
   :: Monad m
   => (forall a. Doc -> m a)
-  -> String -> m (SolutionConfigOpt, [String])
+  -> String
+  -> m (SolutionConfigOpt, [String])
 splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
-  configJson:rawModules ->
-    either (reject . string . ("Error while parsing config:\n" <>) . show)
-         (return . (,rawModules))
-         (decodeEither' $ BS.pack configJson)
+  configJson : rawModules ->
+    either
+      (reject . string . ("Error while parsing config:\n" <>) . show)
+      (return . (,rawModules))
+      (decodeEither' $ BS.pack configJson)
   _ -> error "Failed to split task config (invalid config)"
 
 addDefaults :: Monad m => (forall a. Doc -> m a) -> SolutionConfigOpt -> m SolutionConfig
-addDefaults reject f = maybe
-  (reject "There is a required configuration parameter missing.")
-  return
-  $ toMaybeSolutionConfig $ combineConfigs f defaultSolutionConfig
+addDefaults reject f =
+  maybe
+    (reject "There is a required configuration parameter missing.")
+    return
+    $ toMaybeSolutionConfig
+    $ combineConfigs f defaultSolutionConfig
 
 splitModules :: Bool -> String -> [String]
-splitModules dropFirst = map unlines
-  . (if dropFirst then drop 1 else id)
-  . splitBy (isPrefixOf "---")
-  . lines
+splitModules dropFirst =
+  map unlines
+    . (if dropFirst then drop 1 else id)
+    . splitBy (isPrefixOf "---")
+    . lines
 
 splitBy :: (t -> Bool) -> [t] -> [[t]]
 splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
   where
-   dropOdd [] = []
-   dropOdd [x] = [x]
-   dropOdd (x:_:xs) = x:dropOdd xs
+    dropOdd [] = []
+    dropOdd [x] = [x]
+    dropOdd (x : _ : xs) = x : dropOdd xs
 
 unsafeTemplateSegment :: String -> String
 unsafeTemplateSegment task = either id id $ do
-  let (config, modules) = fromMaybe (defaultSolutionConfig, []) $
+  let
+    (config, modules) =
+      fromMaybe (defaultSolutionConfig, []) $
         splitConfigAndModules (const Nothing) task
-      exts = maybe [] (runIdentity . configLanguageExtensions) $ addDefaults (const Nothing) config
+    exts = maybe [] (runIdentity . configLanguageExtensions) $ addDefaults (const Nothing) config
   snd . fst <$> nameModules Left exts modules
 
 nameModules
@@ -1138,10 +1271,10 @@ nameModules
   -> m ((String, String), [(String, String)])
 nameModules reject exts modules =
   case withNames exts modules of
-    P.ParseFailed _   msg  ->
+    P.ParseFailed _ msg ->
       reject $ "Please contact a tutor sending the following error report:\n" <> msg
     P.ParseOk [] -> reject "No modules"
-    P.ParseOk (m:ms) -> return (m,ms)
+    P.ParseOk (m : ms) -> return (m, ms)
 
 withNames :: [E.Extension] -> [String] -> P.ParseResult [(String, String)]
 withNames exts mods =
@@ -1150,7 +1283,7 @@ withNames exts mods =
 moduleName :: E.Module l -> String
 moduleName (E.Module _ (Just (E.ModuleHead _ (E.ModuleName _ n) _ _)) _ _ _) = n
 moduleName (E.Module _ Nothing _ _ _) = "Main"
-moduleName _                          = error "unsupported module type"
+moduleName _ = error "unsupported module type"
 
 processConfig
   :: Monad m
@@ -1160,22 +1293,22 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (SolutionConfig, (String,String), [(String,String)])
+  -> m (SolutionConfig, (String, String), [(String, String)])
 processConfig reject inform rawConfig = do
   (config, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Parsed the following setting options:\n" ++ show config
   completedConfig <- addDefaults reject config
   inform $ string $ "Completed configuration to:\n" ++ show completedConfig
   let exts = runIdentity $ configLanguageExtensions completedConfig
-  ((m,s), ms) <- nameModules (reject . string) exts modules
-  return (completedConfig, (m,s), ms)
+  ((m, s), ms) <- nameModules (reject . string) exts modules
+  return (completedConfig, (m, s), ms)
 
 checkUnsafe :: Monad m => (forall a. Doc -> m a) -> String -> m ()
-checkUnsafe reject rawFile =  do
-  when ("System.IO.Unsafe" `isInfixOf` rawFile)
-    $ reject "wants to use System.IO.Unsafe"
-  when ("unsafePerformIO"  `isInfixOf` rawFile)
-    $ reject "wants to use unsafePerformIO"
+checkUnsafe reject rawFile = do
+  when ("System.IO.Unsafe" `isInfixOf` rawFile) $
+    reject "wants to use System.IO.Unsafe"
+  when ("unsafePerformIO" `isInfixOf` rawFile) $
+    reject "wants to use unsafePerformIO"
 
 informTutorMessage :: String
 informTutorMessage =
@@ -1191,29 +1324,35 @@ writeModules
   -> [Char]
   -> m ([String], String)
 writeModules (moduleName', submission) others dirname = do
-  files <- liftIO $ ((moduleName', submission) : others)
-    `forM` \(mName, contents) -> do
-    let fname = dirname </> mName <.> "hs"
-    strictWriteFile fname contents
-    return fname
-  let existingModules = map takeBaseName
+  files <-
+    liftIO $
+      ((moduleName', submission) : others)
+        `forM` \(mName, contents) -> do
+          let fname = dirname </> mName <.> "hs"
+          strictWriteFile fname contents
+          return fname
+  let
+    existingModules =
+      map takeBaseName
         $ filter ((".hs" ==) . takeExtension)
-        $ filter (`notElem` [".",".."]) files
-      modules = ["Test"] `union` existingModules
-      submissionFile = dirname </> (moduleName' <.> "hs")
+        $ filter (`notElem` [".", ".."]) files
+    modules = ["Test"] `union` existingModules
+    submissionFile = dirname </> (moduleName' <.> "hs")
   liftIO $ do
-    unless ("Test" `elem` existingModules) $
-      strictWriteFile (dirname </> "Test" <.> "hs") $ testModule moduleName'
+    unless ("Test" `elem` existingModules)
+      $ strictWriteFile (dirname </> "Test" <.> "hs")
+      $ testModule moduleName'
     strictWriteFile (dirname </> "TestHelper" <.> "hs") testHelperContents
-    strictWriteFile (dirname </> "TestHarness" <.> "hs")
-      $ testHarnessFor submissionFile
+    strictWriteFile (dirname </> "TestHarness" <.> "hs") $
+      testHarnessFor submissionFile
   pure (modules, submissionFile)
   where
     testHarnessFor file =
       let quoted xs = '"' : xs ++ "\""
       in replace (quoted "Submission.hs") (quoted file) testHarnessContents
     testModule :: String -> String
-    testModule s = [SI.i|module Test (test) where
+    testModule s =
+      [SI.i|module Test (test) where
 import qualified #{s} (test)
 test = #{s}.test|]
 
@@ -1229,68 +1368,65 @@ testPhases
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
 testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
-  [
-    do
-    -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
-    ast <- lift (parse reject exts submission)
+  [ do
+      -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
+      ast <- lift (parse reject exts submission)
 
-    put (ast, Nothing)
-  ,
-    -- Reject on task template violations according to settings (modifying, adding, deleting).
+      put (ast, Nothing)
+  , -- Reject on task template violations according to settings (modifying, adding, deleting).
     gets fst >>= (lift . matchTemplate reject config 2 exts template submission)
-  ,
-    lift $
-    do
-    -- Reject if submission does not compile with provided hidden modules,
-    -- but without Test module.
-    compilation <- liftIO $ unsafeRunInterpreterWithArgs
-      -- disable default warnings (bleed into error report if code doesn't compile)
-      ["-w"]
-      (compiler dirname exts noTest)
-    checkResult reject compilation reject Nothing $ const $ return ()
+  , lift $
+      do
+        -- Reject if submission does not compile with provided hidden modules,
+        -- but without Test module.
+        compilation <-
+          liftIO $
+            unsafeRunInterpreterWithArgs
+              -- disable default warnings (bleed into error report if code doesn't compile)
+              ["-w"]
+              (compiler dirname exts noTest)
+        checkResult reject compilation reject Nothing $ const $ return ()
 
-    -- Reject if submission does not compile with provided hidden modules.
-    -- This only runs when allowModifying is set to True in the config
-    -- and displays a custom message telling students not to change type signatures.
-    when (runIdentity allowModifying) $ do
-      compilationWithTests <- liftIO $ runInterpreter $
-        compiler dirname exts modules
-      checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
-  ,
-    -- Reject if GHC warnings configured as errors are triggered by submission.
+        -- Reject if submission does not compile with provided hidden modules.
+        -- This only runs when allowModifying is set to True in the config
+        -- and displays a custom message telling students not to change type signatures.
+        when (runIdentity allowModifying) $ do
+          compilationWithTests <-
+            liftIO
+              $ runInterpreter
+              $ compiler dirname exts modules
+          checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
+  , -- Reject if GHC warnings configured as errors are triggered by submission.
     lift $ compileAndCheck rejectWithHint (runIdentity configGhcErrors)
-  ,
-    do
-    -- Reject if HLint warnings configured as errors are triggered by submission.
-    lift $ void $ hlintFeedback rejectWithHint (runIdentity configHlintErrors)
+  , do
+      -- Reject if HLint warnings configured as errors are triggered by submission.
+      lift $ void $ hlintFeedback rejectWithHint (runIdentity configHlintErrors)
 
-    -- Reject if checks on maybe values encounter a hit and were configured to reject.
-    when (maybeDetectionStatus == Reject) $
-      getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
+      -- Reject if checks on maybe values encounter a hit and were configured to reject.
+      when (maybeDetectionStatus == Reject) $
+        getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
-    -- Reject if checks on guards return findings.
-    when (guardDetectionStatus == Reject) $
-      getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
-  ,
-    lift $ do
-    -- Reject if test suite fails for submission.
-    result <- liftIO $ runInterpreter (interpreter dirname exts modules)
-    checkResult reject result reject Nothing $ handleCounts reject
-  ,
-    do
-    -- Displays GHC warnings configured as non-errors triggered by submission.
-    lift $ compileAndCheck inform (runIdentity configGhcWarnings)
+      -- Reject if checks on guards return findings.
+      when (guardDetectionStatus == Reject) $
+        getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
+  , lift $ do
+      -- Reject if test suite fails for submission.
+      result <- liftIO $ runInterpreter (interpreter dirname exts modules)
+      checkResult reject result reject Nothing $ handleCounts reject
+  , do
+      -- Displays GHC warnings configured as non-errors triggered by submission.
+      lift $ compileAndCheck inform (runIdentity configGhcWarnings)
 
-    -- Displays HLint suggestions configured as non-errors triggered by submission.
-    lift $ void $ hlintFeedback inform (runIdentity configHlintSuggestions)
+      -- Displays HLint suggestions configured as non-errors triggered by submission.
+      lift $ void $ hlintFeedback inform (runIdentity configHlintSuggestions)
 
-    -- Display suggestions involving checks on maybe values if configured as hints.
-    when (maybeDetectionStatus == Hint) $
-      getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
+      -- Display suggestions involving checks on maybe values if configured as hints.
+      when (maybeDetectionStatus == Hint) $
+        getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
-    -- Display findings from guard checks.
-    when (guardDetectionStatus == Hint) $
-      getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
+      -- Display findings from guard checks.
+      when (guardDetectionStatus == Hint) $
+        getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
   ]
   where
     maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
@@ -1310,7 +1446,11 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 
     rejectWithHint = rejectWithMessage reject rejectHint
 
-    signatureError = const $ rejectWithHint $ string [SI.iii|
+    signatureError =
+      const
+        $ rejectWithHint
+        $ string
+          [SI.iii|
       Your code is not compatible with the test suite.
       Please do adhere to type requirements expressed in the given code template.
       |]
@@ -1322,8 +1462,9 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
         Nothing ->
           case ast of
             E.Module l mHead pragmas imports decls -> do
-              let newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) : pragmas
-                  ast' = E.Module l mHead newPragmas imports decls
+              let
+                newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) : pragmas
+                ast' = E.Module l mHead newPragmas imports decls
 
               baseEnv <- liftIO loadBase
               let annotatedAST = annotate baseEnv ast'
@@ -1334,22 +1475,26 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
 checkLineLength :: Applicative m => (forall a. Doc -> m a) -> String -> Natural -> m ()
 checkLineLength reject code maxLength = case hasLonger of
   [] -> pure ()
-  xs -> rejectWithHint $ separated
-    [ "Your submission contains overlong lines:"
-    , separated xs
-    , "The maximum line length allowed is" <+> string (show maxLength) <> "."
-    ]
+  xs ->
+    rejectWithHint $
+      separated
+        [ "Your submission contains overlong lines:"
+        , separated xs
+        , "The maximum line length allowed is" <+> string (show maxLength) <> "."
+        ]
   where
     codeLines = lines code
     hasLonger =
       [ format i l lineLength
-      | (i, l) <- zip [1..] codeLines
+      | (i, l) <- zip [1 ..] codeLines
       , let lineLength = length l
       , fromIntegral lineLength > maxLength
       ]
-    format i l lineLength = nest 2 $ vcat
-      [ "Line" <+> int i <+> "(length" <+> int lineLength <> "):"
-      , string l
-      ]
+    format i l lineLength =
+      nest 2 $
+        vcat
+          [ "Line" <+> int i <+> "(length" <+> int lineLength <> "):"
+          , string l
+          ]
     separated = vcat . punctuate linebreak
     rejectWithHint = rejectWithMessage reject rejectHint
