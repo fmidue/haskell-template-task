@@ -370,7 +370,8 @@ combineCaseOfWithMaybeConfigs x y =
     status = status x <|> status y
     , -- automatically ignore default values when status was explicitly set to ignore
       offerReplacement = offerReplacement x <|> (if status x == Just Ignore then Just False else offerReplacement y)
-    , additionalMessage = additionalMessage x <|> (if status x == Just Ignore then Just Nothing else additionalMessage y)
+    , additionalMessage =
+        additionalMessage x <|> (if status x == Just Ignore then Just Nothing else additionalMessage y)
     }
 
 data FSolutionConfig m = SolutionConfig {
