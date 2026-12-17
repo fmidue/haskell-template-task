@@ -338,6 +338,7 @@ gzipWithM' f x y = case gmapAccumM' perkid funs y of
                     _       -> error "gzipWithM"
  where
   perkid (a:as) d = (as, unGM a d)
+  perkid _ _ = error "gzipWithM"
   funs = gmapQ (\k -> GM (f k)) x
 
 -- | gmapM with accumulation
