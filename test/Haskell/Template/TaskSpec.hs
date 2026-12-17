@@ -277,7 +277,9 @@ hlintIO config@SolutionConfig{..} content display selectHints = do
   where
     repackStrings x =
       let xs = filterWarnings $ lines x
-      in if null xs then x else head xs
+      in case xs of
+           []    -> x
+           y : _ -> y
     filterWarnings = filter (not . null) . fmap compactWarnings
     compactWarnings s@('W':'a':'r':'n':'i':'n':'g':':':_) = firstLineOf s
     compactWarnings (_:ys) = compactWarnings ys
