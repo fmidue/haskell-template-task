@@ -184,13 +184,14 @@ spec = do
       r :: [a] -> [a]
       r (x:xs) = [x|xs]
       |]
-    withCloneMessage = toCode cloneMessageSetting $ program : tests : remaining
-    (_ : program : tests : remaining) =
-      map unlines $ split ("---" `isPrefixOf`) $ lines baseConfigString
+    baseConfigSections = split ("---" `isPrefixOf`) $ lines baseConfigString
+    withCloneMessage = toCode cloneMessageSetting $ map unlines $ drop 1 baseConfigSections
     withSyntaxCheck withReverse = unlines $ intercalate ["-------"] $
-      let (config : program : _ : remaining) =
-            split ("---" `isPrefixOf`) $ lines baseConfigString
-      in config : program : [syntaxCheck withReverse] : remaining
+      take 2 baseConfigSections
+        ++ [syntaxCheck withReverse] : drop 3 baseConfigSections
+    tests = case drop 2 baseConfigSections of
+      t:_ -> unlines t
+      _ -> error "should not occur"
     syntaxCheck :: Bool -> String
     syntaxCheck withReverse = [SI.__i|
       module Test (test) where
@@ -277,7 +278,9 @@ hlintIO config@SolutionConfig{..} content display selectHints = do
   where
     repackStrings x =
       let xs = filterWarnings $ lines x
-      in if null xs then x else head xs
+      in case xs of
+           []    -> x
+           y : _ -> y
     filterWarnings = filter (not . null) . fmap compactWarnings
     compactWarnings s@('W':'a':'r':'n':'i':'n':'g':':':_) = firstLineOf s
     compactWarnings (_:ys) = compactWarnings ys

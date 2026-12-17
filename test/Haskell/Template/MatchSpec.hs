@@ -54,11 +54,11 @@ spec =
       getComment withAdding modUndefined modUndefined
       `shouldBe` Right []
     it "rejects code where types are changed" $
-      head <$> getComment withAdding modUndefinedParameter modUndefined
-      `shouldBe` Right (Mismatch ["foo :: Bool -> Int"
+      take 1 <$> getComment withAdding modUndefinedParameter modUndefined
+      `shouldBe` Right [Mismatch ["foo :: Bool -> Int"
                                  ,"       ^^^^^^^^^^^"
                                  ,"foo :: Int"
-                                 ,"       ^^^"])
+                                 ,"       ^^^"]]
     it "rejects code where parameters are removed" $
       getComment withAdding modUndefinedParameter modUndefinedFunction
       `shouldBe` Right [Missing ["foo t = undefined"
@@ -93,9 +93,9 @@ spec =
       `shouldBe` Right [Missing ["main :: IO ()"
                                 ,"^^^^^^^^^^^^^"]]
     it "rejects adding code if wanted" $
-      head <$> getComment noEdits modUndefined modAdd
-      `shouldBe` Right (Additional ["helper :: Int"
-                                   ,"^^^^^^^^^^^^^"])
+      take 1 <$> getComment noEdits modUndefined modAdd
+      `shouldBe` Right [Additional ["helper :: Int"
+                                   ,"^^^^^^^^^^^^^"]]
     it "rejects code where the module header is modified" $
       getComment withAdding modUndefined modHeader
       `shouldBe` Right [Additional ["module Main where"

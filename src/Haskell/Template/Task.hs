@@ -9,6 +9,7 @@
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TupleSections #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# OPTIONS_GHC -Wno-orphans #-}
 module Haskell.Template.Task (
   FSolutionConfig (..),
   SolutionConfig,
@@ -49,7 +50,7 @@ import qualified Haskell.Template.Match as Match (test)
 
 import Control.Applicative              ((<|>))
 import Control.Monad                    (forM, guard, unless, void, when)
-import Control.Monad.Extra              ((&&^), whenJust)
+import Control.Monad.Extra              ((&&^))
 import Control.Monad.IO.Class           (MonadIO)
 import Control.Monad.State.Strict       (StateT (..), evalStateT, get, gets, put, execStateT)
 import Control.Monad.Trans.Class        (MonadTrans (..))
@@ -61,12 +62,11 @@ import Data.List
    )
 import Data.List.Extra
   (genericTake, nubOrd, replace, takeEnd, takeWhileEnd)
-import Data.Maybe                       (fromJust, fromMaybe, isJust, mapMaybe)
+import Data.Maybe                       (fromMaybe, isJust, mapMaybe)
 import qualified Data.Text as T         (pack, unpack)
 import Data.Text.Lazy                   (pack)
-import Data.Typeable                    (Typeable)
 import Data.Yaml
-  (FromJSON (..), ParseException, ToJSON (..), decodeEither')
+  (FromJSON (..), ToJSON (..), decodeEither')
 import Data.Yaml.Pretty
   (defConfig, encodePretty, setConfCompare)
 import GHC.Generics                     (Generic (..))
@@ -74,7 +74,7 @@ import Language.Haskell.HLint           (hlint)
 import Language.Haskell.Interpreter
   (GhcError (..), InterpreterError (..), MonadInterpreter, OptionVal (..),
    Extension(UnknownExtension), as, installedModulesInScope, interpret, languageExtensions, liftIO,
-   loadModules, reset, runInterpreter, set, setImports, setTopLevelModules, searchPath)
+   loadModules, reset, runInterpreter, set, setImports, searchPath)
 import Language.Haskell.Interpreter.Unsafe
   (unsafeRunInterpreterWithArgs)
 import Numeric.Natural                  (Natural)
@@ -559,7 +559,7 @@ check
   -> m ()
 check reject inform path i = do
   checkUnsafe reject i
-  (config@SolutionConfig{..}, (m,s), ms) <- processConfig reject inform i
+  (SolutionConfig{..}, (m,s), ms) <- processConfig reject inform i
 
   let maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
   case runIdentity $ status maybeDetectionConfig of
@@ -899,6 +899,7 @@ matchTemplate reject config context exts template submission submissionAST =
       where
         rejectWithHint = rejectWithMessage reject rejectHint
     Ok ()    -> return ()
+    Continue -> error "shouldn't occur here"
 
 catchSampleSolutionClone
   :: Monad m
@@ -931,8 +932,6 @@ runMatchTestOn reject exts rawTemplate submission whatToDo = do
     Continue -> reject [SI.i|Haskell.Template.Central.matchTemplate:
 #{informTutorMessage}|]
     otherResult -> whatToDo otherResult
-
-deriving instance Typeable Counts
 
 handleCounts
   :: MonadIO m
@@ -1098,14 +1097,12 @@ splitConfigAndModules
   :: Monad m
   => (forall a. Doc -> m a)
   -> String -> m (SolutionConfigOpt, [String])
-splitConfigAndModules reject configAndModules =
-  either (reject . string . ("Error while parsing config:\n" <>) . show)
+splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
+  configJson:rawModules ->
+    either (reject . string . ("Error while parsing config:\n" <>) . show)
          (return . (,rawModules))
-         eConfig
-  where
-    configJson:rawModules = splitModules False configAndModules
-    eConfig :: Either ParseException SolutionConfigOpt
-    eConfig = decodeEither' $ BS.pack configJson
+         (decodeEither' $ BS.pack configJson)
+  _ -> error "Failed to split task config (invalid config)"
 
 addDefaults :: Monad m => (forall a. Doc -> m a) -> SolutionConfigOpt -> m SolutionConfig
 addDefaults reject f = maybe

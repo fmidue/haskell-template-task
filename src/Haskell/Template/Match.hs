@@ -335,9 +335,10 @@ test m1 m2 =
 gzipWithM' :: Monad m => GenericQ (GenericM m) -> GenericQ (GenericM m)
 gzipWithM' f x y = case gmapAccumM' perkid funs y of
                     ([], c) -> c
-                    _       -> error "gzipWithM"
+                    _       -> error "gzipWithM'"
  where
   perkid (a:as) d = (as, unGM a d)
+  perkid _ _ = error "gzipWithM'"
   funs = gmapQ (\k -> GM (f k)) x
 
 -- | gmapM with accumulation
