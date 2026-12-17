@@ -932,8 +932,6 @@ runMatchTestOn reject exts rawTemplate submission whatToDo = do
 #{informTutorMessage}|]
     otherResult -> whatToDo otherResult
 
-deriving instance Typeable Counts
-
 handleCounts
   :: MonadIO m
   => (forall a. Doc -> m a)
