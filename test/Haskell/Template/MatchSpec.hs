@@ -11,56 +11,37 @@ import Haskell.Template.Task (matchTemplate, parse, rejectMatch)
 import Control.Monad.State.Lazy (State, execState, modify)
 import Data.Either (isLeft)
 import Data.List (isInfixOf, isPrefixOf)
-import Data.Maybe (fromJust)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
-  FCaseOfWithMaybeConfig (..),
-  FSolutionConfig (..),
-  SolutionConfig,
-  SolutionConfigOpt,
+  CaseOfWithMaybeConfig (..),
+  CodeAnalysisConfig (..),
+  FeedbackConfig (..),
+  SolutionConfig (..),
   Status (..),
+  TemplateConfig (..),
   defaultSolutionConfig,
-  toMaybeSolutionConfig,
  )
 import Test.Hspec
 
-withAll :: SolutionConfig
-withAll =
-  fromJust $
-    toMaybeSolutionConfig
-      ( defaultSolutionConfig {
-          allowModifying = Just True
-          , allowRemoving = Just True
-          }
-      )
+withAll :: TemplateConfig
+withAll = (templateConfig defaultSolutionConfig) {allowModifying = True, allowRemoving = True}
 
-completedDefaultSolutionConfig :: SolutionConfigOpt
+completedDefaultSolutionConfig :: SolutionConfig
 completedDefaultSolutionConfig =
   defaultSolutionConfig {
-    addRunButton = Just False
-    , configGhcErrors = Just []
-    , configGhcWarnings = Just []
-    , configHlintErrors = Just []
-    , configHlintSuggestions = Just []
-    , detectOpportunitiesToUseCaseOfWithMaybe =
-        Just $
-          CaseOfWithMaybeConfig {
-            status = Just Hint
-            , offerReplacement = Just True
-            , additionalMessage = Just Nothing
-            }
-    , detectOpportunitiesToSimplifyGuards = Just Hint
-    , rigorousValidation = Just True
+    codeAnalysisConfig =
+      (codeAnalysisConfig defaultSolutionConfig) {
+        detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing
+        , detectOpportunitiesToSimplifyGuards = Hint
+        }
+    , feedbackConfig = (feedbackConfig defaultSolutionConfig) {rigorousValidation = True}
     }
 
-withAdding :: SolutionConfig
-withAdding = fromJust $ toMaybeSolutionConfig completedDefaultSolutionConfig
+withAdding :: TemplateConfig
+withAdding = templateConfig completedDefaultSolutionConfig
 
-noEdits :: SolutionConfig
-noEdits =
-  fromJust $
-    toMaybeSolutionConfig
-      (completedDefaultSolutionConfig {allowAdding = Just False})
+noEdits :: TemplateConfig
+noEdits = (templateConfig completedDefaultSolutionConfig) {allowAdding = False}
 
 spec :: Spec
 spec =
@@ -206,7 +187,7 @@ retrieve :: State [a] b -> [a]
 retrieve = reverse . flip execState []
 
 getComment
-  :: SolutionConfig
+  :: TemplateConfig
   -> String
   -> String
   -> Either String [MatchKind [String]]

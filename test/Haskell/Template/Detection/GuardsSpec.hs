@@ -8,15 +8,16 @@ import Data.List (intercalate, isInfixOf)
 import Data.List.NonEmpty (toList)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (
-  FSolutionConfig (..),
-  SolutionConfigOpt,
+  CodeAnalysisConfig (..),
+  SolutionConfig (..),
   Status (..),
+  defaultSolutionConfig,
  )
 import Haskell.Template.Detection.Guards (
   Reason (..),
   detectRedundantGuardCondition,
  )
-import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
+import Haskell.Template.Helper (encodeConfig, evaluateGrade)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldReturn, shouldSatisfy)
@@ -30,12 +31,13 @@ detect code = case parse code of
     pure $ map (bimap prettyPrint (map (second (intercalate ", " . map prettyPrint . toList)) . toList)) redundant
   _ -> fail "failed to parse program"
 
-guardConfig :: Status -> SolutionConfigOpt
+guardConfig :: Status -> SolutionConfig
 guardConfig statusValue =
-  adjustedDefaultConfig {
-    detectOpportunitiesToSimplifyGuards =
-      Just statusValue
-    }
+  let analysis = codeAnalysisConfig defaultSolutionConfig
+  in defaultSolutionConfig {
+       codeAnalysisConfig =
+         analysis {detectOpportunitiesToSimplifyGuards = statusValue}
+       }
 
 guardTaskConfig :: Status -> String
 guardTaskConfig statusValue =

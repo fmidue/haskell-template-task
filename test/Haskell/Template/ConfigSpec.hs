@@ -4,44 +4,32 @@
 module Haskell.Template.ConfigSpec where
 
 import Control.Exception (IOException, try)
-import Control.Monad.Identity (Identity (Identity))
-import Data.Aeson (ToJSON)
 import Data.Either (isRight)
 import Data.IORef (modifyIORef, newIORef, readIORef)
-import Data.List (isInfixOf, isPrefixOf)
-import Data.Text (unpack)
-import Data.Text.Encoding (decodeUtf8Lenient)
-import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
+import Data.List (isInfixOf)
 import Haskell.Template.Config (
-  FCaseOfWithMaybeConfig (..),
-  FSolutionConfig (..),
-  SolutionConfigOpt,
+  CaseOfWithMaybeConfig (..),
+  FeedbackConfig (..),
+  SolutionConfig (..),
   Status (..),
   defaultCode,
   defaultSolutionConfig,
   processConfig,
  )
+import Haskell.Template.Helper (encode)
 import Haskell.Template.Task (check)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 import Data.Either.Extra (mapLeft)
-import Data.Maybe (fromMaybe)
 import qualified Data.String.Interpolate as SI (i)
-import Haskell.Template.MatchSpec (completedDefaultSolutionConfig)
 
-adjustedDefaultConfig :: SolutionConfigOpt
+adjustedDefaultConfig :: SolutionConfig
 adjustedDefaultConfig =
-  completedDefaultSolutionConfig {
-    rigorousValidation = Just False
-    , detectOpportunitiesToUseCaseOfWithMaybe = Nothing
+  defaultSolutionConfig {
+    feedbackConfig =
+      (feedbackConfig defaultSolutionConfig) {rigorousValidation = False}
     }
-
-encode :: ToJSON a => a -> Maybe String -> String
-encode doc override = encodedConfig ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
-  where
-    encodedConfig = unpack $ decodeUtf8Lenient $ encodePretty (setConfCompare compare defConfig) doc
-    defaultCodeModules = unlines $ dropWhile (not . isPrefixOf "---") (lines defaultCode)
 
 evaluateCheck :: String -> IO (Either String (), [String])
 evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \dir -> do
@@ -61,7 +49,7 @@ spec = describe "Task config" $ do
     it "should have rigorousValidation enabled" $ do
       (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
 
-      rigorousValidation config `shouldBe` Identity True
+      rigorousValidation (feedbackConfig config) `shouldBe` True
     it "should provide a complete config whose sample solution passes grading without any findings" $ do
       result <- evaluateCheck defaultCode
 
@@ -69,118 +57,100 @@ spec = describe "Task config" $ do
   describe "detectOpportunitiesToUseCaseOfWithMaybe" $ do
     it "should reject config where status is not specified" $ do
       result <-
-        evaluateCheck
-          $ flip encode Nothing
-          $ adjustedDefaultConfig {
-            detectOpportunitiesToUseCaseOfWithMaybe = detectOpportunitiesToUseCaseOfWithMaybe defaultSolutionConfig
-            }
+        evaluateCheck $
+          encodeMaybeConfig "    {}\n"
 
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
         Left errorMsg -> "There is a required configuration parameter missing" `isInfixOf` errorMsg
     it "provides default values for 'offerReplacement' and 'additionalMessage'" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  status: Reject
-|]
+        evaluateCheck $
+          encodeMaybeConfig "    status: Reject\n"
 
-      let expectedConfig = CaseOfWithMaybeConfig (Identity Reject) (Identity True) (Identity Nothing)
+      let expectedConfig = CaseOfWithMaybeConfig Reject True Nothing
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
     it "should not allow to provide offerReplacement without setting status" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  offerReplacement: false
-|]
+        evaluateCheck $
+          encodeMaybeConfig "    offerReplacement: false\n"
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
         Left errorMsg -> "There is a required configuration parameter missing" `isInfixOf` errorMsg
     it "should not allow to provide additionalMessage without setting status" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  additionalMessage: "hello world"
-|]
+        evaluateCheck $
+          encodeMaybeConfig "    additionalMessage: \"hello world\"\n"
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
         Left errorMsg -> "There is a required configuration parameter missing" `isInfixOf` errorMsg
     it "should prefer explicit value over default" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  status: Reject
-  offerReplacement: false
+        evaluateCheck $
+          encodeMaybeConfig
+            [SI.i|    status: Reject
+    offerReplacement: false
 |]
 
-      let expectedConfig = CaseOfWithMaybeConfig (Identity Reject) (Identity False) (Identity Nothing)
+      let expectedConfig = CaseOfWithMaybeConfig Reject False Nothing
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
     it "should correctly handle explicit Ignore status without other overrides" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  status: Ignore
-|]
+        evaluateCheck $
+          encodeMaybeConfig "    status: Ignore\n"
 
-      let expectedConfig = CaseOfWithMaybeConfig (Identity Ignore) (Identity False) (Identity Nothing)
+      let expectedConfig = CaseOfWithMaybeConfig Ignore False Nothing
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
     it "should not allow to set offerReplacement to true when status is set to Ignore" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  status: Ignore
-  offerReplacement: true
+        evaluateCheck $
+          encodeMaybeConfig
+            [SI.i|    status: Ignore
+    offerReplacement: true
 |]
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
         Left errorMsg -> "Cannot set 'offerReplacement' to true when 'status' is 'Ignore'" `isInfixOf` errorMsg
     it "should not allow to provide an additionalMessage when status is set to Ignore" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  status: Ignore
-  additionalMessage: "hello world"
+        evaluateCheck $
+          encodeMaybeConfig
+            [SI.i|    status: Ignore
+    additionalMessage: "hello world"
 |]
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
         Left errorMsg -> "Cannot set an 'additionalMessage' when 'status' is 'Ignore'" `isInfixOf` errorMsg
     it "should reject config with misspelled field" $ do
       result <-
-        evaluateCheck
-          $ encode adjustedDefaultConfig
-          $ Just
-            [SI.i|
-detectOpportunitiesToUseCaseOfWithMaybe:
-  status: Hint
-  aditionalMessage: "hello world" \# no-spell-check
+        evaluateCheck $
+          encodeMaybeConfig
+            [SI.i|    status: Hint
+    aditionalMessage: "hello world" \# no-spell-check
 |]
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
-        Left errorMsg -> "unknown fields: [\\\"aditionalMessage\\\"]" `isInfixOf` errorMsg -- no-spell-check
+        Left errorMsg -> "Unknown or forbidden fields: aditionalMessage" `isInfixOf` errorMsg -- no-spell-check
+
+encodeMaybeConfig :: String -> String
+encodeMaybeConfig maybeFields =
+  encode adjustedDefaultConfig
+    $ Just
+    $ unlines
+      [ "codeAnalysisConfig:"
+      , "  ghcConfig:"
+      , "    errors: []"
+      , "    warnings: []"
+      , "  hlintConfig:"
+      , "    errors: []"
+      , "    suggestions: []"
+      , "  detectOpportunitiesToUseCaseOfWithMaybe:"
+      ]
+      ++ maybeFields
+      ++ "  detectOpportunitiesToSimplifyGuards: Hint\n"

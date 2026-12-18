@@ -4,12 +4,17 @@
 module Haskell.Template.Detection.MaybeSpec where
 
 -- jscpd:ignore-start
-import Control.Monad.Identity (Identity (..))
 import Data.Either (isRight)
 import Data.List (isInfixOf)
 import qualified Data.String.Interpolate as SI (i)
-import Haskell.Template.Config (FCaseOfWithMaybeConfig (..), FSolutionConfig (..), SolutionConfigOpt, Status (..))
-import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
+import Haskell.Template.Config (
+  CaseOfWithMaybeConfig (..),
+  CodeAnalysisConfig (..),
+  SolutionConfig (..),
+  Status (..),
+  defaultSolutionConfig,
+ )
+import Haskell.Template.Helper (encodeConfig, evaluateGrade)
 import Haskell.Template.Task (getMaybeFeedback, parse)
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import Language.Haskell.Names (annotate, loadBase)
@@ -47,19 +52,19 @@ test :: [Test]
 test = []
 |]
 
-maybeConfig :: Status -> SolutionConfigOpt
+maybeConfig :: Status -> SolutionConfig
 maybeConfig maybeStatus =
-  adjustedDefaultConfig {
-    detectOpportunitiesToUseCaseOfWithMaybe =
-      Just $
-        CaseOfWithMaybeConfig {
-          status = Just maybeStatus
-          , offerReplacement = Just $ case maybeStatus of
-              Ignore -> False
-              _ -> True
-          , additionalMessage = Just Nothing
-          }
-    }
+  let analysis = codeAnalysisConfig defaultSolutionConfig
+  in defaultSolutionConfig {
+       codeAnalysisConfig =
+         analysis {
+           detectOpportunitiesToUseCaseOfWithMaybe =
+             CaseOfWithMaybeConfig
+               maybeStatus
+               (maybeStatus /= Ignore)
+               Nothing
+           }
+       }
 
 maybeModule :: String -> String
 maybeModule testBody =
@@ -79,9 +84,9 @@ maybeCheckIO asError offerReplacement additionalMessage code = do
   codeAST <- parse (fail . show) [] code
   let config =
         CaseOfWithMaybeConfig {
-          status = Identity $ if asError then Reject else Hint
-          , offerReplacement = Identity offerReplacement
-          , additionalMessage = Identity additionalMessage
+          status = if asError then Reject else Hint
+          , offerReplacement = offerReplacement
+          , additionalMessage = additionalMessage
           }
   baseEnv <- loadBase
   getMaybeFeedback (pure . show) config (annotate baseEnv codeAST)
@@ -125,7 +130,7 @@ spec = do
         Right _ -> False
     it "respects default language extensions" $ do
       let settings =
-            encodeConfig ((maybeConfig Hint) {configLanguageExtensions = Just [DisableExtension ImplicitPrelude]})
+            encodeConfig ((maybeConfig Hint) {configLanguageExtensions = [DisableExtension ImplicitPrelude]})
       let taskConfig =
             [SI.i|#{settings}
 ---
