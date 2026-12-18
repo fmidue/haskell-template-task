@@ -14,13 +14,15 @@ import Data.Maybe (fromMaybe)
 import Data.Text (unpack)
 import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
-import Haskell.Template.Task (
+import Haskell.Template.Config (
   FCaseOfWithMaybeConfig (..),
   FSolutionConfig (..),
   SolutionConfigOpt,
   Status (..),
   defaultCode,
   defaultSolutionConfig,
+ )
+import Haskell.Template.Task (
   grade,
  )
 import System.IO.Temp (withSystemTempDirectory)

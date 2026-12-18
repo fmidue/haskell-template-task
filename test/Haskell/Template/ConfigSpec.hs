@@ -12,16 +12,16 @@ import Data.List (isInfixOf, isPrefixOf)
 import Data.Text (unpack)
 import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
-import Haskell.Template.Task (
+import Haskell.Template.Config (
   FCaseOfWithMaybeConfig (..),
   FSolutionConfig (..),
   SolutionConfigOpt,
   Status (..),
-  check,
   defaultCode,
   defaultSolutionConfig,
   processConfig,
  )
+import Haskell.Template.Task (check)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 

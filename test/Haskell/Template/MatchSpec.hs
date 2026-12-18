@@ -6,13 +6,22 @@ import qualified Data.String.Interpolate as SI (i)
 import qualified Text.PrettyPrint.Leijen.Text as PP
 
 import Haskell.Template.Match (Result (..), test)
-import Haskell.Template.Task
+import Haskell.Template.Task (matchTemplate, parse, rejectMatch)
 
 import Control.Monad.State.Lazy (State, execState, modify)
 import Data.Either (isLeft)
 import Data.List (isInfixOf, isPrefixOf)
 import Data.Maybe (fromJust)
 import Data.Text.Lazy (unpack)
+import Haskell.Template.Config (
+  FCaseOfWithMaybeConfig (..),
+  FSolutionConfig (..),
+  SolutionConfig,
+  SolutionConfigOpt,
+  Status (..),
+  defaultSolutionConfig,
+  toMaybeSolutionConfig,
+ )
 import Test.Hspec
 
 withAll :: SolutionConfig
