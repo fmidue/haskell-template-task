@@ -32,7 +32,14 @@ module Haskell.Template.Config (
 
 import Control.Applicative ((<|>))
 import Control.Monad (guard)
-import Data.Aeson (FromJSON (..), ToJSON, Value (..), defaultOptions, genericParseJSON, rejectUnknownFields)
+import Data.Aeson (
+  FromJSON (..),
+  ToJSON,
+  Value (..),
+  defaultOptions,
+  genericParseJSON,
+  rejectUnknownFields,
+ )
 import qualified Data.ByteString.Char8 as BS
 import Data.Functor.Identity (Identity (..))
 import Data.List (groupBy, isPrefixOf)
@@ -44,7 +51,17 @@ import Data.Text.Lazy (pack)
 import Data.Yaml (ToJSON (..), decodeEither')
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import GHC.Generics (Generic)
-import Language.Haskell.Exts (Extension (..), KnownExtension (..), Module (..), ModuleHead (..), ModuleName (..), ParseResult (..), parseExtension, parseFileContentsWithExts, prettyExtension)
+import Language.Haskell.Exts (
+  Extension (..),
+  KnownExtension (..),
+  Module (..),
+  ModuleHead (..),
+  ModuleName (..),
+  ParseResult (..),
+  parseExtension,
+  parseFileContentsWithExts,
+  prettyExtension,
+ )
 import Numeric.Natural (Natural)
 import Text.PrettyPrint.Leijen.Text (Doc, text)
 
