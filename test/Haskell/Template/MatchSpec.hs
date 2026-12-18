@@ -15,6 +15,9 @@ import Data.Maybe (fromJust)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
   FCaseOfWithMaybeConfig (..),
+  FSolutionConfig (..),
+  SolutionConfig,
+  SolutionConfigOpt,
   Status (..),
   defaultSolutionConfig,
   toMaybeSolutionConfig,

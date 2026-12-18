@@ -6,9 +6,6 @@
 {-# LANGUAGE RecordWildCards #-}
 
 module Haskell.Template.Task (
-  FSolutionConfig (..),
-  SolutionConfig,
-  SolutionConfigOpt,
   check,
   getHlintFeedback,
   grade,
@@ -60,7 +57,7 @@ import qualified Data.List.NonEmpty as NE (head, toList)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text.Lazy (pack)
 import Data.Traversable (for)
-import Haskell.Template.Config (CaseOfWithMaybeConfig, FCaseOfWithMaybeConfig (..), FSolutionConfig (..), FeedbackPhase (..), SolutionConfig, SolutionConfigOpt, Status (..), processConfig)
+import Haskell.Template.Config (CaseOfWithMaybeConfig, FCaseOfWithMaybeConfig (..), FSolutionConfig (..), FeedbackPhase (..), SolutionConfig, Status (..), processConfig)
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Haskell.Template.Detection.Helper (getOriginalAnnotation)
 import Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks)
