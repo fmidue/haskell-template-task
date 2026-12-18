@@ -13,6 +13,12 @@ import Data.Either (isLeft)
 import Data.List (isInfixOf, isPrefixOf)
 import Data.Maybe (fromJust)
 import Data.Text.Lazy (unpack)
+import Haskell.Template.Config (
+  FCaseOfWithMaybeConfig (..),
+  Status (..),
+  defaultSolutionConfig,
+  toMaybeSolutionConfig,
+ )
 import Test.Hspec
 
 withAll :: SolutionConfig

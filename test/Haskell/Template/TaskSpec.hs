@@ -23,6 +23,7 @@ import Data.List.Extra (split)
 import Data.Maybe (fromJust)
 import Data.Text.Lazy (unpack)
 import Data.Yaml (encode)
+import Haskell.Template.Config (FCaseOfWithMaybeConfig (..), Status (..), defaultCode, defaultSolutionConfig, toMaybeSolutionConfig, toSolutionConfigOpt)
 import System.Directory (
   getTemporaryDirectory,
   setCurrentDirectory,

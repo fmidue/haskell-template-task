@@ -27,6 +27,7 @@ source-repository head
 
 library
   exposed-modules:
+      Haskell.Template.Config
       Haskell.Template.Detection.Guards
       Haskell.Template.Detection.Helper
       Haskell.Template.Detection.Maybe

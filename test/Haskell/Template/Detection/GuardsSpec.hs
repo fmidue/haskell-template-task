@@ -7,16 +7,16 @@ import Data.Either (isRight)
 import Data.List (intercalate, isInfixOf)
 import Data.List.NonEmpty (toList)
 import qualified Data.String.Interpolate as SI (i)
+import Haskell.Template.Config (
+  FSolutionConfig (..),
+  SolutionConfigOpt,
+  Status (..),
+ )
 import Haskell.Template.Detection.Guards (
   Reason (..),
   detectRedundantGuardCondition,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
-import Haskell.Template.Task (
-  FSolutionConfig (..),
-  SolutionConfigOpt,
-  Status (..),
- )
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldReturn, shouldSatisfy)

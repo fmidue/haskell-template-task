@@ -8,6 +8,7 @@ import Control.Monad.Identity (Identity (..))
 import Data.Either (isRight)
 import Data.List (isInfixOf)
 import qualified Data.String.Interpolate as SI (i)
+import Haskell.Template.Config (FCaseOfWithMaybeConfig (..), Status (..))
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
 import Haskell.Template.Task
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
