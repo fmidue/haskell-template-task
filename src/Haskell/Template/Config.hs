@@ -6,6 +6,7 @@
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE StandaloneDeriving #-}
+{-# LANGUAGE TupleSections #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module Haskell.Template.Config (
@@ -21,20 +22,31 @@ module Haskell.Template.Config (
   addDefaults,
   toSolutionConfigOpt,
   toMaybeSolutionConfig,
+  processConfig,
+  maybeSampleSolution,
+  getCodeWorldEditButtonOption,
+  getRunButtonOption,
+  getCodeWorldPartialRenderButtonOption,
+  unsafeTemplateSegment,
 ) where
 
 import Control.Applicative ((<|>))
+import Control.Monad (guard)
 import Data.Aeson (FromJSON (..), ToJSON, Value (..), defaultOptions, genericParseJSON, rejectUnknownFields)
 import qualified Data.ByteString.Char8 as BS
 import Data.Functor.Identity (Identity (..))
+import Data.List (groupBy, isPrefixOf)
+import Data.List.Extra (replace)
+import Data.Maybe (fromMaybe)
 import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
-import Data.Yaml (ToJSON (..))
+import Data.Text.Lazy (pack)
+import Data.Yaml (ToJSON (..), decodeEither')
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import GHC.Generics (Generic)
-import Language.Haskell.Exts (Extension (..), KnownExtension (..), parseExtension, prettyExtension)
+import Language.Haskell.Exts (Extension (..), KnownExtension (..), Module (..), ModuleHead (..), ModuleName (..), ParseResult (..), parseExtension, parseFileContentsWithExts, prettyExtension)
 import Numeric.Natural (Natural)
-import Text.PrettyPrint.Leijen.Text (Doc)
+import Text.PrettyPrint.Leijen.Text (Doc, text)
 
 encode :: ToJSON a => a -> BS.ByteString
 encode = encodePretty $ setConfCompare compare defConfig
@@ -467,3 +479,128 @@ addDefaults reject f =
     return
     $ toMaybeSolutionConfig
     $ combineConfigs f defaultSolutionConfig
+
+string :: String -> Doc
+string = text . pack
+
+splitConfigAndModules
+  :: Monad m
+  => (forall a. Doc -> m a)
+  -> String
+  -> m (SolutionConfigOpt, [String])
+splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
+  configJson : rawModules ->
+    either
+      (reject . string . ("Error while parsing config:\n" <>) . show)
+      (return . (,rawModules))
+      (decodeEither' $ BS.pack configJson)
+  _ -> error "Failed to split task config (invalid config)"
+
+splitModules :: Bool -> String -> [String]
+splitModules dropFirst =
+  map unlines
+    . (if dropFirst then drop 1 else id)
+    . splitBy (isPrefixOf "---")
+    . lines
+
+splitBy :: (t -> Bool) -> [t] -> [[t]]
+splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
+  where
+    dropOdd [] = []
+    dropOdd [x] = [x]
+    dropOdd (x : _ : xs) = x : dropOdd xs
+
+unsafeTemplateSegment :: String -> String
+unsafeTemplateSegment task = either id id $ do
+  let
+    (config, modules) =
+      fromMaybe (defaultSolutionConfig, []) $
+        splitConfigAndModules (const Nothing) task
+    exts = maybe [] (runIdentity . configLanguageExtensions) $ addDefaults (const Nothing) config
+  snd . fst <$> nameModules Left exts modules
+
+nameModules
+  :: Monad m
+  => (forall a. String -> m a)
+  -> [Extension]
+  -> [String]
+  -> m ((String, String), [(String, String)])
+nameModules reject exts modules =
+  case withNames exts modules of
+    ParseFailed _ msg ->
+      reject $ "Please contact a tutor sending the following error report:\n" <> msg
+    ParseOk [] -> reject "No modules"
+    ParseOk (m : ms) -> return (m, ms)
+
+withNames :: [Extension] -> [String] -> ParseResult [(String, String)]
+withNames exts mods =
+  (`zip` mods) <$> mapM (fmap moduleName . parseFileContentsWithExts exts) mods
+
+moduleName :: Module l -> String
+moduleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
+moduleName (Module _ Nothing _ _ _) = "Main"
+moduleName _ = error "unsupported module type"
+
+processConfig
+  :: Monad m
+  => (forall a. Doc -> m a)
+  -- ^ display a message and fail
+  -> (Doc -> m ())
+  -- ^ display a message and continue
+  -> String
+  -- ^ raw configuration
+  -> m (SolutionConfig, (String, String), [(String, String)])
+processConfig reject inform rawConfig = do
+  (config, modules) <- splitConfigAndModules reject rawConfig
+  inform $ string $ "Parsed the following setting options:\n" ++ show config
+  completedConfig <- addDefaults reject config
+  inform $ string $ "Completed configuration to:\n" ++ show completedConfig
+  let exts = runIdentity $ configLanguageExtensions completedConfig
+  ((m, s), ms) <- nameModules (reject . string) exts modules
+  return (completedConfig, (m, s), ms)
+
+{- |
+Extract the sample solution if 'provideSampleSolution' is enabled
+and 'disableSemantics' is not enabled.
+-}
+maybeSampleSolution :: String -> Maybe Doc
+maybeSampleSolution task = do
+  (config, modules) <- splitConfigAndModules abort task
+  SolutionConfig {..} <- addDefaults abort config
+  guard $ runIdentity $ (&&) <$> provideSampleSolution <*> fmap not disableSemantics
+  let exts = runIdentity configLanguageExtensions
+  ((taskName, _), otherModules) <- nameModules abort exts modules
+  sampleSolution <- lookup "SampleSolution" otherModules
+  pure $ string $ replace "SampleSolution" taskName sampleSolution
+  where
+    abort = const Nothing
+
+{- |
+Extract the value of the `addCodeWorldEditButton` option.
+Defaults to `False` if not specified.
+Also returns `False` in case the config cannot be read.
+-}
+getCodeWorldEditButtonOption :: String -> Bool
+getCodeWorldEditButtonOption s = fromMaybe False mOption
+  where
+    mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldEditButton . fst
+
+{- |
+Extract the value of the `addRunButton` option.
+Defaults to `False` if not specified.
+Also returns `False` in case the config cannot be read.
+-}
+getRunButtonOption :: String -> Bool
+getRunButtonOption s = fromMaybe False mOption
+  where
+    mOption = splitConfigAndModules (const Nothing) s >>= addRunButton . fst
+
+{- |
+Extract the value of the `addCodeWorldPartialRenderButton` option.
+Defaults to `False` if not specified.
+Also returns `False` in case the config cannot be read.
+-}
+getCodeWorldPartialRenderButtonOption :: String -> Bool
+getCodeWorldPartialRenderButtonOption s = fromMaybe False mOption
+  where
+    mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldPartialRenderButton . fst

@@ -4,29 +4,21 @@
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
-{-# LANGUAGE TupleSections #-}
 
 module Haskell.Template.Task (
   FSolutionConfig (..),
   SolutionConfig,
   SolutionConfigOpt,
   check,
-  getCodeWorldEditButtonOption,
-  getRunButtonOption,
-  getCodeWorldPartialRenderButtonOption,
   getHlintFeedback,
   grade,
   matchTemplate,
-  maybeSampleSolution,
   parse,
-  processConfig,
   rejectHint,
   rejectMatch,
-  unsafeTemplateSegment,
   getMaybeFeedback,
 ) where
 
-import qualified Data.ByteString.Char8 as BS
 import qualified Data.String.Interpolate as SI (i, iii)
 import qualified Language.Haskell.Exts as E
 import qualified Language.Haskell.Exts.Parser as P
@@ -42,7 +34,7 @@ import Haskell.Template.Match (
  )
 import qualified Haskell.Template.Match as Match (test)
 
-import Control.Monad (forM, guard, unless, void, when)
+import Control.Monad (forM, unless, void, when)
 import Control.Monad.Extra ((&&^))
 import Control.Monad.IO.Class (MonadIO)
 import Control.Monad.State.Strict (StateT (..), evalStateT, execStateT, get, gets, put)
@@ -52,11 +44,9 @@ import Data.Generics (everything, mkQ)
 import Data.List (
   delete,
   elemIndex,
-  groupBy,
   intercalate,
   intersect,
   isInfixOf,
-  isPrefixOf,
   union,
  )
 import Data.List.Extra (
@@ -70,10 +60,7 @@ import qualified Data.List.NonEmpty as NE (head, toList)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text.Lazy (pack)
 import Data.Traversable (for)
-import Data.Yaml (
-  decodeEither',
- )
-import Haskell.Template.Config (CaseOfWithMaybeConfig, FCaseOfWithMaybeConfig (..), FSolutionConfig (..), FeedbackPhase (..), SolutionConfig, SolutionConfigOpt, Status (..), addDefaults, defaultSolutionConfig)
+import Haskell.Template.Config (CaseOfWithMaybeConfig, FCaseOfWithMaybeConfig (..), FSolutionConfig (..), FeedbackPhase (..), SolutionConfig, SolutionConfigOpt, Status (..), processConfig)
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Haskell.Template.Detection.Helper (getOriginalAnnotation)
 import Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks)
@@ -273,52 +260,6 @@ check reject inform path i = do
       inform $ string $ "Parsing module " <> m
       parse reject exts s
     checkUniqueness xs = when (nubOrd xs /= xs) $ reject "duplicate module name"
-
-{- |
-Extract the sample solution if 'provideSampleSolution' is enabled
-and 'disableSemantics' is not enabled.
--}
-maybeSampleSolution :: String -> Maybe Doc
-maybeSampleSolution task = do
-  (config, modules) <- splitConfigAndModules abort task
-  SolutionConfig {..} <- addDefaults abort config
-  guard $ runIdentity $ (&&) <$> provideSampleSolution <*> fmap not disableSemantics
-  let exts = runIdentity configLanguageExtensions
-  ((taskName, _), otherModules) <- nameModules abort exts modules
-  sampleSolution <- lookup "SampleSolution" otherModules
-  pure $ string $ replace "SampleSolution" taskName sampleSolution
-  where
-    abort = const Nothing
-
-{- |
-Extract the value of the `addCodeWorldEditButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
--}
-getCodeWorldEditButtonOption :: String -> Bool
-getCodeWorldEditButtonOption s = fromMaybe False mOption
-  where
-    mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldEditButton . fst
-
-{- |
-Extract the value of the `addRunButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
--}
-getRunButtonOption :: String -> Bool
-getRunButtonOption s = fromMaybe False mOption
-  where
-    mOption = splitConfigAndModules (const Nothing) s >>= addRunButton . fst
-
-{- |
-Extract the value of the `addCodeWorldPartialRenderButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
--}
-getCodeWorldPartialRenderButtonOption :: String -> Bool
-getCodeWorldPartialRenderButtonOption s = fromMaybe False mOption
-  where
-    mOption = splitConfigAndModules (const Nothing) s >>= addCodeWorldPartialRenderButton . fst
 
 {- |
 Enforces completely writing the file by flushing the output,
@@ -773,82 +714,6 @@ bloc :: [String] -> Doc
 bloc codeLines =
   let dash = string $ '+' : replicate 30 '-'
   in vcat [dash, vcat $ map (string . ("| " ++)) codeLines, dash]
-
-splitConfigAndModules
-  :: Monad m
-  => (forall a. Doc -> m a)
-  -> String
-  -> m (SolutionConfigOpt, [String])
-splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
-  configJson : rawModules ->
-    either
-      (reject . string . ("Error while parsing config:\n" <>) . show)
-      (return . (,rawModules))
-      (decodeEither' $ BS.pack configJson)
-  _ -> error "Failed to split task config (invalid config)"
-
-splitModules :: Bool -> String -> [String]
-splitModules dropFirst =
-  map unlines
-    . (if dropFirst then drop 1 else id)
-    . splitBy (isPrefixOf "---")
-    . lines
-
-splitBy :: (t -> Bool) -> [t] -> [[t]]
-splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
-  where
-    dropOdd [] = []
-    dropOdd [x] = [x]
-    dropOdd (x : _ : xs) = x : dropOdd xs
-
-unsafeTemplateSegment :: String -> String
-unsafeTemplateSegment task = either id id $ do
-  let
-    (config, modules) =
-      fromMaybe (defaultSolutionConfig, []) $
-        splitConfigAndModules (const Nothing) task
-    exts = maybe [] (runIdentity . configLanguageExtensions) $ addDefaults (const Nothing) config
-  snd . fst <$> nameModules Left exts modules
-
-nameModules
-  :: Monad m
-  => (forall a. String -> m a)
-  -> [E.Extension]
-  -> [String]
-  -> m ((String, String), [(String, String)])
-nameModules reject exts modules =
-  case withNames exts modules of
-    P.ParseFailed _ msg ->
-      reject $ "Please contact a tutor sending the following error report:\n" <> msg
-    P.ParseOk [] -> reject "No modules"
-    P.ParseOk (m : ms) -> return (m, ms)
-
-withNames :: [E.Extension] -> [String] -> P.ParseResult [(String, String)]
-withNames exts mods =
-  (`zip` mods) <$> mapM (fmap moduleName . E.parseFileContentsWithExts exts) mods
-
-moduleName :: E.Module l -> String
-moduleName (E.Module _ (Just (E.ModuleHead _ (E.ModuleName _ n) _ _)) _ _ _) = n
-moduleName (E.Module _ Nothing _ _ _) = "Main"
-moduleName _ = error "unsupported module type"
-
-processConfig
-  :: Monad m
-  => (forall a. Doc -> m a)
-  -- ^ display a message and fail
-  -> (Doc -> m ())
-  -- ^ display a message and continue
-  -> String
-  -- ^ raw configuration
-  -> m (SolutionConfig, (String, String), [(String, String)])
-processConfig reject inform rawConfig = do
-  (config, modules) <- splitConfigAndModules reject rawConfig
-  inform $ string $ "Parsed the following setting options:\n" ++ show config
-  completedConfig <- addDefaults reject config
-  inform $ string $ "Completed configuration to:\n" ++ show completedConfig
-  let exts = runIdentity $ configLanguageExtensions completedConfig
-  ((m, s), ms) <- nameModules (reject . string) exts modules
-  return (completedConfig, (m, s), ms)
 
 checkUnsafe :: Monad m => (forall a. Doc -> m a) -> String -> m ()
 checkUnsafe reject rawFile = do

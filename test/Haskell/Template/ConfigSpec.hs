@@ -19,8 +19,9 @@ import Haskell.Template.Config (
   Status (..),
   defaultCode,
   defaultSolutionConfig,
+  processConfig,
  )
-import Haskell.Template.Task (check, processConfig)
+import Haskell.Template.Task (check)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
