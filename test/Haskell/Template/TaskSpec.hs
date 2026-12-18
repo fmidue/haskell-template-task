@@ -7,7 +7,7 @@ import qualified Data.ByteString.Char8 as BS (unpack)
 import qualified Data.String.Interpolate as SI (i, __i)
 import qualified Text.PrettyPrint.Leijen.Text as PP
 
-import Haskell.Template.Task ()
+import Haskell.Template.Task (getHlintFeedback, grade, rejectHint)
 
 import Control.Arrow ((+++))
 import Control.Monad.Catch (

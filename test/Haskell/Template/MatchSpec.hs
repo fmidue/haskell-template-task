@@ -6,7 +6,7 @@ import qualified Data.String.Interpolate as SI (i)
 import qualified Text.PrettyPrint.Leijen.Text as PP
 
 import Haskell.Template.Match (Result (..), test)
-import Haskell.Template.Task ()
+import Haskell.Template.Task (matchTemplate, parse, rejectMatch)
 
 import Control.Monad.State.Lazy (State, execState, modify)
 import Data.Either (isLeft)
