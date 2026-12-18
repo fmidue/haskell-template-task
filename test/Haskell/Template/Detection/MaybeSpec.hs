@@ -10,7 +10,7 @@ import Data.List (isInfixOf)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (FCaseOfWithMaybeConfig (..), FSolutionConfig (..), SolutionConfigOpt, Status (..))
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
-import Haskell.Template.Task
+import Haskell.Template.Task ()
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
