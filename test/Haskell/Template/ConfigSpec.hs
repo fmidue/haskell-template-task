@@ -24,13 +24,6 @@ import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 import Data.Either.Extra (mapLeft)
 import qualified Data.String.Interpolate as SI (i)
 
-adjustedDefaultConfig :: SolutionConfig
-adjustedDefaultConfig =
-  defaultSolutionConfig {
-    feedbackConfig =
-      (feedbackConfig defaultSolutionConfig) {rigorousValidation = False}
-    }
-
 evaluateCheck :: String -> IO (Either String (), [String])
 evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \dir -> do
   ref <- newIORef id
@@ -140,7 +133,7 @@ spec = describe "Task config" $ do
 
 encodeMaybeConfig :: String -> String
 encodeMaybeConfig maybeFields =
-  encode adjustedDefaultConfig
+  encode defaultSolutionConfig
     $ Just
     $ unlines
       [ "codeAnalysisConfig:"

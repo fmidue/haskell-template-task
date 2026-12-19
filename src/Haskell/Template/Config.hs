@@ -644,6 +644,7 @@ Also returns `False` in case the config cannot be read.
 -}
 getCodeWorldEditButtonOption :: String -> Bool
 getCodeWorldEditButtonOption = getCodeWorldOption addCodeWorldEditButton
+
 {- |
 Extract the value of the `addRunButton` option.
 Defaults to `False` if not specified.

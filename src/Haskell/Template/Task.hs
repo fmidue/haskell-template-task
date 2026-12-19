@@ -197,10 +197,9 @@ check reject inform path i = do
     ) <-
     processConfig reject inform i
 
-  let maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe
-  case status maybeDetectionConfig of
+  case status detectOpportunitiesToUseCaseOfWithMaybe of
     Ignore
-      | offerReplacement maybeDetectionConfig ->
+      | offerReplacement detectOpportunitiesToUseCaseOfWithMaybe ->
           reject $
             "Cannot set 'offerReplacement' to true when 'status' is 'Ignore'"
               <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
@@ -216,9 +215,7 @@ check reject inform path i = do
   unless (null (configHlintErrors `intersect` configHlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
-  let
-    exts = configLanguageExtensions
-    usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
+  let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` configLanguageExtensions
   unless (null usedForbiddenExtensions)
     $ reject
     $ text
@@ -228,10 +225,10 @@ check reject inform path i = do
 
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
-  templateAst <- parse reject exts s
+  templateAst <- parse reject configLanguageExtensions s
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) maxLineLength
-  void $ parseModule exts `mapM` ms
+  void $ parseModule configLanguageExtensions `mapM` ms
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when rigorousValidation $ do

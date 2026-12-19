@@ -285,9 +285,7 @@ spec = do
     cloneMessage = "Clone found"
 
 toCode :: SolutionConfig -> [String] -> String
-toCode config programs = intercalate "\n----\n" $ configText : programs
-  where
-    configText = encodeConfig config
+toCode config programs = intercalate "\n----\n" $ encodeConfig config : programs
 
 gradeIO :: String -> String -> IO String
 gradeIO task submission = snd <$> gradeIOWithRes task submission
