@@ -6,6 +6,7 @@
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE TupleSections #-}
+{-# LANGUAGE TypeApplications #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module Haskell.Template.Config (
@@ -53,6 +54,7 @@ import qualified Data.Text as T (pack, unpack)
 import Data.Text.Lazy (pack)
 import Data.Yaml (Parser, decodeEither')
 import GHC.Generics (Generic)
+import Haskell.Template.Helper (recordFieldNames)
 import Language.Haskell.Exts (
   Extension (..),
   KnownExtension (..),
@@ -277,7 +279,7 @@ defaultTemplateConfig =
 
 instance FromJSON TemplateConfig where
   parseJSON = withObject "TemplateConfig" $ \v -> do
-    rejectUnknownFields ["allowAdding", "allowModifying", "allowRemoving"] v
+    rejectUnknownFields (recordFieldNames @TemplateConfig) v
     TemplateConfig
       <$> v .:? "allowAdding" .!= allowAdding defaultTemplateConfig
       <*> v .:? "allowModifying" .!= allowModifying defaultTemplateConfig
@@ -300,7 +302,7 @@ defaultCodeWorldConfig =
 
 instance FromJSON CodeWorldConfig where
   parseJSON = withObject "CodeWorldConfig" $ \v -> do
-    rejectUnknownFields ["addCodeWorldEditButton", "addRunButton", "addCodeWorldPartialRenderButton"] v
+    rejectUnknownFields (recordFieldNames @CodeWorldConfig) v
     CodeWorldConfig
       <$> v .:? "addCodeWorldEditButton" .!= addCodeWorldEditButton defaultCodeWorldConfig
       <*> v .: "addRunButton"
@@ -385,7 +387,7 @@ data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
 
 instance FromJSON CaseOfWithMaybeConfig where
   parseJSON = withObject "CaseOfWithMaybeConfig" $ \v -> do
-    rejectUnknownFields ["status", "offerReplacement", "additionalMessage"] v
+    rejectUnknownFields (recordFieldNames @CaseOfWithMaybeConfig) v
     status <- v .:? "status" >>= maybe (fail "There is a required configuration parameter missing.") pure
 
     let defaultOfferReplacement =
@@ -469,13 +471,7 @@ defaultFeedbackConfig =
 
 instance FromJSON FeedbackConfig where
   parseJSON = withObject "FeedbackConfig" $ \v -> do
-    rejectUnknownFields
-      [ "provideSampleSolution"
-      , "messageOnCloningSampleSolution"
-      , "disableSemantics"
-      , "syntaxCutoff"
-      ]
-      v
+    rejectUnknownFields (recordFieldNames @FeedbackConfig) v
     FeedbackConfig
       <$> v .:? "provideSampleSolution" .!= provideSampleSolution defaultFeedbackConfig
       <*> v .:? "messageOnCloningSampleSolution" .!= messageOnCloningSampleSolution defaultFeedbackConfig
@@ -505,15 +501,7 @@ defaultTaskConfig =
 
 instance FromJSON TaskConfig where
   parseJSON = withObject "TaskConfig" $ \v -> do
-    rejectUnknownFields
-      [ "templateConfig"
-      , "codeWorldConfig"
-      , "codeAnalysisConfig"
-      , "configLanguageExtensions"
-      , "feedbackConfig"
-      , "rigorousValidation"
-      ]
-      v
+    rejectUnknownFields (recordFieldNames @TaskConfig) v
     TaskConfig
       <$> v .:? "templateConfig" .!= defaultTemplateConfig
       <*> v .: "codeWorldConfig"

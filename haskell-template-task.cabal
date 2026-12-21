@@ -31,6 +31,7 @@ library
       Haskell.Template.Detection.Guards
       Haskell.Template.Detection.Helper
       Haskell.Template.Detection.Maybe
+      Haskell.Template.Helper
       Haskell.Template.Match
       Haskell.Template.Task
   other-modules:
