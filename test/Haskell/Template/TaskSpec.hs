@@ -60,15 +60,15 @@ baseConfig =
 
 withHlintSuggestions :: TaskConfig -> [String] -> TaskConfig
 withHlintSuggestions config xs =
-  updateHlintConfig config $ \hlint -> hlint {configHlintSuggestions = xs}
+  updateHlintConfig config $ \hlint -> hlint {hlintSuggestions = xs}
 
 withHlintErrors :: TaskConfig -> [String] -> TaskConfig
 withHlintErrors config xs =
-  updateHlintConfig config $ \hlint -> hlint {configHlintErrors = xs}
+  updateHlintConfig config $ \hlint -> hlint {hlintErrors = xs}
 
 withHlintRules :: TaskConfig -> [String] -> TaskConfig
 withHlintRules config xs =
-  updateHlintConfig config $ \hlint -> hlint {configHlintRules = xs}
+  updateHlintConfig config $ \hlint -> hlint {hlintRules = xs}
 
 updateHlintConfig
   :: TaskConfig
@@ -78,11 +78,11 @@ updateHlintConfig config update =
   let analysis = codeAnalysisConfig config
   in config {codeAnalysisConfig = analysis {hlintAnalysisConfig = update $ hlintAnalysisConfig analysis}}
 
-hlintErrors :: TaskConfig -> [String]
-hlintErrors = configHlintErrors . hlintAnalysisConfig . codeAnalysisConfig
+hlintErrors' :: TaskConfig -> [String]
+hlintErrors' = hlintErrors . hlintAnalysisConfig . codeAnalysisConfig
 
-hlintSuggestions :: TaskConfig -> [String]
-hlintSuggestions = configHlintSuggestions . hlintAnalysisConfig . codeAnalysisConfig
+hlintSuggestions' :: TaskConfig -> [String]
+hlintSuggestions' = hlintSuggestions . hlintAnalysisConfig . codeAnalysisConfig
 
 baseConfigString :: String
 baseConfigString =
@@ -95,24 +95,24 @@ spec :: Spec
 spec = do
   describe "hlintFeedback" $ do
     it "accepts code without warnings/errors" $
-      hlintIO baseConfig noError errorP hlintErrors `shouldReturn` []
+      hlintIO baseConfig noError errorP hlintErrors' `shouldReturn` []
     it "returns specified warnings" $
-      hlintIO idSuggestion useId infoP hlintSuggestions
+      hlintIO idSuggestion useId infoP hlintSuggestions'
         `shouldReturn` [Right "Warning: Redundant id"]
     it "returns specified errors" $
-      hlintIO idError useId errorP hlintErrors `shouldReturn` [Left "Warning: Redundant id"]
+      hlintIO idError useId errorP hlintErrors' `shouldReturn` [Left "Warning: Redundant id"]
     it "returns no errors if specified warnings only" $
-      hlintIO idSuggestion useId errorP hlintErrors `shouldReturn` []
+      hlintIO idSuggestion useId errorP hlintErrors' `shouldReturn` []
     it "returns no warnings if specified errors only" $
-      hlintIO idError useId infoP hlintSuggestions `shouldReturn` []
+      hlintIO idError useId infoP hlintSuggestions' `shouldReturn` []
     it "returns specified custom warnings" $
-      hlintIO dilatedError useDilated errorP hlintErrors
+      hlintIO dilatedError useDilated errorP hlintErrors'
         `shouldReturn` [Left "Warning: Use dilated"]
     it "returns specified custom warnings with name" $
-      hlintIO dilatedNamed useDilated errorP hlintErrors
+      hlintIO dilatedNamed useDilated errorP hlintErrors'
         `shouldReturn` [Left "Warning: Do not use scaled"]
     it "allows specifying fixity" $
-      hlintIO dilatedWithFixity useDilated errorP hlintErrors
+      hlintIO dilatedWithFixity useDilated errorP hlintErrors'
         `shouldReturn` [Left "Warning: Use dilated"]
   describe "grade" $ do
     it "is running" $
@@ -256,7 +256,7 @@ spec = do
       in
         baseConfig {
           codeAnalysisConfig =
-            analysis {ghcAnalysisConfig = ghc {configGhcErrors = ["incomplete-patterns"], configGhcWarnings = []}}
+            analysis {ghcAnalysisConfig = ghc {ghcErrors = ["incomplete-patterns"], ghcWarnings = []}}
           }
     idSuggestion =
       baseConfig
@@ -323,9 +323,9 @@ hlintIO config@TaskConfig {..} content display selectHints = do
         tmp
         file
         configLanguageExtensions
-        configHlintGroups
-        configHlintRules
-        configHlintSuggestionsLimit
+        hlintGroups
+        hlintRules
+        hlintSuggestionsLimit
         (selectHints config)
     return $ (repackStrings +++ repackStrings) <$> feedback
   where

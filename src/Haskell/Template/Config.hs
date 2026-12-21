@@ -35,12 +35,10 @@ import Data.Aeson (
   FromJSON (..),
   ToJSON (..),
   Value (..),
-  object,
   withObject,
   (.!=),
   (.:),
   (.:?),
-  (.=),
  )
 import Data.Aeson.Key (toString)
 import qualified Data.Aeson.KeyMap as KM (keys)
@@ -96,26 +94,26 @@ codeWorldConfig:
 \# Configuration for compiler, linter, and code analysis.
 codeAnalysisConfig:
   \# Configuration for GHC warnings and errors.
-  ghcConfig:
+  ghcAnalysisConfig:
     \# Caps amount of GHC warnings/errors to display; defaults to no cap.
-    limit: null
+    ghcLimit: null
     \# GHC warnings to enforce; must be specified.
-    errors: []
+    ghcErrors: []
     \# GHC warnings to provide as hints; must be specified.
-    warnings: []
+    ghcWarnings: []
   \# Configuration for HLint errors, suggestions, and hints.
-  hlintConfig:
+  hlintAnalysisConfig:
     \# Caps amount of hlint suggestions to display; defaults to no cap.
-    limit: null
+    hlintSuggestionsLimit: null
     \# Hlint hints to enforce; only the first one encountered is displayed;
     \# must be specified.
-    errors: []
+    hlintErrors: []
     \# Hlint extra hint groups to use; defaults to none.
-    groups: []
+    hlintGroups: []
     \# Hlint extra hint rules to use; defaults to none.
-    rules: []
+    hlintRules: []
     \# Hlint hints to provide as suggestions; must be specified.
-    suggestions: []
+    hlintSuggestions: []
   \# Configuration for detection of opportunities to use case-of expressions
   \# with Maybe values (instead of if-expressions); this is part of the phase(s)
   \# including linter checks.
@@ -309,74 +307,56 @@ instance FromJSON CodeWorldConfig where
       <*> v .:? "addCodeWorldPartialRenderButton" .!= addCodeWorldPartialRenderButton defaultCodeWorldConfig
 
 data GhcAnalysisConfig = GhcAnalysisConfig {
-  configGhcLimit :: Maybe Natural
-  , configGhcErrors :: [String]
-  , configGhcWarnings :: [String]
+  ghcLimit :: Maybe Natural
+  , ghcErrors :: [String]
+  , ghcWarnings :: [String]
   }
-  deriving (Generic, Show)
-
-instance ToJSON GhcAnalysisConfig where
-  toJSON GhcAnalysisConfig {..} =
-    object
-      [ "limit" .= configGhcLimit
-      , "errors" .= configGhcErrors
-      , "warnings" .= configGhcWarnings
-      ]
+  deriving (Generic, Show, ToJSON)
 
 defaultGhcAnalysisConfig :: GhcAnalysisConfig
 defaultGhcAnalysisConfig =
   GhcAnalysisConfig {
-    configGhcLimit = Nothing
-    , configGhcErrors = error "unspecified value for configGhcErrors"
-    , configGhcWarnings = error "unspecified value for configGhcWarnings"
+    ghcLimit = Nothing
+    , ghcErrors = error "unspecified value for ghcErrors"
+    , ghcWarnings = error "unspecified value for ghcWarnings"
     }
 
 instance FromJSON GhcAnalysisConfig where
   parseJSON = withObject "GhcAnalysisConfig" $ \v -> do
-    rejectUnknownFields ["limit", "errors", "warnings"] v
+    rejectUnknownFields (recordFieldNames @GhcAnalysisConfig) v
     GhcAnalysisConfig
-      <$> v .:? "limit" .!= configGhcLimit defaultGhcAnalysisConfig
-      <*> v .: "errors"
-      <*> v .: "warnings"
+      <$> v .:? "ghcLimit" .!= ghcLimit defaultGhcAnalysisConfig
+      <*> v .: "ghcErrors"
+      <*> v .: "ghcWarnings"
 
 data HlintAnalysisConfig = HlintAnalysisConfig {
-  configHlintSuggestionsLimit :: Maybe Natural
-  , configHlintErrors :: [String]
-  , configHlintGroups :: [String]
-  , configHlintRules :: [String]
-  , configHlintSuggestions :: [String]
+  hlintSuggestionsLimit :: Maybe Natural
+  , hlintErrors :: [String]
+  , hlintGroups :: [String]
+  , hlintRules :: [String]
+  , hlintSuggestions :: [String]
   }
-  deriving (Generic, Show)
-
-instance ToJSON HlintAnalysisConfig where
-  toJSON HlintAnalysisConfig {..} =
-    object
-      [ "limit" .= configHlintSuggestionsLimit
-      , "errors" .= configHlintErrors
-      , "groups" .= configHlintGroups
-      , "rules" .= configHlintRules
-      , "suggestions" .= configHlintSuggestions
-      ]
+  deriving (Generic, Show, ToJSON)
 
 defaultHlintAnalysisConfig :: HlintAnalysisConfig
 defaultHlintAnalysisConfig =
   HlintAnalysisConfig {
-    configHlintSuggestionsLimit = Nothing
-    , configHlintErrors = error "unspecified value for configHlintErrors"
-    , configHlintGroups = []
-    , configHlintRules = []
-    , configHlintSuggestions = error "unspecified value for configHlintSuggestions"
+    hlintSuggestionsLimit = Nothing
+    , hlintErrors = error "unspecified value for hlintErrors"
+    , hlintGroups = []
+    , hlintRules = []
+    , hlintSuggestions = error "unspecified value for hlintSuggestions"
     }
 
 instance FromJSON HlintAnalysisConfig where
   parseJSON = withObject "HlintAnalysisConfig" $ \v -> do
-    rejectUnknownFields ["limit", "errors", "groups", "rules", "suggestions"] v
+    rejectUnknownFields (recordFieldNames @HlintAnalysisConfig) v
     HlintAnalysisConfig
-      <$> v .:? "limit" .!= configHlintSuggestionsLimit defaultHlintAnalysisConfig
-      <*> v .: "errors"
-      <*> v .:? "groups" .!= configHlintGroups defaultHlintAnalysisConfig
-      <*> v .:? "rules" .!= configHlintRules defaultHlintAnalysisConfig
-      <*> v .: "suggestions"
+      <$> v .:? "hlintSuggestionsLimit" .!= hlintSuggestionsLimit defaultHlintAnalysisConfig
+      <*> v .: "hlintErrors"
+      <*> v .:? "hlintGroups" .!= hlintGroups defaultHlintAnalysisConfig
+      <*> v .:? "hlintRules" .!= hlintRules defaultHlintAnalysisConfig
+      <*> v .: "hlintSuggestions"
 
 data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
   status :: Status
@@ -413,17 +393,7 @@ data CodeAnalysisConfig = CodeAnalysisConfig {
   , detectOpportunitiesToSimplifyGuards :: Status
   , maxLineLength :: Maybe Natural
   }
-  deriving (Generic, Show)
-
-instance ToJSON CodeAnalysisConfig where
-  toJSON CodeAnalysisConfig {..} =
-    object
-      [ "ghcConfig" .= ghcAnalysisConfig
-      , "hlintConfig" .= hlintAnalysisConfig
-      , "detectOpportunitiesToUseCaseOfWithMaybe" .= detectOpportunitiesToUseCaseOfWithMaybe
-      , "detectOpportunitiesToSimplifyGuards" .= detectOpportunitiesToSimplifyGuards
-      , "maxLineLength" .= maxLineLength
-      ]
+  deriving (Generic, Show, ToJSON)
 
 defaultCodeAnalysisConfig :: CodeAnalysisConfig
 defaultCodeAnalysisConfig =
@@ -437,17 +407,10 @@ defaultCodeAnalysisConfig =
 
 instance FromJSON CodeAnalysisConfig where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
-    rejectUnknownFields
-      [ "ghcConfig"
-      , "hlintConfig"
-      , "detectOpportunitiesToUseCaseOfWithMaybe"
-      , "detectOpportunitiesToSimplifyGuards"
-      , "maxLineLength"
-      ]
-      v
+    rejectUnknownFields (recordFieldNames @CodeAnalysisConfig) v
     CodeAnalysisConfig
-      <$> v .: "ghcConfig"
-      <*> v .: "hlintConfig"
+      <$> v .: "ghcAnalysisConfig"
+      <*> v .: "hlintAnalysisConfig"
       <*> v .: "detectOpportunitiesToUseCaseOfWithMaybe"
       <*> v .: "detectOpportunitiesToSimplifyGuards"
       <*> v .:? "maxLineLength" .!= maxLineLength defaultCodeAnalysisConfig

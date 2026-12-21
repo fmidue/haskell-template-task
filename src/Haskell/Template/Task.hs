@@ -208,10 +208,10 @@ check reject inform path i = do
               <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
     _ -> pure ()
 
-  unless (null (configGhcErrors `intersect` configGhcWarnings)) $
+  unless (null (ghcErrors `intersect` ghcWarnings)) $
     reject "You may not specify a GHC warning as an error at the same time"
 
-  unless (null (configHlintErrors `intersect` configHlintSuggestions)) $
+  unless (null (hlintErrors `intersect` hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
   let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` configLanguageExtensions
@@ -239,17 +239,17 @@ check reject inform path i = do
                   CodeAnalysisConfig {
                     ghcAnalysisConfig =
                       GhcAnalysisConfig {
-                        configGhcLimit = Nothing
-                        , configGhcErrors = configGhcWarnings <> configGhcErrors
-                        , configGhcWarnings = []
+                        ghcLimit = Nothing
+                        , ghcErrors = ghcWarnings <> ghcErrors
+                        , ghcWarnings = []
                         }
                     , hlintAnalysisConfig =
                         HlintAnalysisConfig {
-                          configHlintSuggestionsLimit = Nothing
-                          , configHlintErrors = configHlintSuggestions <> configHlintErrors
-                          , configHlintGroups
-                          , configHlintRules
-                          , configHlintSuggestions = []
+                          hlintSuggestionsLimit = Nothing
+                          , hlintErrors = hlintSuggestions <> hlintErrors
+                          , hlintGroups
+                          , hlintRules
+                          , hlintSuggestions = []
                           }
                     , detectOpportunitiesToUseCaseOfWithMaybe =
                         CaseOfWithMaybeConfig {
@@ -825,10 +825,10 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
               $ compiler dirname exts modules
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   , -- Reject if GHC warnings configured as errors are triggered by submission.
-    lift $ compileAndCheck rejectWithHint (configGhcErrors $ ghcAnalysisConfig codeAnalysisConfig)
+    lift $ compileAndCheck rejectWithHint (ghcErrors $ ghcAnalysisConfig codeAnalysisConfig)
   , do
       -- Reject if HLint warnings configured as errors are triggered by submission.
-      lift $ void $ hlintFeedback rejectWithHint (configHlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback rejectWithHint (hlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
 
       -- Reject if checks on maybe values encounter a hit and were configured to reject.
       when (maybeDetectionStatus == Reject) $
@@ -843,10 +843,10 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
       checkResult reject result reject Nothing $ handleCounts reject
   , do
       -- Displays GHC warnings configured as non-errors triggered by submission.
-      lift $ compileAndCheck inform (configGhcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
+      lift $ compileAndCheck inform (ghcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
 
       -- Displays HLint suggestions configured as non-errors triggered by submission.
-      lift $ void $ hlintFeedback inform (configHlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback inform (hlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
 
       -- Display suggestions involving checks on maybe values if configured as hints.
       when (maybeDetectionStatus == Hint) $
@@ -864,13 +864,13 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
     noTest = delete "Test" modules
     exts = configLanguageExtensions
 
-    ghcLimit = configGhcLimit $ ghcAnalysisConfig codeAnalysisConfig
-    compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit exts
+    ghcLimit' = ghcLimit $ ghcAnalysisConfig codeAnalysisConfig
+    compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit' exts
 
-    hlintLimit = configHlintSuggestionsLimit $ hlintAnalysisConfig codeAnalysisConfig
-    hlintGroups = configHlintGroups $ hlintAnalysisConfig codeAnalysisConfig
-    hlintRules = configHlintRules $ hlintAnalysisConfig codeAnalysisConfig
-    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups hlintRules hlintLimit
+    hlintLimit = hlintSuggestionsLimit $ hlintAnalysisConfig codeAnalysisConfig
+    hlintGroups' = hlintGroups $ hlintAnalysisConfig codeAnalysisConfig
+    hlintRules' = hlintRules $ hlintAnalysisConfig codeAnalysisConfig
+    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups' hlintRules' hlintLimit
 
     rejectWithHint = rejectWithMessage reject rejectHint
 

@@ -18,8 +18,8 @@ import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
   CodeWorldConfig (..),
-  GhcAnalysisConfig (configGhcErrors, configGhcWarnings),
-  HlintAnalysisConfig (configHlintErrors, configHlintSuggestions),
+  GhcAnalysisConfig (..),
+  HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
   defaultCode,
@@ -39,13 +39,13 @@ adjustedDefaultConfig =
            codeAnalysisConfig' {
              ghcAnalysisConfig =
                (ghcAnalysisConfig codeAnalysisConfig') {
-                 configGhcErrors = []
-                 , configGhcWarnings = []
+                 ghcErrors = []
+                 , ghcWarnings = []
                  }
              , hlintAnalysisConfig =
                  (hlintAnalysisConfig codeAnalysisConfig') {
-                   configHlintErrors = []
-                   , configHlintSuggestions = []
+                   hlintErrors = []
+                   , hlintSuggestions = []
                    }
              , detectOpportunitiesToUseCaseOfWithMaybe =
                  (detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig') {

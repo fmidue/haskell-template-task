@@ -135,12 +135,12 @@ encodeMaybeConfig maybeFields =
     $ Just
     $ unlines
       [ "codeAnalysisConfig:"
-      , "  ghcConfig:"
-      , "    errors: []"
-      , "    warnings: []"
-      , "  hlintConfig:"
-      , "    errors: []"
-      , "    suggestions: []"
+      , "  ghcAnalysisConfig:"
+      , "    ghcErrors: []"
+      , "    ghcWarnings: []"
+      , "  hlintAnalysisConfig:"
+      , "    hlintErrors: []"
+      , "    hlintSuggestions: []"
       , "  detectOpportunitiesToUseCaseOfWithMaybe:"
       ]
       ++ maybeFields
