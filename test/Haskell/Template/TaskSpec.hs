@@ -55,8 +55,8 @@ baseConfig =
     , feedbackConfig =
         (feedbackConfig defaultTaskConfig) {
           provideSampleSolution = True
-          , rigorousValidation = True
           }
+    , rigorousValidation = True
     }
 
 withHlintSuggestions :: TaskConfig -> [String] -> TaskConfig

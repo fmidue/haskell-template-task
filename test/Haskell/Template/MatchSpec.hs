@@ -15,7 +15,6 @@ import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
-  FeedbackConfig (..),
   Status (..),
   TaskConfig (..),
   TemplateConfig (..),
@@ -34,7 +33,7 @@ completedDefaultTaskConfig =
         detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing
         , detectOpportunitiesToSimplifyGuards = Hint
         }
-    , feedbackConfig = (feedbackConfig defaultTaskConfig) {rigorousValidation = True}
+    , rigorousValidation = True
     }
 
 withAdding :: TemplateConfig

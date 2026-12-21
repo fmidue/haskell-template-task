@@ -157,10 +157,6 @@ feedbackConfig:
   \# running; this means a submission will be accepted after passing the syntax
   \# phase; defaults to false.
   disableSemantics: false
-  \# Will run (at least) all tests configured for submissions on the sample
-  \# solution; this should be set while configuring the task and disabled after,
-  \# in order to reduce wait times for students.
-  rigorousValidation: True
   \# Determines the last step in the syntax phase (later steps are considered
   \# semantics); possible values (and also the order of steps):
   \# CodeWidth, Parsing, TemplateMatch, Compilation, GhcErrors, LinterErrors,
@@ -169,6 +165,11 @@ feedbackConfig:
   \# haskell-src-exts and shows a generic syntax error, not what GHC would
   \# produce as syntax error message in the Compilation phase
   syntaxCutoff: LinterErrors
+
+\# Will run (at least) all tests configured for submissions on the sample
+\# solution; this should be set while configuring the task and disabled after,
+\# in order to reduce wait times for students.
+rigorousValidation: True
 
 ----------
 module Solution where
@@ -458,7 +459,6 @@ data FeedbackConfig = FeedbackConfig {
   provideSampleSolution :: Bool
   , messageOnCloningSampleSolution :: Maybe String
   , disableSemantics :: Bool
-  , rigorousValidation :: Bool
   , syntaxCutoff :: FeedbackPhase
   }
   deriving (Generic, Show, ToJSON)
@@ -470,7 +470,6 @@ defaultFeedbackConfig =
     provideSampleSolution = False
     , messageOnCloningSampleSolution = Nothing
     , disableSemantics = False
-    , rigorousValidation = False
     , syntaxCutoff = LinterErrors
     }
 
@@ -480,7 +479,6 @@ instance FromJSON FeedbackConfig where
       [ "provideSampleSolution"
       , "messageOnCloningSampleSolution"
       , "disableSemantics"
-      , "rigorousValidation"
       , "syntaxCutoff"
       ]
       v
@@ -488,7 +486,6 @@ instance FromJSON FeedbackConfig where
       <$> v .:? "provideSampleSolution" .!= provideSampleSolution defaultFeedbackConfig
       <*> v .:? "messageOnCloningSampleSolution" .!= messageOnCloningSampleSolution defaultFeedbackConfig
       <*> v .:? "disableSemantics" .!= disableSemantics defaultFeedbackConfig
-      <*> v .: "rigorousValidation"
       <*> v .:? "syntaxCutoff" .!= syntaxCutoff defaultFeedbackConfig
 
 data TaskConfig = TaskConfig {
@@ -497,6 +494,7 @@ data TaskConfig = TaskConfig {
   , codeAnalysisConfig :: CodeAnalysisConfig
   , configLanguageExtensions :: [Extension]
   , feedbackConfig :: FeedbackConfig
+  , rigorousValidation :: Bool
   }
   deriving (Generic, Show, ToJSON)
 
@@ -509,6 +507,7 @@ defaultTaskConfig =
     , codeAnalysisConfig = defaultCodeAnalysisConfig
     , configLanguageExtensions = [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
     , feedbackConfig = defaultFeedbackConfig
+    , rigorousValidation = False
     }
 
 instance FromJSON TaskConfig where
@@ -519,6 +518,7 @@ instance FromJSON TaskConfig where
       , "codeAnalysisConfig"
       , "configLanguageExtensions"
       , "feedbackConfig"
+      , "rigorousValidation"
       ]
       v
     TaskConfig
@@ -527,6 +527,7 @@ instance FromJSON TaskConfig where
       <*> v .: "codeAnalysisConfig"
       <*> v .:? "configLanguageExtensions" .!= configLanguageExtensions defaultTaskConfig
       <*> v .: "feedbackConfig"
+      <*> v .: "rigorousValidation"
 
 instance FromJSON Extension where
   parseJSON (String ext) = pure $ parseExtension $ T.unpack ext

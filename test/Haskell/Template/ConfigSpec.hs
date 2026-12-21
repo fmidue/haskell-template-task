@@ -9,7 +9,6 @@ import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (isInfixOf)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
-  FeedbackConfig (..),
   Status (..),
   TaskConfig (..),
   defaultCode,
@@ -42,7 +41,7 @@ spec = describe "Task config" $ do
     it "should have rigorousValidation enabled" $ do
       (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
 
-      rigorousValidation (feedbackConfig config) `shouldBe` True
+      rigorousValidation config `shouldBe` True
     it "should provide a complete config whose sample solution passes grading without any findings" $ do
       result <- evaluateCheck defaultCode
 

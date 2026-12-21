@@ -183,8 +183,7 @@ check
 check reject inform path i = do
   checkUnsafe reject i
   ( TaskConfig {
-      feedbackConfig = feedbackConfig@FeedbackConfig {..}
-      , codeAnalysisConfig =
+      codeAnalysisConfig =
         CodeAnalysisConfig {
           ghcAnalysisConfig = GhcAnalysisConfig {..}
           , hlintAnalysisConfig = HlintAnalysisConfig {..}
@@ -263,6 +262,7 @@ check reject inform path i = do
                     }
               , configLanguageExtensions
               , feedbackConfig
+              , rigorousValidation
               }
       let others = filter ((/= "SampleSolution") . fst) ms
       let content = replace "SampleSolution" m sampleSolution
