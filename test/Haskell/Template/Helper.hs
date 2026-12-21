@@ -1,4 +1,5 @@
 module Haskell.Template.Helper (
+  adjustedDefaultConfig,
   evaluateGrade,
   encode,
   encodeConfig,
@@ -14,12 +15,46 @@ import Data.Text (unpack)
 import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
+  CaseOfWithMaybeConfig (..),
+  CodeAnalysisConfig (..),
+  CodeWorldConfig (..),
+  GhcAnalysisConfig (configGhcErrors, configGhcWarnings),
+  HlintAnalysisConfig (configHlintErrors, configHlintSuggestions),
+  Status (..),
+  TaskConfig (..),
   defaultCode,
+  defaultTaskConfig,
  )
 import Haskell.Template.Task (
   grade,
  )
 import System.IO.Temp (withSystemTempDirectory)
+
+adjustedDefaultConfig :: TaskConfig
+adjustedDefaultConfig =
+  let codeAnalysisConfig' = codeAnalysisConfig defaultTaskConfig
+  in defaultTaskConfig {
+       codeWorldConfig = (codeWorldConfig defaultTaskConfig) {addRunButton = False}
+       , codeAnalysisConfig =
+           codeAnalysisConfig' {
+             ghcAnalysisConfig =
+               (ghcAnalysisConfig codeAnalysisConfig') {
+                 configGhcErrors = []
+                 , configGhcWarnings = []
+                 }
+             , hlintAnalysisConfig =
+                 (hlintAnalysisConfig codeAnalysisConfig') {
+                   configHlintErrors = []
+                   , configHlintSuggestions = []
+                   }
+             , detectOpportunitiesToUseCaseOfWithMaybe =
+                 (detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig') {
+                   status = Ignore
+                   }
+             , detectOpportunitiesToSimplifyGuards = Ignore
+             }
+       , rigorousValidation = False
+       }
 
 evaluateGrade :: String -> String -> IO (Either String Bool, [String])
 evaluateGrade configString submission = withSystemTempDirectory "haskell-template-task" $ \dir -> do

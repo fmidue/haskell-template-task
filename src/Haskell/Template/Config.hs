@@ -290,12 +290,11 @@ data CodeWorldConfig = CodeWorldConfig {
   }
   deriving (Generic, Show, ToJSON)
 
--- | This config also contains default values for fields that are required during parsing
 defaultCodeWorldConfig :: CodeWorldConfig
 defaultCodeWorldConfig =
   CodeWorldConfig {
     addCodeWorldEditButton = False
-    , addRunButton = False
+    , addRunButton = error "unspecified value for addRunButton"
     , addCodeWorldPartialRenderButton = False
     }
 
@@ -322,13 +321,12 @@ instance ToJSON GhcAnalysisConfig where
       , "warnings" .= configGhcWarnings
       ]
 
--- | This config also contains default values for fields that are required during parsing
 defaultGhcAnalysisConfig :: GhcAnalysisConfig
 defaultGhcAnalysisConfig =
   GhcAnalysisConfig {
     configGhcLimit = Nothing
-    , configGhcErrors = []
-    , configGhcWarnings = []
+    , configGhcErrors = error "unspecified value for configGhcErrors"
+    , configGhcWarnings = error "unspecified value for configGhcWarnings"
     }
 
 instance FromJSON GhcAnalysisConfig where
@@ -358,15 +356,14 @@ instance ToJSON HlintAnalysisConfig where
       , "suggestions" .= configHlintSuggestions
       ]
 
--- | This config also contains default values for fields that are required during parsing
 defaultHlintAnalysisConfig :: HlintAnalysisConfig
 defaultHlintAnalysisConfig =
   HlintAnalysisConfig {
     configHlintSuggestionsLimit = Nothing
-    , configHlintErrors = []
+    , configHlintErrors = error "unspecified value for configHlintErrors"
     , configHlintGroups = []
     , configHlintRules = []
-    , configHlintSuggestions = []
+    , configHlintSuggestions = error "unspecified value for configHlintSuggestions"
     }
 
 instance FromJSON HlintAnalysisConfig where
@@ -399,11 +396,10 @@ instance FromJSON CaseOfWithMaybeConfig where
       <$> v .:? "offerReplacement" .!= defaultOfferReplacement
       <*> v .:? "additionalMessage" .!= additionalMessage defaultCaseOfWithMaybeConfig
 
--- | This config also contains default values for fields that are required during parsing
 defaultCaseOfWithMaybeConfig :: CaseOfWithMaybeConfig
 defaultCaseOfWithMaybeConfig =
   CaseOfWithMaybeConfig {
-    status = Ignore
+    status = error "unspecified value for status"
     , offerReplacement = False
     , additionalMessage = Nothing
     }
@@ -427,14 +423,13 @@ instance ToJSON CodeAnalysisConfig where
       , "maxLineLength" .= maxLineLength
       ]
 
--- | This config also contains default values for fields that are required during parsing
 defaultCodeAnalysisConfig :: CodeAnalysisConfig
 defaultCodeAnalysisConfig =
   CodeAnalysisConfig {
     ghcAnalysisConfig = defaultGhcAnalysisConfig
     , hlintAnalysisConfig = defaultHlintAnalysisConfig
     , detectOpportunitiesToUseCaseOfWithMaybe = defaultCaseOfWithMaybeConfig
-    , detectOpportunitiesToSimplifyGuards = Ignore
+    , detectOpportunitiesToSimplifyGuards = error "unspecified value for detectOpportunitiesToSimplifyGuards"
     , maxLineLength = Nothing
     }
 
@@ -463,7 +458,6 @@ data FeedbackConfig = FeedbackConfig {
   }
   deriving (Generic, Show, ToJSON)
 
--- | This config also contains default values for fields that are required during parsing
 defaultFeedbackConfig :: FeedbackConfig
 defaultFeedbackConfig =
   FeedbackConfig {
@@ -498,7 +492,6 @@ data TaskConfig = TaskConfig {
   }
   deriving (Generic, Show, ToJSON)
 
--- | This config also contains default values for fields that are required during parsing
 defaultTaskConfig :: TaskConfig
 defaultTaskConfig =
   TaskConfig {
@@ -507,7 +500,7 @@ defaultTaskConfig =
     , codeAnalysisConfig = defaultCodeAnalysisConfig
     , configLanguageExtensions = [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
     , feedbackConfig = defaultFeedbackConfig
-    , rigorousValidation = False
+    , rigorousValidation = error "unspecified value for rigorousValidation"
     }
 
 instance FromJSON TaskConfig where

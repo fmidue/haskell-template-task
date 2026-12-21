@@ -20,6 +20,7 @@ import Haskell.Template.Config (
   TemplateConfig (..),
   defaultTaskConfig,
  )
+import Haskell.Template.Helper (adjustedDefaultConfig)
 import Test.Hspec
 
 withAll :: TemplateConfig
@@ -27,7 +28,7 @@ withAll = (templateConfig defaultTaskConfig) {allowModifying = True, allowRemovi
 
 completedDefaultTaskConfig :: TaskConfig
 completedDefaultTaskConfig =
-  defaultTaskConfig {
+  adjustedDefaultConfig {
     codeAnalysisConfig =
       (codeAnalysisConfig defaultTaskConfig) {
         detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing

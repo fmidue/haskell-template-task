@@ -28,9 +28,8 @@ import Haskell.Template.Config (
   Status (..),
   TaskConfig (..),
   defaultCode,
-  defaultTaskConfig,
  )
-import Haskell.Template.Helper (encodeConfig)
+import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig)
 import System.Directory (
   getTemporaryDirectory,
   setCurrentDirectory,
@@ -46,14 +45,14 @@ instance Exception CustomException
 
 baseConfig :: TaskConfig
 baseConfig =
-  defaultTaskConfig {
+  adjustedDefaultConfig {
     codeAnalysisConfig =
-      (codeAnalysisConfig defaultTaskConfig) {
+      (codeAnalysisConfig adjustedDefaultConfig) {
         detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing
         , detectOpportunitiesToSimplifyGuards = Hint
         }
     , feedbackConfig =
-        (feedbackConfig defaultTaskConfig) {
+        (feedbackConfig adjustedDefaultConfig) {
           provideSampleSolution = True
           }
     , rigorousValidation = True
@@ -257,7 +256,7 @@ spec = do
       in
         baseConfig {
           codeAnalysisConfig =
-            analysis {ghcAnalysisConfig = ghc {configGhcErrors = ["incomplete-patterns"]}}
+            analysis {ghcAnalysisConfig = ghc {configGhcErrors = ["incomplete-patterns"], configGhcWarnings = []}}
           }
     idSuggestion =
       baseConfig

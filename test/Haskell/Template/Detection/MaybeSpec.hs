@@ -12,9 +12,8 @@ import Haskell.Template.Config (
   CodeAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
-  defaultTaskConfig,
  )
-import Haskell.Template.Helper (encodeConfig, evaluateGrade)
+import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
 import Haskell.Template.Task (getMaybeFeedback, parse)
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import Language.Haskell.Names (annotate, loadBase)
@@ -54,8 +53,8 @@ test = []
 
 maybeConfig :: Status -> TaskConfig
 maybeConfig maybeStatus =
-  let analysis = codeAnalysisConfig defaultTaskConfig
-  in defaultTaskConfig {
+  let analysis = codeAnalysisConfig adjustedDefaultConfig
+  in adjustedDefaultConfig {
        codeAnalysisConfig =
          analysis {
            detectOpportunitiesToUseCaseOfWithMaybe =
