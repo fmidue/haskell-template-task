@@ -858,7 +858,7 @@ testPhases reject inform template submissionFile modules SolutionConfig {..} sub
   ]
   where
     maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig
-    maybeDetectionStatus = status $ detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig
+    maybeDetectionStatus = status maybeDetectionConfig
     guardDetectionStatus = detectOpportunitiesToSimplifyGuards codeAnalysisConfig
 
     noTest = delete "Test" modules
