@@ -470,7 +470,7 @@ instance FromJSON TaskConfig where
       <*> v .: "codeWorldConfig"
       <*> v .: "codeAnalysisConfig"
       <*> v .:? "configLanguageExtensions" .!= configLanguageExtensions defaultTaskConfig
-      <*> v .: "feedbackConfig"
+      <*> v .:? "feedbackConfig" .!= defaultFeedbackConfig
       <*> v .: "rigorousValidation"
 
 instance FromJSON Extension where
