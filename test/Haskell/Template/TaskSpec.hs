@@ -25,10 +25,10 @@ import Haskell.Template.Config (
   FeedbackConfig (..),
   GhcAnalysisConfig (..),
   HlintAnalysisConfig (..),
-  SolutionConfig (..),
   Status (..),
+  TaskConfig (..),
   defaultCode,
-  defaultSolutionConfig,
+  defaultTaskConfig,
  )
 import Haskell.Template.Helper (encodeConfig)
 import System.Directory (
@@ -44,45 +44,45 @@ newtype CustomException = CustomException PP.Doc
 
 instance Exception CustomException
 
-baseConfig :: SolutionConfig
+baseConfig :: TaskConfig
 baseConfig =
-  defaultSolutionConfig {
+  defaultTaskConfig {
     codeAnalysisConfig =
-      (codeAnalysisConfig defaultSolutionConfig) {
+      (codeAnalysisConfig defaultTaskConfig) {
         detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing
         , detectOpportunitiesToSimplifyGuards = Hint
         }
     , feedbackConfig =
-        (feedbackConfig defaultSolutionConfig) {
+        (feedbackConfig defaultTaskConfig) {
           provideSampleSolution = True
           , rigorousValidation = True
           }
     }
 
-withHlintSuggestions :: SolutionConfig -> [String] -> SolutionConfig
+withHlintSuggestions :: TaskConfig -> [String] -> TaskConfig
 withHlintSuggestions config xs =
   updateHlintConfig config $ \hlint -> hlint {configHlintSuggestions = xs}
 
-withHlintErrors :: SolutionConfig -> [String] -> SolutionConfig
+withHlintErrors :: TaskConfig -> [String] -> TaskConfig
 withHlintErrors config xs =
   updateHlintConfig config $ \hlint -> hlint {configHlintErrors = xs}
 
-withHlintRules :: SolutionConfig -> [String] -> SolutionConfig
+withHlintRules :: TaskConfig -> [String] -> TaskConfig
 withHlintRules config xs =
   updateHlintConfig config $ \hlint -> hlint {configHlintRules = xs}
 
 updateHlintConfig
-  :: SolutionConfig
+  :: TaskConfig
   -> (HlintAnalysisConfig -> HlintAnalysisConfig)
-  -> SolutionConfig
+  -> TaskConfig
 updateHlintConfig config update =
   let analysis = codeAnalysisConfig config
   in config {codeAnalysisConfig = analysis {hlintAnalysisConfig = update $ hlintAnalysisConfig analysis}}
 
-hlintErrors :: SolutionConfig -> [String]
+hlintErrors :: TaskConfig -> [String]
 hlintErrors = configHlintErrors . hlintAnalysisConfig . codeAnalysisConfig
 
-hlintSuggestions :: SolutionConfig -> [String]
+hlintSuggestions :: TaskConfig -> [String]
 hlintSuggestions = configHlintSuggestions . hlintAnalysisConfig . codeAnalysisConfig
 
 baseConfigString :: String
@@ -284,7 +284,7 @@ spec = do
       in baseConfig {feedbackConfig = feedback {messageOnCloningSampleSolution = Just cloneMessage}}
     cloneMessage = "Clone found"
 
-toCode :: SolutionConfig -> [String] -> String
+toCode :: TaskConfig -> [String] -> String
 toCode config programs = intercalate "\n----\n" $ encodeConfig config : programs
 
 gradeIO :: String -> String -> IO String
@@ -306,12 +306,12 @@ gradeIOWithRes task submission = do
         submission
 
 hlintIO
-  :: SolutionConfig
+  :: TaskConfig
   -> String
   -> (PP.Doc -> IO (Either String String))
-  -> (SolutionConfig -> [String])
+  -> (TaskConfig -> [String])
   -> IO [Either String String]
-hlintIO config@SolutionConfig {..} content display selectHints = do
+hlintIO config@TaskConfig {..} content display selectHints = do
   tmp <- liftIO getTemporaryDirectory
   withTempDirectory tmp "Template-test" $ \dir -> do
     setCurrentDirectory dir

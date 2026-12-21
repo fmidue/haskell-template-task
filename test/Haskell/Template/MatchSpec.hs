@@ -16,32 +16,32 @@ import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
   FeedbackConfig (..),
-  SolutionConfig (..),
   Status (..),
+  TaskConfig (..),
   TemplateConfig (..),
-  defaultSolutionConfig,
+  defaultTaskConfig,
  )
 import Test.Hspec
 
 withAll :: TemplateConfig
-withAll = (templateConfig defaultSolutionConfig) {allowModifying = True, allowRemoving = True}
+withAll = (templateConfig defaultTaskConfig) {allowModifying = True, allowRemoving = True}
 
-completedDefaultSolutionConfig :: SolutionConfig
-completedDefaultSolutionConfig =
-  defaultSolutionConfig {
+completedDefaultTaskConfig :: TaskConfig
+completedDefaultTaskConfig =
+  defaultTaskConfig {
     codeAnalysisConfig =
-      (codeAnalysisConfig defaultSolutionConfig) {
+      (codeAnalysisConfig defaultTaskConfig) {
         detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing
         , detectOpportunitiesToSimplifyGuards = Hint
         }
-    , feedbackConfig = (feedbackConfig defaultSolutionConfig) {rigorousValidation = True}
+    , feedbackConfig = (feedbackConfig defaultTaskConfig) {rigorousValidation = True}
     }
 
 withAdding :: TemplateConfig
-withAdding = templateConfig completedDefaultSolutionConfig
+withAdding = templateConfig completedDefaultTaskConfig
 
 noEdits :: TemplateConfig
-noEdits = (templateConfig completedDefaultSolutionConfig) {allowAdding = False}
+noEdits = (templateConfig completedDefaultTaskConfig) {allowAdding = False}
 
 spec :: Spec
 spec =

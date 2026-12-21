@@ -10,10 +10,10 @@ import Data.List (isInfixOf)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   FeedbackConfig (..),
-  SolutionConfig (..),
   Status (..),
+  TaskConfig (..),
   defaultCode,
-  defaultSolutionConfig,
+  defaultTaskConfig,
   processConfig,
  )
 import Haskell.Template.Helper (encode)
@@ -133,7 +133,7 @@ spec = describe "Task config" $ do
 
 encodeMaybeConfig :: String -> String
 encodeMaybeConfig maybeFields =
-  encode defaultSolutionConfig
+  encode defaultTaskConfig
     $ Just
     $ unlines
       [ "codeAnalysisConfig:"

@@ -9,9 +9,9 @@ import Data.List.NonEmpty (toList)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (
   CodeAnalysisConfig (..),
-  SolutionConfig (..),
   Status (..),
-  defaultSolutionConfig,
+  TaskConfig (..),
+  defaultTaskConfig,
  )
 import Haskell.Template.Detection.Guards (
   Reason (..),
@@ -31,10 +31,10 @@ detect code = case parse code of
     pure $ map (bimap prettyPrint (map (second (intercalate ", " . map prettyPrint . toList)) . toList)) redundant
   _ -> fail "failed to parse program"
 
-guardConfig :: Status -> SolutionConfig
+guardConfig :: Status -> TaskConfig
 guardConfig statusValue =
-  let analysis = codeAnalysisConfig defaultSolutionConfig
-  in defaultSolutionConfig {
+  let analysis = codeAnalysisConfig defaultTaskConfig
+  in defaultTaskConfig {
        codeAnalysisConfig =
          analysis {detectOpportunitiesToSimplifyGuards = statusValue}
        }

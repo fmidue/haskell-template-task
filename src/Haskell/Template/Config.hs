@@ -12,10 +12,10 @@ module Haskell.Template.Config (
   FeedbackPhase (..),
   Status (..),
   CaseOfWithMaybeConfig (..),
-  SolutionConfig (..),
+  TaskConfig (..),
   CodeWorldConfig (..),
   defaultCode,
-  defaultSolutionConfig,
+  defaultTaskConfig,
   processConfig,
   maybeSampleSolution,
   getCodeWorldEditButtonOption,
@@ -491,7 +491,7 @@ instance FromJSON FeedbackConfig where
       <*> v .: "rigorousValidation"
       <*> v .:? "syntaxCutoff" .!= syntaxCutoff defaultFeedbackConfig
 
-data SolutionConfig = SolutionConfig {
+data TaskConfig = TaskConfig {
   templateConfig :: TemplateConfig
   , codeWorldConfig :: CodeWorldConfig
   , codeAnalysisConfig :: CodeAnalysisConfig
@@ -501,9 +501,9 @@ data SolutionConfig = SolutionConfig {
   deriving (Generic, Show, ToJSON)
 
 -- | This config also contains default values for fields that are required during parsing
-defaultSolutionConfig :: SolutionConfig
-defaultSolutionConfig =
-  SolutionConfig {
+defaultTaskConfig :: TaskConfig
+defaultTaskConfig =
+  TaskConfig {
     templateConfig = defaultTemplateConfig
     , codeWorldConfig = defaultCodeWorldConfig
     , codeAnalysisConfig = defaultCodeAnalysisConfig
@@ -511,8 +511,8 @@ defaultSolutionConfig =
     , feedbackConfig = defaultFeedbackConfig
     }
 
-instance FromJSON SolutionConfig where
-  parseJSON = withObject "SolutionConfig" $ \v -> do
+instance FromJSON TaskConfig where
+  parseJSON = withObject "TaskConfig" $ \v -> do
     rejectUnknownFields
       [ "templateConfig"
       , "codeWorldConfig"
@@ -521,11 +521,11 @@ instance FromJSON SolutionConfig where
       , "feedbackConfig"
       ]
       v
-    SolutionConfig
+    TaskConfig
       <$> v .:? "templateConfig" .!= defaultTemplateConfig
       <*> v .: "codeWorldConfig"
       <*> v .: "codeAnalysisConfig"
-      <*> v .:? "configLanguageExtensions" .!= configLanguageExtensions defaultSolutionConfig
+      <*> v .:? "configLanguageExtensions" .!= configLanguageExtensions defaultTaskConfig
       <*> v .: "feedbackConfig"
 
 instance FromJSON Extension where
@@ -550,7 +550,7 @@ splitConfigAndModules
   :: Monad m
   => (forall a. Doc -> m a)
   -> String
-  -> m (SolutionConfig, [String])
+  -> m (TaskConfig, [String])
 splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
   configJson : rawModules ->
     either
@@ -576,7 +576,7 @@ splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
 unsafeTemplateSegment :: String -> String
 unsafeTemplateSegment task = either id id $ do
   let (config, modules) =
-        fromMaybe (defaultSolutionConfig, []) $
+        fromMaybe (defaultTaskConfig, []) $
           splitConfigAndModules (const Nothing) task
   snd . fst <$> nameModules Left (configLanguageExtensions config) modules
 
@@ -610,7 +610,7 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (SolutionConfig, (String, String), [(String, String)])
+  -> m (TaskConfig, (String, String), [(String, String)])
 processConfig reject inform rawConfig = do
   (config, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Parsed the following setting options:\n" ++ show config
@@ -624,7 +624,7 @@ and 'disableSemantics' is not enabled.
 -}
 maybeSampleSolution :: String -> Maybe Doc
 maybeSampleSolution task = do
-  (SolutionConfig {feedbackConfig = FeedbackConfig {..}, ..}, modules) <- splitConfigAndModules abort task
+  (TaskConfig {feedbackConfig = FeedbackConfig {..}, ..}, modules) <- splitConfigAndModules abort task
   guard $ provideSampleSolution && not disableSemantics
   ((taskName, _), otherModules) <- nameModules abort configLanguageExtensions modules
   sampleSolution <- lookup "SampleSolution" otherModules

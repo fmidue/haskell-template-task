@@ -10,9 +10,9 @@ import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
-  SolutionConfig (..),
   Status (..),
-  defaultSolutionConfig,
+  TaskConfig (..),
+  defaultTaskConfig,
  )
 import Haskell.Template.Helper (encodeConfig, evaluateGrade)
 import Haskell.Template.Task (getMaybeFeedback, parse)
@@ -52,10 +52,10 @@ test :: [Test]
 test = []
 |]
 
-maybeConfig :: Status -> SolutionConfig
+maybeConfig :: Status -> TaskConfig
 maybeConfig maybeStatus =
-  let analysis = codeAnalysisConfig defaultSolutionConfig
-  in defaultSolutionConfig {
+  let analysis = codeAnalysisConfig defaultTaskConfig
+  in defaultTaskConfig {
        codeAnalysisConfig =
          analysis {
            detectOpportunitiesToUseCaseOfWithMaybe =

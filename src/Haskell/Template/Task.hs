@@ -62,8 +62,8 @@ import Haskell.Template.Config (
   FeedbackPhase (..),
   GhcAnalysisConfig (..),
   HlintAnalysisConfig (..),
-  SolutionConfig (..),
   Status (..),
+  TaskConfig (..),
   TemplateConfig (..),
   processConfig,
  )
@@ -182,7 +182,7 @@ check
   -> m ()
 check reject inform path i = do
   checkUnsafe reject i
-  ( SolutionConfig {
+  ( TaskConfig {
       feedbackConfig = feedbackConfig@FeedbackConfig {..}
       , codeAnalysisConfig =
         CodeAnalysisConfig {
@@ -233,7 +233,7 @@ check reject inform path i = do
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when rigorousValidation $ do
       let stricterConfig =
-            SolutionConfig {
+            TaskConfig {
               templateConfig
               , codeWorldConfig
               , codeAnalysisConfig =
@@ -329,7 +329,7 @@ grade
   -- ^ whether the conditions outlined in the description apply or not
 grade withSyntax withSemantics reject inform dirname task submission = do
   withSyntax $ checkUnsafe reject submission
-  (config@SolutionConfig {..}, (moduleName', template), others) <-
+  (config@TaskConfig {..}, (moduleName', template), others) <-
     processConfig
       (rejectWithMessage reject $ string informTutorMessage)
       (const $ pure ())
@@ -791,11 +791,11 @@ testPhases
   -> String
   -> String
   -> [String]
-  -> SolutionConfig
+  -> TaskConfig
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-testPhases reject inform template submissionFile modules SolutionConfig {..} submission dirname =
+testPhases reject inform template submissionFile modules TaskConfig {..} submission dirname =
   [ do
       -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
       ast <- lift (parse reject exts submission)
