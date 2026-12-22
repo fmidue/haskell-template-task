@@ -70,6 +70,8 @@ import Text.PrettyPrint.Leijen.Text (Doc, text)
 defaultCode :: String
 defaultCode =
   [SI.i|
+rigorousValidation: True
+
 codeWorldConfig:
   addRunButton: false
 
@@ -84,11 +86,13 @@ codeAnalysisConfig:
     status: Ignore
   detectOpportunitiesToSimplifyGuards: Ignore
 
-rigorousValidation: True
-
 \#\#\#\#\# parameter description:
 \# Configuration options are grouped below using the same structure as the
 \# YAML configuration above. Fields marked "required" must be specified.
+\#
+\# rigorousValidation            - also run (at least) all submission tests on the sample solution; required.
+\#                                 Enable while configuring a task and disable afterwards to reduce
+\#                                 student wait times.
 \#
 \# templateConfig:
 \#   allowAdding                 - allow adding program parts; defaults to true
@@ -150,10 +154,6 @@ rigorousValidation: True
 \#                               - potential message for when the submission contains the sample solution
 \#                                 (the sample solution is then not provided to clone-detected submissions);
 \#                                 defaults to not doing this check
-\#
-\# rigorousValidation            - also run (at least) all submission tests on the sample solution; required.
-\#                                 Enable while configuring a task and disable afterwards to reduce
-\#                                 student wait times.
 ----------
 module Solution where
 import Prelude
