@@ -100,31 +100,27 @@ codeAnalysisConfig:
 \#   allowRemoving               - allow removing program parts; defaults to false
 \#
 \# runnerConfig:
-\#   addRunButton                - adds a button to transfer student visible code
-\#                                 into the runner on the CodeWorld server; required
 \#   addCodeWorldEditButton      - adds a button to transfer student visible code
 \#                                 into the editor on the CodeWorld server; defaults to false
+\#   addRunButton                - adds a button to transfer student visible code
+\#                                 into the runner on the CodeWorld server; required
 \#   addCodeWorldPartialRenderButton - adds a button to transfer student visible code
 \#                                     into the CodeWorld runner with preview for
 \#                                     code containing 'undefined'; defaults to false
 \#
-\# languageExtensions           - language extensions available in code and during grading;
-\#                                defaults to [NPlusKPatterns, ScopedTypeVariables]
-\#
 \# codeAnalysisConfig:
-\#   maxLineLength               - reject submissions with longer lines; defaults to no limit
 \#   ghcAnalysisConfig:
-\#     ghcErrors                 - GHC warnings to enforce; required
-\#     ghcWarnings               - GHC warnings to provide as hints; required
 \#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap;
 \#                                 applies to warnings/errors individually
+\#     ghcErrors                 - GHC warnings to enforce; required
+\#     ghcWarnings               - GHC warnings to provide as hints; required
 \#   hlintAnalysisConfig:
-\#     hlintGroups               - extra HLint hint groups to use; defaults to none
-\#     hlintRules                - extra HLint hint rules to use; defaults to none
+\#     hlintSuggestionsLimit     - caps amount of HLint suggestions to display; defaults to no cap
 \#     hlintErrors               - HLint hints to enforce; only the first one encountered is displayed;
 \#                                 required
+\#     hlintGroups               - extra HLint hint groups to use; defaults to none
+\#     hlintRules                - extra HLint hint rules to use; defaults to none
 \#     hlintSuggestions          - HLint hints to provide as suggestions; required
-\#     hlintSuggestionsLimit     - caps amount of HLint suggestions to display; defaults to no cap
 \#   detectOpportunitiesToUseCaseOfWithMaybe:
 \#     Detect opportunities to use case-of expressions with Maybe values (instead
 \#     of using if-expressions); this is part of the phases including linter checks.
@@ -145,22 +141,26 @@ codeAnalysisConfig:
 \#                                   Reject: reject the submission and show findings (one per guard), but only
 \#                                           if HLint and detectOpportunitiesToUseCaseOfWithMaybe reported no
 \#                                           errors, and then at that point
+\#   maxLineLength               - reject submissions with longer lines; defaults to no limit
+\#
+\# languageExtensions           - language extensions available in code and during grading;
+\#                                defaults to [NPlusKPatterns, ScopedTypeVariables]
 \#
 \# feedbackConfig:
-\#   syntaxCutoff                - last step in the syntax phase (later steps are considered semantics).
-\#                                 Possible steps, in order: CodeWidth, Parsing, TemplateMatch,
-\#                                 Compilation, GhcErrors, LinterErrors, TestSuite. Defaults to
-\#                                 LinterErrors; after TestSuite come GhcWarnings and LinterSuggestions.
-\#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
-\#                                 not what GHC would produce as syntax error message during Compilation.
-\#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
-\#                                 defaults to false
 \#   provideSampleSolution       - display the sample solution after semantics phase (which must not be disabled);
 \#                                 defaults to false;
 \#   messageOnCloningSampleSolution
 \#                               - potential message for when the submission contains the sample solution
 \#                                 (the sample solution is then not provided to clone-detected submissions);
 \#                                 defaults to not doing this check
+\#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
+\#                                 defaults to false
+\#   syntaxCutoff                - last step in the syntax phase (later steps are considered semantics).
+\#                                 Possible steps, in order: CodeWidth, Parsing, TemplateMatch,
+\#                                 Compilation, GhcErrors, LinterErrors, TestSuite. Defaults to
+\#                                 LinterErrors; after TestSuite come GhcWarnings and LinterSuggestions.
+\#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
+\#                                 not what GHC would produce as syntax error message during Compilation.
 ----------
 module Solution where
 import Prelude
@@ -430,12 +430,12 @@ instance FromJSON FeedbackConfig where
       <*> v .:? "syntaxCutoff" .!= syntaxCutoff defaultFeedbackConfig
 
 data TaskConfig = TaskConfig {
-  templateConfig :: TemplateConfig
+  rigorousValidation :: Bool
+  , templateConfig :: TemplateConfig
   , runnerConfig :: RunnerConfig
   , codeAnalysisConfig :: CodeAnalysisConfig
   , languageExtensions :: [Extension]
   , feedbackConfig :: FeedbackConfig
-  , rigorousValidation :: Bool
   }
   deriving (Generic, Show, ToJSON)
 
@@ -454,12 +454,12 @@ instance FromJSON TaskConfig where
   parseJSON = withObject "TaskConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @TaskConfig) v
     TaskConfig
-      <$> v .:? "templateConfig" .!= defaultTemplateConfig
+      <$> v .: "rigorousValidation"
+      <*> v .:? "templateConfig" .!= defaultTemplateConfig
       <*> v .: "runnerConfig"
       <*> v .: "codeAnalysisConfig"
       <*> v .:? "languageExtensions" .!= languageExtensions defaultTaskConfig
       <*> v .:? "feedbackConfig" .!= defaultFeedbackConfig
-      <*> v .: "rigorousValidation"
 
 instance FromJSON Extension where
   parseJSON (String ext) = pure $ parseExtension $ T.unpack ext
