@@ -83,6 +83,7 @@ codeAnalysisConfig:
   detectOpportunitiesToUseCaseOfWithMaybe:
     status: Ignore
   detectOpportunitiesToSimplifyGuards: Ignore
+
 rigorousValidation: True
 
 \#\#\#\#\# parameter description:
