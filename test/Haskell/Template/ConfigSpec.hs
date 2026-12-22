@@ -56,7 +56,9 @@ spec = describe "Task config" $ do
 
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
-        Left errorMsg -> "Error in $.codeAnalysisConfig.detectOpportunitiesToUseCaseOfWithMaybe: key \\\"status\\\" not found" `isInfixOf` errorMsg
+        Left errorMsg ->
+          "Error in $.codeAnalysisConfig.detectOpportunitiesToUseCaseOfWithMaybe: key \\\"status\\\" not found"
+            `isInfixOf` errorMsg
     it "provides default values for 'offerReplacement' and 'additionalMessage'" $ do
       result <-
         evaluateCheck $
@@ -72,14 +74,18 @@ spec = describe "Task config" $ do
           encodeMaybeConfig "    offerReplacement: false\n"
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
-        Left errorMsg -> "Error in $.codeAnalysisConfig.detectOpportunitiesToUseCaseOfWithMaybe: key \\\"status\\\" not found" `isInfixOf` errorMsg
+        Left errorMsg ->
+          "Error in $.codeAnalysisConfig.detectOpportunitiesToUseCaseOfWithMaybe: key \\\"status\\\" not found"
+            `isInfixOf` errorMsg
     it "should not allow to provide additionalMessage without setting status" $ do
       result <-
         evaluateCheck $
           encodeMaybeConfig "    additionalMessage: \"hello world\"\n"
       result `shouldSatisfy` \(mRejection, _) -> case mRejection of
         Right () -> False
-        Left errorMsg -> "Error in $.codeAnalysisConfig.detectOpportunitiesToUseCaseOfWithMaybe: key \\\"status\\\" not found" `isInfixOf` errorMsg
+        Left errorMsg ->
+          "Error in $.codeAnalysisConfig.detectOpportunitiesToUseCaseOfWithMaybe: key \\\"status\\\" not found"
+            `isInfixOf` errorMsg
     it "should prefer explicit value over default" $ do
       result <-
         evaluateCheck $
