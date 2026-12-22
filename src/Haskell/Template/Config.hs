@@ -137,30 +137,29 @@ rigorousValidation: True
 \# configLanguageExtensions      - also used by HLint; defaults to NPlusKPatterns + ScopedTypeVariables
 \#
 \# feedbackConfig:
-\#   provideSampleSolution       - display the sample solution after semantics feedback; defaults to false
+\#   provideSampleSolution       - display the sample solution after semantics phase; defaults to false
 \#   messageOnCloningSampleSolution:
-\#                               - feedback message when the submission contains the sample solution
-\#                                 (the sample solution is not provided to clones); defaults to no message
-\#   disableSemantics            - skip the semantics phase, accepting submissions after the syntax phase;
+\#                               - potential message for when the submission contains the sample solution
+\#                                 (the sample solution is then not provided to clone-detected submissions);
+\#                                 defaults to not doing this check
+\#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
 \#                                 defaults to false
 \#   syntaxCutoff                - last step in the syntax phase (later steps are considered semantics).
 \#                                 Possible steps, in order: CodeWidth, Parsing, TemplateMatch,
 \#                                 Compilation, GhcErrors, LinterErrors, TestSuite. Defaults to
 \#                                 LinterErrors; after TestSuite come GhcWarnings and LinterSuggestions.
 \#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
-\#                                 unlike the GHC syntax error shown during Compilation
+\#                                 not what GHC would produce as syntax error message during Compilation.
 \#
-\# rigorousValidation            - also run all submission tests on the sample solution; required.
+\# rigorousValidation            - also run (at least) all submission tests on the sample solution; required.
 \#                                 Enable while configuring a task and disable afterwards to reduce
 \#                                 student wait times.
-
 ----------
 module Solution where
 import Prelude
 
 r :: [a] -> [a]
 r = undefined
-
 ----------
 {- You can add additional modules separated by lines of three or more dashes: -}
 {-\# LANGUAGE ScopedTypeVariables \#-}
@@ -201,7 +200,6 @@ thus preventing a broken configuration or impossible task.
 
 r :: [a] -> [a]
 r = reverse
-
 ----------
 module SomeHiddenModule where
 import Prelude
