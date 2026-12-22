@@ -13,10 +13,7 @@ import Data.Either (isLeft)
 import Data.List (isInfixOf, isPrefixOf)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
-  CaseOfWithMaybeConfig (..),
-  CodeAnalysisConfig (..),
-  Status (..),
-  TaskConfig (..),
+  TaskConfig (templateConfig),
   TemplateConfig (..),
  )
 import Haskell.Template.Helper (defaultConfig)
@@ -25,22 +22,11 @@ import Test.Hspec
 withAll :: TemplateConfig
 withAll = (templateConfig defaultConfig) {allowModifying = True, allowRemoving = True}
 
-completedDefaultTaskConfig :: TaskConfig
-completedDefaultTaskConfig =
-  defaultConfig {
-    codeAnalysisConfig =
-      (codeAnalysisConfig defaultConfig) {
-        detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing
-        , detectOpportunitiesToSimplifyGuards = Hint
-        }
-    , rigorousValidation = True
-    }
-
 withAdding :: TemplateConfig
-withAdding = templateConfig completedDefaultTaskConfig
+withAdding = templateConfig defaultConfig
 
 noEdits :: TemplateConfig
-noEdits = (templateConfig completedDefaultTaskConfig) {allowAdding = False}
+noEdits = withAdding {allowAdding = False}
 
 spec :: Spec
 spec =
