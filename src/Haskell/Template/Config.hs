@@ -323,7 +323,7 @@ data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
 instance FromJSON CaseOfWithMaybeConfig where
   parseJSON = withObject "CaseOfWithMaybeConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @CaseOfWithMaybeConfig) v
-    status <- v .:? "status" >>= maybe (fail "There is a required configuration parameter missing.") pure
+    status <- v .: "status"
 
     let defaultOfferReplacement =
           case status of
