@@ -100,27 +100,31 @@ codeAnalysisConfig:
 \#   allowRemoving               - allow removing program parts; defaults to false
 \#
 \# runnerConfig:
-\#   addCodeWorldEditButton      - adds a button to transfer student visible code
-\#                                 into the editor on the CodeWorld server; defaults to false
 \#   addRunButton                - adds a button to transfer student visible code
 \#                                 into the runner on the CodeWorld server; required
+\#   addCodeWorldEditButton      - adds a button to transfer student visible code
+\#                                 into the editor on the CodeWorld server; defaults to false
 \#   addCodeWorldPartialRenderButton - adds a button to transfer student visible code
 \#                                     into the CodeWorld runner with preview for
 \#                                     code containing 'undefined'; defaults to false
 \#
+\# languageExtensions            - language extensions available in code and during grading;
+\#                                 defaults to [NPlusKPatterns, ScopedTypeVariables]
+\#
 \# codeAnalysisConfig:
+\#   maxLineLength               - reject submissions with longer lines; defaults to no limit
 \#   ghcAnalysisConfig:
-\#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap;
-\#                                 applies to warnings/errors individually
 \#     ghcErrors                 - GHC warnings to enforce; required
 \#     ghcWarnings               - GHC warnings to provide as hints; required
+\#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap;
+\#                                 applies to warnings/errors individually
 \#   hlintAnalysisConfig:
-\#     hlintSuggestionsLimit     - caps amount of HLint suggestions to display; defaults to no cap
-\#     hlintErrors               - HLint hints to enforce; only the first one encountered is displayed;
-\#                                 required
 \#     hlintGroups               - extra HLint hint groups to use; defaults to none
 \#     hlintRules                - extra HLint hint rules to use; defaults to none
+\#     hlintErrors               - HLint hints to enforce; only the first one encountered is displayed;
+\#                                 required
 \#     hlintSuggestions          - HLint hints to provide as suggestions; required
+\#     hlintSuggestionsLimit     - caps amount of HLint suggestions to display; defaults to no cap
 \#   detectOpportunitiesToUseCaseOfWithMaybe:
 \#     Detect opportunities to use case-of expressions with Maybe values (instead
 \#     of using if-expressions); this is part of the phases including linter checks.
@@ -141,26 +145,22 @@ codeAnalysisConfig:
 \#                                   Reject: reject the submission and show findings (one per guard), but only
 \#                                           if HLint and detectOpportunitiesToUseCaseOfWithMaybe reported no
 \#                                           errors, and then at that point
-\#   maxLineLength               - reject submissions with longer lines; defaults to no limit
-\#
-\# languageExtensions           - language extensions available in code and during grading;
-\#                                defaults to [NPlusKPatterns, ScopedTypeVariables]
 \#
 \# feedbackConfig:
-\#   provideSampleSolution       - display the sample solution after semantics phase (which must not be disabled);
-\#                                 defaults to false;
-\#   messageOnCloningSampleSolution
-\#                               - potential message for when the submission contains the sample solution
-\#                                 (the sample solution is then not provided to clone-detected submissions);
-\#                                 defaults to not doing this check
-\#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
-\#                                 defaults to false
 \#   syntaxCutoff                - last step in the syntax phase (later steps are considered semantics).
 \#                                 Possible steps, in order: CodeWidth, Parsing, TemplateMatch,
 \#                                 Compilation, GhcErrors, LinterErrors, TestSuite. Defaults to
 \#                                 LinterErrors; after TestSuite come GhcWarnings and LinterSuggestions.
 \#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
 \#                                 not what GHC would produce as syntax error message during Compilation.
+\#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
+\#                                 defaults to false
+\#   provideSampleSolution       - display the sample solution after semantics phase (which must not be disabled);
+\#                                 defaults to false;
+\#   messageOnCloningSampleSolution
+\#                               - potential message for when the submission contains the sample solution
+\#                                 (the sample solution is then not provided to clone-detected submissions);
+\#                                 defaults to not doing this check
 ----------
 module Solution where
 import Prelude
@@ -264,8 +264,8 @@ instance FromJSON TemplateConfig where
       <*> v .:? "allowRemoving" .!= False
 
 data RunnerConfig = RunnerConfig {
-  addCodeWorldEditButton :: Bool
-  , addRunButton :: Bool
+  addRunButton :: Bool
+  , addCodeWorldEditButton :: Bool
   , addCodeWorldPartialRenderButton :: Bool
   }
   deriving (Generic, Show, ToJSON)
@@ -274,14 +274,14 @@ instance FromJSON RunnerConfig where
   parseJSON = withObject "RunnerConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @RunnerConfig) v
     RunnerConfig
-      <$> v .:? "addCodeWorldEditButton" .!= False
-      <*> v .: "addRunButton"
+      <$> v .: "addRunButton"
+      <*> v .:? "addCodeWorldEditButton" .!= False
       <*> v .:? "addCodeWorldPartialRenderButton" .!= False
 
 data GhcAnalysisConfig = GhcAnalysisConfig {
-  ghcLimit :: Maybe Natural
-  , ghcErrors :: [String]
+  ghcErrors :: [String]
   , ghcWarnings :: [String]
+  , ghcLimit :: Maybe Natural
   }
   deriving (Generic, Show, ToJSON)
 
@@ -289,16 +289,16 @@ instance FromJSON GhcAnalysisConfig where
   parseJSON = withObject "GhcAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @GhcAnalysisConfig) v
     GhcAnalysisConfig
-      <$> v .:? "ghcLimit" .!= Nothing
-      <*> v .: "ghcErrors"
+      <$> v .: "ghcErrors"
       <*> v .: "ghcWarnings"
+      <*> v .:? "ghcLimit" .!= Nothing
 
 data HlintAnalysisConfig = HlintAnalysisConfig {
-  hlintSuggestionsLimit :: Maybe Natural
-  , hlintErrors :: [String]
-  , hlintGroups :: [String]
+  hlintGroups :: [String]
   , hlintRules :: [String]
+  , hlintErrors :: [String]
   , hlintSuggestions :: [String]
+  , hlintSuggestionsLimit :: Maybe Natural
   }
   deriving (Generic, Show, ToJSON)
 
@@ -306,11 +306,11 @@ instance FromJSON HlintAnalysisConfig where
   parseJSON = withObject "HlintAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @HlintAnalysisConfig) v
     HlintAnalysisConfig
-      <$> v .:? "hlintSuggestionsLimit" .!= Nothing
-      <*> v .: "hlintErrors"
-      <*> v .:? "hlintGroups" .!= []
+      <$> v .:? "hlintGroups" .!= []
       <*> v .:? "hlintRules" .!= []
+      <*> v .: "hlintErrors"
       <*> v .: "hlintSuggestions"
+      <*> v .:? "hlintSuggestionsLimit" .!= Nothing
 
 data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
   status :: Status
@@ -333,11 +333,11 @@ instance FromJSON CaseOfWithMaybeConfig where
       <*> v .:? "additionalMessage" .!= Nothing
 
 data CodeAnalysisConfig = CodeAnalysisConfig {
-  ghcAnalysisConfig :: GhcAnalysisConfig
+  maxLineLength :: Maybe Natural
+  , ghcAnalysisConfig :: GhcAnalysisConfig
   , hlintAnalysisConfig :: HlintAnalysisConfig
   , detectOpportunitiesToUseCaseOfWithMaybe :: CaseOfWithMaybeConfig
   , detectOpportunitiesToSimplifyGuards :: Status
-  , maxLineLength :: Maybe Natural
   }
   deriving (Generic, Show, ToJSON)
 
@@ -345,17 +345,17 @@ instance FromJSON CodeAnalysisConfig where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @CodeAnalysisConfig) v
     CodeAnalysisConfig
-      <$> v .: "ghcAnalysisConfig"
+      <$> v .:? "maxLineLength" .!= Nothing
+      <*> v .: "ghcAnalysisConfig"
       <*> v .: "hlintAnalysisConfig"
       <*> v .: "detectOpportunitiesToUseCaseOfWithMaybe"
       <*> v .: "detectOpportunitiesToSimplifyGuards"
-      <*> v .:? "maxLineLength" .!= Nothing
 
 data FeedbackConfig = FeedbackConfig {
-  provideSampleSolution :: Bool
-  , messageOnCloningSampleSolution :: Maybe String
+  syntaxCutoff :: FeedbackPhase
   , disableSemantics :: Bool
-  , syntaxCutoff :: FeedbackPhase
+  , provideSampleSolution :: Bool
+  , messageOnCloningSampleSolution :: Maybe String
   }
   deriving (Generic, Show, ToJSON)
 
@@ -363,10 +363,10 @@ instance FromJSON FeedbackConfig where
   parseJSON = withObject "FeedbackConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @FeedbackConfig) v
     FeedbackConfig
-      <$> v .:? "provideSampleSolution" .!= False
-      <*> v .:? "messageOnCloningSampleSolution" .!= Nothing
+      <$> v .:? "syntaxCutoff" .!= LinterErrors
       <*> v .:? "disableSemantics" .!= False
-      <*> v .:? "syntaxCutoff" .!= LinterErrors
+      <*> v .:? "provideSampleSolution" .!= False
+      <*> v .:? "messageOnCloningSampleSolution" .!= Nothing
 
 data TaskConfig = TaskConfig {
   rigorousValidation :: Bool
