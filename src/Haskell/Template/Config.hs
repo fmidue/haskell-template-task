@@ -41,7 +41,7 @@ import Data.Aeson (
  )
 import Data.Aeson.Key (toString)
 import qualified Data.Aeson.KeyMap as KM (keys)
-import Data.Aeson.Types (Object)
+import Data.Aeson.Types (Object, emptyObject)
 import Data.Bifunctor (first)
 import qualified Data.ByteString.Char8 as BS
 import Data.List (groupBy, intercalate, isPrefixOf)
@@ -383,11 +383,11 @@ instance FromJSON TaskConfig where
     rejectUnknownFields (recordFieldNames @TaskConfig) v
     TaskConfig
       <$> v .: "rigorousValidation"
-      <*> v .:? "templateConfig" .!= TemplateConfig True False False
+      <*> (v .:? "templateConfig" >>= maybe (parseJSON emptyObject) pure)
       <*> v .: "runnerConfig"
       <*> v .: "codeAnalysisConfig"
       <*> v .:? "languageExtensions" .!= [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
-      <*> v .:? "feedbackConfig" .!= FeedbackConfig False Nothing False LinterErrors
+      <*> (v .:? "feedbackConfig" >>= maybe (parseJSON emptyObject) pure)
 
 instance FromJSON Extension where
   parseJSON (String ext) = pure $ parseExtension $ T.unpack ext
