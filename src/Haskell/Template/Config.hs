@@ -105,7 +105,6 @@ rigorousValidation: True
 \#                                     code containing 'undefined'; defaults to false
 \#
 \# codeAnalysisConfig:
-\#   Configuration for compiler, linter, and code analysis.
 \#   ghcAnalysisConfig:
 \#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap
 \#     ghcErrors                 - GHC warnings to enforce; required
@@ -135,10 +134,10 @@ rigorousValidation: True
 \#                                         detectOpportunitiesToUseCaseOfWithMaybe.status
 \#   maxLineLength               - reject submissions with longer lines; defaults to no limit
 \#
-\# configLanguageExtensions     - LanguageExtensions also used by HLint; defaults to
+\# configLanguageExtensions      - LanguageExtensions also used by HLint; defaults to
 \#                                 NPlusKPatterns + ScopedTypeVariables
 \#
-\# feedbackConfig
+\# feedbackConfig:
 \#   provideSampleSolution       - display the sample solution after semantics feedback; defaults to false
 \#   messageOnCloningSampleSolution:
 \#                               - feedback message when the submission contains the sample solution
@@ -152,7 +151,7 @@ rigorousValidation: True
 \#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
 \#                                 unlike the GHC syntax error shown during Compilation
 \#
-\# rigorousValidation           - also run all submission tests on the sample solution; required.
+\# rigorousValidation            - also run all submission tests on the sample solution; required.
 \#                                 Enable while configuring a task and disable afterwards to reduce
 \#                                 student wait times.
 
