@@ -138,7 +138,8 @@ codeAnalysisConfig:
 \#                                 only be set to false
 \#     additionalMessage         - potential message to show; defaults to no message and cannot be
 \#                                 set to anything when status is Ignore
-\#   detectOpportunitiesToSimplifyGuards - status for guard-checker findings; required and supports
+\#   detectOpportunitiesToSimplifyGuards
+\#                               - status for guard-checker findings; required and one of:
 \#                                   Ignore: disable the detection
 \#                                   Hint: display opportunities after HLint and
 \#                                         detectOpportunitiesToUseCaseOfWithMaybe suggestions but don't reject
@@ -156,7 +157,7 @@ codeAnalysisConfig:
 \#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
 \#                                 defaults to false
 \#   provideSampleSolution       - display the sample solution after semantics phase (which must not be disabled);
-\#                                 defaults to false;
+\#                                 defaults to false
 \#   messageOnCloningSampleSolution
 \#                               - potential message for when the submission contains the sample solution
 \#                                 (the sample solution is then not provided to clone-detected submissions);
