@@ -96,26 +96,29 @@ rigorousValidation: True
 \#   allowRemoving               - allow removing program parts; defaults to false
 \#
 \# codeWorldConfig:
-\#   addCodeWorldEditButton      - adds a button to transfer student visible code
-\#                                 into the editor on the CodeWorld server; defaults to false
 \#   addRunButton                - adds a button to transfer student visible code
 \#                                 into the runner on the CodeWorld server; required
+\#   addCodeWorldEditButton      - adds a button to transfer student visible code
+\#                                 into the editor on the CodeWorld server; defaults to false
 \#   addCodeWorldPartialRenderButton - adds a button to transfer student visible code
 \#                                     into the CodeWorld runner with preview for
 \#                                     code containing 'undefined'; defaults to false
 \#
+\# configLanguageExtensions      - also used by HLint; defaults to NPlusKPatterns + ScopedTypeVariables
+\#
 \# codeAnalysisConfig:
+\#   maxLineLength               - reject submissions with longer lines; defaults to no limit
 \#   ghcAnalysisConfig:
-\#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap
 \#     ghcErrors                 - GHC warnings to enforce; required
 \#     ghcWarnings               - GHC warnings to provide as hints; required
+\#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap
 \#   hlintAnalysisConfig:
-\#     hlintSuggestionsLimit     - caps amount of HLint suggestions to display; defaults to no cap
-\#     hlintErrors               - HLint hints to enforce; only the first one encountered is displayed;
-\#                                 required
 \#     hlintGroups               - extra HLint hint groups to use; defaults to none
 \#     hlintRules                - extra HLint hint rules to use; defaults to none
+\#     hlintErrors               - HLint hints to enforce; only the first one encountered is displayed;
+\#                                 required
 \#     hlintSuggestions          - HLint hints to provide as suggestions; required
+\#     hlintSuggestionsLimit     - caps amount of HLint suggestions to display; defaults to no cap
 \#   detectOpportunitiesToUseCaseOfWithMaybe:
 \#     Detect opportunities to use case-of expressions with Maybe values (instead
 \#     of if-expressions); this is part of the phases including linter checks.
@@ -132,24 +135,21 @@ rigorousValidation: True
 \#   detectOpportunitiesToSimplifyGuards - status for guard-checker findings; required and supports
 \#                                         the same options as
 \#                                         detectOpportunitiesToUseCaseOfWithMaybe.status
-\#   maxLineLength               - reject submissions with longer lines; defaults to no limit
-\#
-\# configLanguageExtensions      - also used by HLint; defaults to NPlusKPatterns + ScopedTypeVariables
 \#
 \# feedbackConfig:
-\#   provideSampleSolution       - display the sample solution after semantics phase; defaults to false
-\#   messageOnCloningSampleSolution:
-\#                               - potential message for when the submission contains the sample solution
-\#                                 (the sample solution is then not provided to clone-detected submissions);
-\#                                 defaults to not doing this check
-\#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
-\#                                 defaults to false
 \#   syntaxCutoff                - last step in the syntax phase (later steps are considered semantics).
 \#                                 Possible steps, in order: CodeWidth, Parsing, TemplateMatch,
 \#                                 Compilation, GhcErrors, LinterErrors, TestSuite. Defaults to
 \#                                 LinterErrors; after TestSuite come GhcWarnings and LinterSuggestions.
 \#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
 \#                                 not what GHC would produce as syntax error message during Compilation.
+\#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
+\#                                 defaults to false
+\#   provideSampleSolution       - display the sample solution after semantics phase; defaults to false
+\#   messageOnCloningSampleSolution
+\#                               - potential message for when the submission contains the sample solution
+\#                                 (the sample solution is then not provided to clone-detected submissions);
+\#                                 defaults to not doing this check
 \#
 \# rigorousValidation            - also run (at least) all submission tests on the sample solution; required.
 \#                                 Enable while configuring a task and disable afterwards to reduce
