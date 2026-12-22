@@ -14,7 +14,7 @@ module Haskell.Template.Config (
   Status (..),
   CaseOfWithMaybeConfig (..),
   TaskConfig (..),
-  CodeWorldConfig (..),
+  RunnerConfig (..),
   defaultCode,
   defaultTaskConfig,
   processConfig,
@@ -72,7 +72,7 @@ defaultCode =
   [SI.i|
 rigorousValidation: yes
 
-codeWorldConfig:
+runnerConfig:
   addRunButton: no
 
 codeAnalysisConfig:
@@ -99,7 +99,7 @@ codeAnalysisConfig:
 \#   allowModifying              - allow modifying program parts; defaults to false
 \#   allowRemoving               - allow removing program parts; defaults to false
 \#
-\# codeWorldConfig:
+\# runnerConfig:
 \#   addRunButton                - adds a button to transfer student visible code
 \#                                 into the runner on the CodeWorld server; required
 \#   addCodeWorldEditButton      - adds a button to transfer student visible code
@@ -271,28 +271,28 @@ instance FromJSON TemplateConfig where
       <*> v .:? "allowModifying" .!= allowModifying defaultTemplateConfig
       <*> v .:? "allowRemoving" .!= allowRemoving defaultTemplateConfig
 
-data CodeWorldConfig = CodeWorldConfig {
+data RunnerConfig = RunnerConfig {
   addCodeWorldEditButton :: Bool
   , addRunButton :: Bool
   , addCodeWorldPartialRenderButton :: Bool
   }
   deriving (Generic, Show, ToJSON)
 
-defaultCodeWorldConfig :: CodeWorldConfig
-defaultCodeWorldConfig =
-  CodeWorldConfig {
+defaultRunnerConfig :: RunnerConfig
+defaultRunnerConfig =
+  RunnerConfig {
     addCodeWorldEditButton = False
     , addRunButton = error "unspecified value for addRunButton"
     , addCodeWorldPartialRenderButton = False
     }
 
-instance FromJSON CodeWorldConfig where
-  parseJSON = withObject "CodeWorldConfig" $ \v -> do
-    rejectUnknownFields (recordFieldNames @CodeWorldConfig) v
-    CodeWorldConfig
-      <$> v .:? "addCodeWorldEditButton" .!= addCodeWorldEditButton defaultCodeWorldConfig
+instance FromJSON RunnerConfig where
+  parseJSON = withObject "RunnerConfig" $ \v -> do
+    rejectUnknownFields (recordFieldNames @RunnerConfig) v
+    RunnerConfig
+      <$> v .:? "addCodeWorldEditButton" .!= addCodeWorldEditButton defaultRunnerConfig
       <*> v .: "addRunButton"
-      <*> v .:? "addCodeWorldPartialRenderButton" .!= addCodeWorldPartialRenderButton defaultCodeWorldConfig
+      <*> v .:? "addCodeWorldPartialRenderButton" .!= addCodeWorldPartialRenderButton defaultRunnerConfig
 
 data GhcAnalysisConfig = GhcAnalysisConfig {
   ghcLimit :: Maybe Natural
@@ -431,7 +431,7 @@ instance FromJSON FeedbackConfig where
 
 data TaskConfig = TaskConfig {
   templateConfig :: TemplateConfig
-  , codeWorldConfig :: CodeWorldConfig
+  , runnerConfig :: RunnerConfig
   , codeAnalysisConfig :: CodeAnalysisConfig
   , configLanguageExtensions :: [Extension]
   , feedbackConfig :: FeedbackConfig
@@ -443,7 +443,7 @@ defaultTaskConfig :: TaskConfig
 defaultTaskConfig =
   TaskConfig {
     templateConfig = defaultTemplateConfig
-    , codeWorldConfig = defaultCodeWorldConfig
+    , runnerConfig = defaultRunnerConfig
     , codeAnalysisConfig = defaultCodeAnalysisConfig
     , configLanguageExtensions = [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
     , feedbackConfig = defaultFeedbackConfig
@@ -455,7 +455,7 @@ instance FromJSON TaskConfig where
     rejectUnknownFields (recordFieldNames @TaskConfig) v
     TaskConfig
       <$> v .:? "templateConfig" .!= defaultTemplateConfig
-      <*> v .: "codeWorldConfig"
+      <*> v .: "runnerConfig"
       <*> v .: "codeAnalysisConfig"
       <*> v .:? "configLanguageExtensions" .!= configLanguageExtensions defaultTaskConfig
       <*> v .:? "feedbackConfig" .!= defaultFeedbackConfig
@@ -565,10 +565,10 @@ maybeSampleSolution task = do
   where
     abort = const Nothing
 
-getCodeWorldOption :: (CodeWorldConfig -> Bool) -> String -> Bool
+getCodeWorldOption :: (RunnerConfig -> Bool) -> String -> Bool
 getCodeWorldOption option s = fromMaybe False mOption
   where
-    mOption = option . codeWorldConfig . fst <$> splitConfigAndModules (const Nothing) s
+    mOption = option . runnerConfig . fst <$> splitConfigAndModules (const Nothing) s
 
 {- |
 Extract the value of the `addCodeWorldEditButton` option.

@@ -17,9 +17,9 @@ import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
-  CodeWorldConfig (..),
   GhcAnalysisConfig (..),
   HlintAnalysisConfig (..),
+  RunnerConfig (..),
   Status (..),
   TaskConfig (..),
   defaultCode,
@@ -34,7 +34,7 @@ adjustedDefaultConfig :: TaskConfig
 adjustedDefaultConfig =
   let codeAnalysisConfig' = codeAnalysisConfig defaultTaskConfig
   in defaultTaskConfig {
-       codeWorldConfig = (codeWorldConfig defaultTaskConfig) {addRunButton = False}
+       runnerConfig = (runnerConfig defaultTaskConfig) {addRunButton = False}
        , codeAnalysisConfig =
            codeAnalysisConfig' {
              ghcAnalysisConfig =

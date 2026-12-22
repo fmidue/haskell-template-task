@@ -234,7 +234,7 @@ check reject inform path i = do
       let stricterConfig =
             TaskConfig {
               templateConfig
-              , codeWorldConfig
+              , runnerConfig
               , codeAnalysisConfig =
                   CodeAnalysisConfig {
                     ghcAnalysisConfig =
