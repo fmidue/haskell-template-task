@@ -117,25 +117,24 @@ rigorousValidation: True
 \#     hlintRules                - extra HLint hint rules to use; defaults to none
 \#     hlintSuggestions          - HLint hints to provide as suggestions; required
 \#   detectOpportunitiesToUseCaseOfWithMaybe:
-\#     Detect opportunities to use case-of expressions with Maybe values instead
-\#     of if-expressions; this is part of the phases including linter checks.
+\#     Detect opportunities to use case-of expressions with Maybe values (instead
+\#     of if-expressions); this is part of the phases including linter checks.
 \#     status                    - status of the checker; required and one of:
 \#                                   Ignore: disable the detection
 \#                                   Hint: display opportunities after HLint suggestions but don't reject
-\#                                   Reject: reject and show the first detection, but only if HLint
-\#                                           reported no errors
+\#                                   Reject: reject the submission and show the first detection, but only
+\#                                           if HLint reported no errors, and then at that point
 \#     offerReplacement          - whether to offer the replacement expression; defaults to false
-\#                                   for Ignore and true otherwise; when status is Ignore, it can
-\#                                   only be set to false
-\#     additionalMessage         - optional message to show; defaults to no message and cannot be
-\#                                   set when status is Ignore
+\#                                 for Ignore and true otherwise; when status is Ignore, it can
+\#                                 only be set to false
+\#     additionalMessage         - potential message to show; defaults to no message and cannot be
+\#                                 set to anything when status is Ignore
 \#   detectOpportunitiesToSimplifyGuards - status for guard-checker findings; required and supports
 \#                                         the same options as
 \#                                         detectOpportunitiesToUseCaseOfWithMaybe.status
 \#   maxLineLength               - reject submissions with longer lines; defaults to no limit
 \#
-\# configLanguageExtensions      - LanguageExtensions also used by HLint; defaults to
-\#                                 NPlusKPatterns + ScopedTypeVariables
+\# configLanguageExtensions      - also used by HLint; defaults to NPlusKPatterns + ScopedTypeVariables
 \#
 \# feedbackConfig:
 \#   provideSampleSolution       - display the sample solution after semantics feedback; defaults to false
