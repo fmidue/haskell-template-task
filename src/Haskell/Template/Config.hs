@@ -104,7 +104,7 @@ rigorousValidation: True
 \#                                     into the CodeWorld runner with preview for
 \#                                     code containing 'undefined'; defaults to false
 \#
-\# configLanguageExtensions      - also used by HLint; defaults to NPlusKPatterns + ScopedTypeVariables
+\# configLanguageExtensions      - also used by HLint; defaults to [NPlusKPatterns, ScopedTypeVariables]
 \#
 \# codeAnalysisConfig:
 \#   maxLineLength               - reject submissions with longer lines; defaults to no limit
