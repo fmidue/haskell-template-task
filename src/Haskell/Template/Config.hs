@@ -121,7 +121,7 @@ rigorousValidation: True
 \#     hlintSuggestionsLimit     - caps amount of HLint suggestions to display; defaults to no cap
 \#   detectOpportunitiesToUseCaseOfWithMaybe:
 \#     Detect opportunities to use case-of expressions with Maybe values (instead
-\#     of if-expressions); this is part of the phases including linter checks.
+\#     of using if-expressions); this is part of the phases including linter checks.
 \#     status                    - status of the checker; required and one of:
 \#                                   Ignore: disable the detection
 \#                                   Hint: display opportunities after HLint suggestions but don't reject
