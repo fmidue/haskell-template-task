@@ -27,14 +27,14 @@ source-repository head
 
 library
   exposed-modules:
+      Haskell.Template.Task
+      Haskell.Template.Match
       Haskell.Template.Config
       Haskell.Template.Detection.Guards
+  other-modules:
       Haskell.Template.Detection.Helper
       Haskell.Template.Detection.Maybe
-      Haskell.Template.Helper
-      Haskell.Template.Match
-      Haskell.Template.Task
-  other-modules:
+      Haskell.Template.TypeHelper
       Paths_haskell_template_task
   hs-source-dirs:
       src

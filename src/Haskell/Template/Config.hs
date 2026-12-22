@@ -52,7 +52,7 @@ import qualified Data.Text as T (pack, unpack)
 import Data.Text.Lazy (pack)
 import Data.Yaml (Parser, decodeEither')
 import GHC.Generics (Generic)
-import Haskell.Template.Helper (recordFieldNames)
+import Haskell.Template.TypeHelper (recordFieldNames)
 import Language.Haskell.Exts (
   Extension (..),
   KnownExtension (..),

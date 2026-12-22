@@ -47,6 +47,11 @@ ghc-options:
 
 library:
   source-dirs: src
+  exposed-modules:
+    - Haskell.Template.Task
+    - Haskell.Template.Match
+    - Haskell.Template.Config
+    - Haskell.Template.Detection.Guards
 
 tests:
   haskell-template-task-test:

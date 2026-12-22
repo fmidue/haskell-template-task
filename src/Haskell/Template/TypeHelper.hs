@@ -8,7 +8,7 @@
 {-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE UndecidableInstances #-}
 
-module Haskell.Template.Helper (
+module Haskell.Template.TypeHelper (
   FieldNames,
   recordFieldNames,
 ) where
