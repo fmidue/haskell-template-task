@@ -6,17 +6,17 @@ import Data.Either (isRight)
 import Data.List (isInfixOf)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (FeedbackConfig (..), FeedbackPhase (..), TaskConfig (..))
-import Haskell.Template.Helper (adjustedDefaultConfig, encode, evaluateGrade)
+import Haskell.Template.Helper (defaultConfig, encode, evaluateGrade)
 import Test.Hspec (Spec, describe, it, shouldSatisfy)
 
 spec :: Spec
 spec = describe "Grading" $ do
   it "doesn't parse the submission when syntaxCutoff is set to 'CodeWidth' and disableSemantics is true" $ do
-    let feedback = feedbackConfig adjustedDefaultConfig
+    let feedback = feedbackConfig defaultConfig
     result <-
       evaluateGrade
         ( encode
-            ( adjustedDefaultConfig {
+            ( defaultConfig {
                 feedbackConfig =
                   feedback {syntaxCutoff = CodeWidth, disableSemantics = True}
                 }
@@ -32,7 +32,7 @@ main ::
   it "parses the submission" $ do
     result <-
       evaluateGrade
-        (encode adjustedDefaultConfig Nothing)
+        (encode defaultConfig Nothing)
         [SI.i|module Main where
 
 main ::

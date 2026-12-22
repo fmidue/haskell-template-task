@@ -1,5 +1,5 @@
 module Haskell.Template.Helper (
-  adjustedDefaultConfig,
+  defaultConfig,
   evaluateGrade,
   encode,
   encodeConfig,
@@ -8,6 +8,7 @@ module Haskell.Template.Helper (
 import Control.Exception (IOException, try)
 import Data.Aeson (ToJSON)
 import Data.Either.Extra (mapLeft)
+import Data.Functor.Identity (Identity (..), runIdentity)
 import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
@@ -15,46 +16,24 @@ import Data.Text (unpack)
 import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
-  CaseOfWithMaybeConfig (..),
-  CodeAnalysisConfig (..),
-  GhcAnalysisConfig (..),
-  HlintAnalysisConfig (..),
-  RunnerConfig (..),
-  Status (..),
   TaskConfig (..),
   defaultCode,
-  defaultTaskConfig,
+  processConfig,
  )
 import Haskell.Template.Task (
   grade,
  )
 import System.IO.Temp (withSystemTempDirectory)
 
-adjustedDefaultConfig :: TaskConfig
-adjustedDefaultConfig =
-  let codeAnalysisConfig' = codeAnalysisConfig defaultTaskConfig
-  in defaultTaskConfig {
-       runnerConfig = (runnerConfig defaultTaskConfig) {addRunButton = False}
-       , codeAnalysisConfig =
-           codeAnalysisConfig' {
-             ghcAnalysisConfig =
-               (ghcAnalysisConfig codeAnalysisConfig') {
-                 ghcErrors = []
-                 , ghcWarnings = []
-                 }
-             , hlintAnalysisConfig =
-                 (hlintAnalysisConfig codeAnalysisConfig') {
-                   hlintErrors = []
-                   , hlintSuggestions = []
-                   }
-             , detectOpportunitiesToUseCaseOfWithMaybe =
-                 (detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig') {
-                   status = Ignore
-                   }
-             , detectOpportunitiesToSimplifyGuards = Ignore
-             }
-       , rigorousValidation = False
-       }
+defaultConfig :: TaskConfig
+defaultConfig =
+  let (config, _, _) =
+        runIdentity $
+          processConfig
+            (Identity . error . show)
+            (const $ pure ())
+            defaultCode
+  in config {rigorousValidation = False}
 
 evaluateGrade :: String -> String -> IO (Either String Bool, [String])
 evaluateGrade configString submission = withSystemTempDirectory "haskell-template-task" $ \dir -> do

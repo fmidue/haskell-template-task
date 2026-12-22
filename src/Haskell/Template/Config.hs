@@ -16,7 +16,6 @@ module Haskell.Template.Config (
   TaskConfig (..),
   RunnerConfig (..),
   defaultCode,
-  defaultTaskConfig,
   processConfig,
   maybeSampleSolution,
   getCodeWorldEditButtonOption,
@@ -43,6 +42,7 @@ import Data.Aeson (
 import Data.Aeson.Key (toString)
 import qualified Data.Aeson.KeyMap as KM (keys)
 import Data.Aeson.Types (Object)
+import Data.Bifunctor (first)
 import qualified Data.ByteString.Char8 as BS
 import Data.List (groupBy, intercalate, isPrefixOf)
 import Data.List.Extra (replace)
@@ -255,21 +255,13 @@ data TemplateConfig = TemplateConfig {
   }
   deriving (Generic, Show, ToJSON)
 
-defaultTemplateConfig :: TemplateConfig
-defaultTemplateConfig =
-  TemplateConfig {
-    allowAdding = True
-    , allowModifying = False
-    , allowRemoving = False
-    }
-
 instance FromJSON TemplateConfig where
   parseJSON = withObject "TemplateConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @TemplateConfig) v
     TemplateConfig
-      <$> v .:? "allowAdding" .!= allowAdding defaultTemplateConfig
-      <*> v .:? "allowModifying" .!= allowModifying defaultTemplateConfig
-      <*> v .:? "allowRemoving" .!= allowRemoving defaultTemplateConfig
+      <$> v .:? "allowAdding" .!= True
+      <*> v .:? "allowModifying" .!= False
+      <*> v .:? "allowRemoving" .!= False
 
 data RunnerConfig = RunnerConfig {
   addCodeWorldEditButton :: Bool
@@ -278,21 +270,13 @@ data RunnerConfig = RunnerConfig {
   }
   deriving (Generic, Show, ToJSON)
 
-defaultRunnerConfig :: RunnerConfig
-defaultRunnerConfig =
-  RunnerConfig {
-    addCodeWorldEditButton = False
-    , addRunButton = error "unspecified value for addRunButton"
-    , addCodeWorldPartialRenderButton = False
-    }
-
 instance FromJSON RunnerConfig where
   parseJSON = withObject "RunnerConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @RunnerConfig) v
     RunnerConfig
-      <$> v .:? "addCodeWorldEditButton" .!= addCodeWorldEditButton defaultRunnerConfig
+      <$> v .:? "addCodeWorldEditButton" .!= False
       <*> v .: "addRunButton"
-      <*> v .:? "addCodeWorldPartialRenderButton" .!= addCodeWorldPartialRenderButton defaultRunnerConfig
+      <*> v .:? "addCodeWorldPartialRenderButton" .!= False
 
 data GhcAnalysisConfig = GhcAnalysisConfig {
   ghcLimit :: Maybe Natural
@@ -301,19 +285,11 @@ data GhcAnalysisConfig = GhcAnalysisConfig {
   }
   deriving (Generic, Show, ToJSON)
 
-defaultGhcAnalysisConfig :: GhcAnalysisConfig
-defaultGhcAnalysisConfig =
-  GhcAnalysisConfig {
-    ghcLimit = Nothing
-    , ghcErrors = error "unspecified value for ghcErrors"
-    , ghcWarnings = error "unspecified value for ghcWarnings"
-    }
-
 instance FromJSON GhcAnalysisConfig where
   parseJSON = withObject "GhcAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @GhcAnalysisConfig) v
     GhcAnalysisConfig
-      <$> v .:? "ghcLimit" .!= ghcLimit defaultGhcAnalysisConfig
+      <$> v .:? "ghcLimit" .!= Nothing
       <*> v .: "ghcErrors"
       <*> v .: "ghcWarnings"
 
@@ -326,24 +302,14 @@ data HlintAnalysisConfig = HlintAnalysisConfig {
   }
   deriving (Generic, Show, ToJSON)
 
-defaultHlintAnalysisConfig :: HlintAnalysisConfig
-defaultHlintAnalysisConfig =
-  HlintAnalysisConfig {
-    hlintSuggestionsLimit = Nothing
-    , hlintErrors = error "unspecified value for hlintErrors"
-    , hlintGroups = []
-    , hlintRules = []
-    , hlintSuggestions = error "unspecified value for hlintSuggestions"
-    }
-
 instance FromJSON HlintAnalysisConfig where
   parseJSON = withObject "HlintAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @HlintAnalysisConfig) v
     HlintAnalysisConfig
-      <$> v .:? "hlintSuggestionsLimit" .!= hlintSuggestionsLimit defaultHlintAnalysisConfig
+      <$> v .:? "hlintSuggestionsLimit" .!= Nothing
       <*> v .: "hlintErrors"
-      <*> v .:? "hlintGroups" .!= hlintGroups defaultHlintAnalysisConfig
-      <*> v .:? "hlintRules" .!= hlintRules defaultHlintAnalysisConfig
+      <*> v .:? "hlintGroups" .!= []
+      <*> v .:? "hlintRules" .!= []
       <*> v .: "hlintSuggestions"
 
 data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
@@ -360,19 +326,11 @@ instance FromJSON CaseOfWithMaybeConfig where
 
     let defaultOfferReplacement =
           case status of
-            Ignore -> offerReplacement defaultCaseOfWithMaybeConfig
+            Ignore -> False
             _ -> True
     CaseOfWithMaybeConfig status
       <$> v .:? "offerReplacement" .!= defaultOfferReplacement
-      <*> v .:? "additionalMessage" .!= additionalMessage defaultCaseOfWithMaybeConfig
-
-defaultCaseOfWithMaybeConfig :: CaseOfWithMaybeConfig
-defaultCaseOfWithMaybeConfig =
-  CaseOfWithMaybeConfig {
-    status = error "unspecified value for status"
-    , offerReplacement = False
-    , additionalMessage = Nothing
-    }
+      <*> v .:? "additionalMessage" .!= Nothing
 
 data CodeAnalysisConfig = CodeAnalysisConfig {
   ghcAnalysisConfig :: GhcAnalysisConfig
@@ -383,16 +341,6 @@ data CodeAnalysisConfig = CodeAnalysisConfig {
   }
   deriving (Generic, Show, ToJSON)
 
-defaultCodeAnalysisConfig :: CodeAnalysisConfig
-defaultCodeAnalysisConfig =
-  CodeAnalysisConfig {
-    ghcAnalysisConfig = defaultGhcAnalysisConfig
-    , hlintAnalysisConfig = defaultHlintAnalysisConfig
-    , detectOpportunitiesToUseCaseOfWithMaybe = defaultCaseOfWithMaybeConfig
-    , detectOpportunitiesToSimplifyGuards = error "unspecified value for detectOpportunitiesToSimplifyGuards"
-    , maxLineLength = Nothing
-    }
-
 instance FromJSON CodeAnalysisConfig where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @CodeAnalysisConfig) v
@@ -401,7 +349,7 @@ instance FromJSON CodeAnalysisConfig where
       <*> v .: "hlintAnalysisConfig"
       <*> v .: "detectOpportunitiesToUseCaseOfWithMaybe"
       <*> v .: "detectOpportunitiesToSimplifyGuards"
-      <*> v .:? "maxLineLength" .!= maxLineLength defaultCodeAnalysisConfig
+      <*> v .:? "maxLineLength" .!= Nothing
 
 data FeedbackConfig = FeedbackConfig {
   provideSampleSolution :: Bool
@@ -411,23 +359,14 @@ data FeedbackConfig = FeedbackConfig {
   }
   deriving (Generic, Show, ToJSON)
 
-defaultFeedbackConfig :: FeedbackConfig
-defaultFeedbackConfig =
-  FeedbackConfig {
-    provideSampleSolution = False
-    , messageOnCloningSampleSolution = Nothing
-    , disableSemantics = False
-    , syntaxCutoff = LinterErrors
-    }
-
 instance FromJSON FeedbackConfig where
   parseJSON = withObject "FeedbackConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @FeedbackConfig) v
     FeedbackConfig
-      <$> v .:? "provideSampleSolution" .!= provideSampleSolution defaultFeedbackConfig
-      <*> v .:? "messageOnCloningSampleSolution" .!= messageOnCloningSampleSolution defaultFeedbackConfig
-      <*> v .:? "disableSemantics" .!= disableSemantics defaultFeedbackConfig
-      <*> v .:? "syntaxCutoff" .!= syntaxCutoff defaultFeedbackConfig
+      <$> v .:? "provideSampleSolution" .!= False
+      <*> v .:? "messageOnCloningSampleSolution" .!= Nothing
+      <*> v .:? "disableSemantics" .!= False
+      <*> v .:? "syntaxCutoff" .!= LinterErrors
 
 data TaskConfig = TaskConfig {
   rigorousValidation :: Bool
@@ -439,27 +378,16 @@ data TaskConfig = TaskConfig {
   }
   deriving (Generic, Show, ToJSON)
 
-defaultTaskConfig :: TaskConfig
-defaultTaskConfig =
-  TaskConfig {
-    templateConfig = defaultTemplateConfig
-    , runnerConfig = defaultRunnerConfig
-    , codeAnalysisConfig = defaultCodeAnalysisConfig
-    , languageExtensions = [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
-    , feedbackConfig = defaultFeedbackConfig
-    , rigorousValidation = error "unspecified value for rigorousValidation"
-    }
-
 instance FromJSON TaskConfig where
   parseJSON = withObject "TaskConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @TaskConfig) v
     TaskConfig
       <$> v .: "rigorousValidation"
-      <*> v .:? "templateConfig" .!= defaultTemplateConfig
+      <*> v .:? "templateConfig" .!= TemplateConfig True False False
       <*> v .: "runnerConfig"
       <*> v .: "codeAnalysisConfig"
-      <*> v .:? "languageExtensions" .!= languageExtensions defaultTaskConfig
-      <*> v .:? "feedbackConfig" .!= defaultFeedbackConfig
+      <*> v .:? "languageExtensions" .!= [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
+      <*> v .:? "feedbackConfig" .!= FeedbackConfig False Nothing False LinterErrors
 
 instance FromJSON Extension where
   parseJSON (String ext) = pure $ parseExtension $ T.unpack ext
@@ -508,10 +436,12 @@ splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
 
 unsafeTemplateSegment :: String -> String
 unsafeTemplateSegment task = either id id $ do
-  let (config, modules) =
-        fromMaybe (defaultTaskConfig, []) $
-          splitConfigAndModules (const Nothing) task
-  snd . fst <$> nameModules Left (languageExtensions config) modules
+  let (extensions, modules) =
+        maybe
+          ([EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables], [])
+          (first languageExtensions)
+          (splitConfigAndModules (const Nothing) task)
+  snd . fst <$> nameModules Left extensions modules
 
 nameModules
   :: Monad m
