@@ -30,6 +30,7 @@ import Haskell.Template.Config (
   defaultCode,
  )
 import Haskell.Template.Helper (defaultConfig, encodeConfig)
+import Numeric.Natural (Natural)
 import System.Directory (
   getTemporaryDirectory,
   setCurrentDirectory,
@@ -65,6 +66,10 @@ withHlintSuggestions config xs =
 withHlintErrors :: TaskConfig -> [String] -> TaskConfig
 withHlintErrors config xs =
   updateHlintConfig config $ \hlint -> hlint {hlintErrors = xs}
+
+withHlintSuggestionsLimit :: TaskConfig -> Maybe Natural -> TaskConfig
+withHlintSuggestionsLimit config limit =
+  updateHlintConfig config $ \hlint -> hlint {hlintSuggestionsLimit = limit}
 
 withHlintRules :: TaskConfig -> [String] -> TaskConfig
 withHlintRules config xs =
@@ -129,6 +134,18 @@ spec = do
           ++ "\n"
     it "returns specified warnings" $
       exceptionToString (gradeIO withHlintError useId)
+        `shouldReturn` [SI.__i|
+         Main.hs:3:9-12: Warning: Redundant id
+         Found:
+           id x
+         Perhaps:
+           x
+         |]
+          ++ '\n'
+          : rejectLine
+    it "does not limit configured HLint errors" $
+      exceptionToString
+        (gradeIO (toCode (withHlintSuggestionsLimit idError $ Just 0) [useId]) useId)
         `shouldReturn` [SI.__i|
          Main.hs:3:9-12: Warning: Redundant id
          Found:

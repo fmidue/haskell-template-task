@@ -828,7 +828,7 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
     lift $ compileAndCheck rejectWithHint (ghcErrors $ ghcAnalysisConfig codeAnalysisConfig)
   , do
       -- Reject if HLint warnings configured as errors are triggered by submission.
-      lift $ void $ hlintFeedback rejectWithHint (hlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback rejectWithHint Nothing (hlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
 
       -- Reject if checks on maybe values encounter a hit and were configured to reject.
       when (maybeDetectionStatus == Reject) $
@@ -846,7 +846,7 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
       lift $ compileAndCheck inform (ghcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
 
       -- Displays HLint suggestions configured as non-errors triggered by submission.
-      lift $ void $ hlintFeedback inform (hlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback inform hlintLimit (hlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
 
       -- Display suggestions involving checks on maybe values if configured as hints.
       when (maybeDetectionStatus == Hint) $
@@ -870,7 +870,7 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
     hlintLimit = hlintSuggestionsLimit $ hlintAnalysisConfig codeAnalysisConfig
     hlintGroups' = hlintGroups $ hlintAnalysisConfig codeAnalysisConfig
     hlintRules' = hlintRules $ hlintAnalysisConfig codeAnalysisConfig
-    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups' hlintRules' hlintLimit
+    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups' hlintRules'
 
     rejectWithHint = rejectWithMessage reject rejectHint
 
