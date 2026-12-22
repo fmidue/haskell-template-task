@@ -477,7 +477,7 @@ processConfig
   -> m (TaskConfig, (String, String), [(String, String)])
 processConfig reject inform rawConfig = do
   (config, modules) <- splitConfigAndModules reject rawConfig
-  inform $ string $ "Parsed the following setting options:\n" ++ show config
+  inform $ string $ "Effective configuration (including defaults):\n" ++ show config
   let exts = languageExtensions config
   ((m, s), ms) <- nameModules (reject . string) exts modules
   return (config, (m, s), ms)
