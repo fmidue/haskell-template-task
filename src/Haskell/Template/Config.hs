@@ -373,8 +373,8 @@ data TaskConfig = TaskConfig {
   rigorousValidation :: Bool
   , templateConfig :: TemplateConfig
   , runnerConfig :: RunnerConfig
-  , codeAnalysisConfig :: CodeAnalysisConfig
   , languageExtensions :: [Extension]
+  , codeAnalysisConfig :: CodeAnalysisConfig
   , feedbackConfig :: FeedbackConfig
   }
   deriving (Generic, Show, ToJSON)
@@ -386,8 +386,8 @@ instance FromJSON TaskConfig where
       <$> v .: "rigorousValidation"
       <*> (v .:? "templateConfig" >>= maybe (parseJSON emptyObject) pure)
       <*> v .: "runnerConfig"
-      <*> v .: "codeAnalysisConfig"
       <*> v .:? "languageExtensions" .!= [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
+      <*> v .: "codeAnalysisConfig"
       <*> (v .:? "feedbackConfig" >>= maybe (parseJSON emptyObject) pure)
 
 instance FromJSON Extension where
