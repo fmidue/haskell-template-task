@@ -108,7 +108,7 @@ codeAnalysisConfig:
 \#                                     into the CodeWorld runner with preview for
 \#                                     code containing 'undefined'; defaults to false
 \#
-\# configLanguageExtensions      - language extensions available in code and during grading;
+\# languageExtensions           - language extensions available in code and during grading;
 \#                                defaults to [NPlusKPatterns, ScopedTypeVariables]
 \#
 \# codeAnalysisConfig:
@@ -433,7 +433,7 @@ data TaskConfig = TaskConfig {
   templateConfig :: TemplateConfig
   , runnerConfig :: RunnerConfig
   , codeAnalysisConfig :: CodeAnalysisConfig
-  , configLanguageExtensions :: [Extension]
+  , languageExtensions :: [Extension]
   , feedbackConfig :: FeedbackConfig
   , rigorousValidation :: Bool
   }
@@ -445,7 +445,7 @@ defaultTaskConfig =
     templateConfig = defaultTemplateConfig
     , runnerConfig = defaultRunnerConfig
     , codeAnalysisConfig = defaultCodeAnalysisConfig
-    , configLanguageExtensions = [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
+    , languageExtensions = [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
     , feedbackConfig = defaultFeedbackConfig
     , rigorousValidation = error "unspecified value for rigorousValidation"
     }
@@ -457,7 +457,7 @@ instance FromJSON TaskConfig where
       <$> v .:? "templateConfig" .!= defaultTemplateConfig
       <*> v .: "runnerConfig"
       <*> v .: "codeAnalysisConfig"
-      <*> v .:? "configLanguageExtensions" .!= configLanguageExtensions defaultTaskConfig
+      <*> v .:? "languageExtensions" .!= languageExtensions defaultTaskConfig
       <*> v .:? "feedbackConfig" .!= defaultFeedbackConfig
       <*> v .: "rigorousValidation"
 
@@ -511,7 +511,7 @@ unsafeTemplateSegment task = either id id $ do
   let (config, modules) =
         fromMaybe (defaultTaskConfig, []) $
           splitConfigAndModules (const Nothing) task
-  snd . fst <$> nameModules Left (configLanguageExtensions config) modules
+  snd . fst <$> nameModules Left (languageExtensions config) modules
 
 nameModules
   :: Monad m
@@ -547,7 +547,7 @@ processConfig
 processConfig reject inform rawConfig = do
   (config, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Parsed the following setting options:\n" ++ show config
-  let exts = configLanguageExtensions config
+  let exts = languageExtensions config
   ((m, s), ms) <- nameModules (reject . string) exts modules
   return (config, (m, s), ms)
 
@@ -559,7 +559,7 @@ maybeSampleSolution :: String -> Maybe Doc
 maybeSampleSolution task = do
   (TaskConfig {feedbackConfig = FeedbackConfig {..}, ..}, modules) <- splitConfigAndModules abort task
   guard $ provideSampleSolution && not disableSemantics
-  ((taskName, _), otherModules) <- nameModules abort configLanguageExtensions modules
+  ((taskName, _), otherModules) <- nameModules abort languageExtensions modules
   sampleSolution <- lookup "SampleSolution" otherModules
   pure $ string $ replace "SampleSolution" taskName sampleSolution
   where

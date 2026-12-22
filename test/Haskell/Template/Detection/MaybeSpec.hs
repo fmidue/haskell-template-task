@@ -129,7 +129,7 @@ spec = do
         Right _ -> False
     it "respects default language extensions" $ do
       let settings =
-            encodeConfig ((maybeConfig Hint) {configLanguageExtensions = [DisableExtension ImplicitPrelude]})
+            encodeConfig ((maybeConfig Hint) {languageExtensions = [DisableExtension ImplicitPrelude]})
       let taskConfig =
             [SI.i|#{settings}
 ---

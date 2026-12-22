@@ -322,7 +322,7 @@ hlintIO config@TaskConfig {..} content display selectHints = do
         display
         tmp
         file
-        configLanguageExtensions
+        languageExtensions
         hlintGroups
         hlintRules
         hlintSuggestionsLimit

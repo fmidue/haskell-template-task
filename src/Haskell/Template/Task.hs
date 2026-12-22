@@ -80,7 +80,6 @@ import Language.Haskell.Interpreter (
   as,
   installedModulesInScope,
   interpret,
-  languageExtensions,
   liftIO,
   loadModules,
   reset,
@@ -89,6 +88,7 @@ import Language.Haskell.Interpreter (
   set,
   setImports,
  )
+import qualified Language.Haskell.Interpreter as HI (languageExtensions)
 import Language.Haskell.Interpreter.Unsafe (
   unsafeRunInterpreterWithArgs,
  )
@@ -214,7 +214,7 @@ check reject inform path i = do
   unless (null (hlintErrors `intersect` hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
-  let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` configLanguageExtensions
+  let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` languageExtensions
   unless (null usedForbiddenExtensions)
     $ reject
     $ text
@@ -224,10 +224,10 @@ check reject inform path i = do
 
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
-  templateAst <- parse reject configLanguageExtensions s
+  templateAst <- parse reject languageExtensions s
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) maxLineLength
-  void $ parseModule configLanguageExtensions `mapM` ms
+  void $ parseModule languageExtensions `mapM` ms
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when rigorousValidation $ do
@@ -260,7 +260,7 @@ check reject inform path i = do
                     , detectOpportunitiesToSimplifyGuards = Reject
                     , maxLineLength
                     }
-              , configLanguageExtensions
+              , languageExtensions
               , feedbackConfig
               , rigorousValidation
               }
@@ -360,7 +360,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
           catchSampleSolutionClone
             reject
             (inform $ string message)
-            configLanguageExtensions
+            languageExtensions
             (replace "SampleSolution" moduleName' sampleSolution)
             submissionAST
 
@@ -642,7 +642,7 @@ compiler dirname exts modules = do
 
 prepareInterpreter :: MonadInterpreter m => FilePath -> [E.Extension] -> [String] -> m ()
 prepareInterpreter dirname exts modules = do
-  set [languageExtensions := map (readExt . E.prettyExtension) exts]
+  set [HI.languageExtensions := map (readExt . E.prettyExtension) exts]
   reset -- Make sure nothing is available
   set [installedModulesInScope := False]
   set [searchPath := [dirname]]
@@ -862,7 +862,7 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
     guardDetectionStatus = detectOpportunitiesToSimplifyGuards codeAnalysisConfig
 
     noTest = delete "Test" modules
-    exts = configLanguageExtensions
+    exts = languageExtensions
 
     ghcLimit' = ghcLimit $ ghcAnalysisConfig codeAnalysisConfig
     compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit' exts
