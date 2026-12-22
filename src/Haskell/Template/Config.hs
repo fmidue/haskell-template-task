@@ -70,10 +70,10 @@ import Text.PrettyPrint.Leijen.Text (Doc, text)
 defaultCode :: String
 defaultCode =
   [SI.i|
-rigorousValidation: True
+rigorousValidation: yes
 
 codeWorldConfig:
-  addRunButton: false
+  addRunButton: no
 
 codeAnalysisConfig:
   ghcAnalysisConfig:
