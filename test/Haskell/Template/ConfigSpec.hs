@@ -19,6 +19,9 @@ import Haskell.Template.Task (check)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
+import Data.Aeson (Value (..), toJSON)
+import Data.Aeson.Key (fromString)
+import Data.Aeson.KeyMap (delete)
 import Data.Either.Extra (mapLeft)
 import qualified Data.String.Interpolate as SI (i)
 
@@ -131,7 +134,7 @@ spec = describe "Task config" $ do
 
 encodeMaybeConfig :: String -> String
 encodeMaybeConfig maybeFields =
-  encode defaultConfig
+  encode (withoutCodeAnalysis defaultConfig)
     $ Just
     $ unlines
       [ "codeAnalysisConfig:"
@@ -145,3 +148,8 @@ encodeMaybeConfig maybeFields =
       ]
       ++ maybeFields
       ++ "  detectOpportunitiesToSimplifyGuards: Hint\n"
+  where
+    withoutCodeAnalysis config = case toJSON config of
+      Object fields ->
+        Object $ delete (fromString "codeAnalysisConfig") fields
+      _ -> error "TaskConfig must encode as an object"
