@@ -108,14 +108,16 @@ codeAnalysisConfig:
 \#                                     into the CodeWorld runner with preview for
 \#                                     code containing 'undefined'; defaults to false
 \#
-\# configLanguageExtensions      - also used by HLint; defaults to [NPlusKPatterns, ScopedTypeVariables]
+\# configLanguageExtensions      - language extensions available in code and during grading;
+\#                                defaults to [NPlusKPatterns, ScopedTypeVariables]
 \#
 \# codeAnalysisConfig:
 \#   maxLineLength               - reject submissions with longer lines; defaults to no limit
 \#   ghcAnalysisConfig:
 \#     ghcErrors                 - GHC warnings to enforce; required
 \#     ghcWarnings               - GHC warnings to provide as hints; required
-\#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap
+\#     ghcLimit                  - caps amount of GHC warnings/errors to display; defaults to no cap;
+\#                                 applies to warnings/errors individually
 \#   hlintAnalysisConfig:
 \#     hlintGroups               - extra HLint hint groups to use; defaults to none
 \#     hlintRules                - extra HLint hint rules to use; defaults to none
@@ -137,8 +139,12 @@ codeAnalysisConfig:
 \#     additionalMessage         - potential message to show; defaults to no message and cannot be
 \#                                 set to anything when status is Ignore
 \#   detectOpportunitiesToSimplifyGuards - status for guard-checker findings; required and supports
-\#                                         the same options as
-\#                                         detectOpportunitiesToUseCaseOfWithMaybe.status
+\#                                   Ignore: disable the detection
+\#                                   Hint: display opportunities after HLint and
+\#                                         detectOpportunitiesToUseCaseOfWithMaybe suggestions but don't reject
+\#                                   Reject: reject the submission and show findings (one per guard), but only
+\#                                           if HLint and detectOpportunitiesToUseCaseOfWithMaybe reported no
+\#                                           errors, and then at that point
 \#
 \# feedbackConfig:
 \#   syntaxCutoff                - last step in the syntax phase (later steps are considered semantics).
@@ -149,7 +155,8 @@ codeAnalysisConfig:
 \#                                 not what GHC would produce as syntax error message during Compilation.
 \#   disableSemantics            - skip the semantics phase, accepting submissions after passing the syntax phase;
 \#                                 defaults to false
-\#   provideSampleSolution       - display the sample solution after semantics phase; defaults to false
+\#   provideSampleSolution       - display the sample solution after semantics phase (which must not be disabled);
+\#                                 defaults to false;
 \#   messageOnCloningSampleSolution
 \#                               - potential message for when the submission contains the sample solution
 \#                                 (the sample solution is then not provided to clone-detected submissions);
