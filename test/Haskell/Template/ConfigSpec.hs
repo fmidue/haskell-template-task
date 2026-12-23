@@ -64,23 +64,23 @@ spec = describe "Task config" $ do
         hlintAnalysis = hlintAnalysisConfig codeAnalysis
         maybeConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysis
         feedback = feedbackConfig config
-      [ isDefault $ allowAdding template
-        , isDefault $ allowModifying template
-        , isDefault $ allowRemoving template
-        , isDefault $ addCodeWorldEditButton runner
-        , isDefault $ addCodeWorldPartialRenderButton runner
-        , isDefault $ languageExtensions config
-        , isDefault $ maxLineLength codeAnalysis
-        , isDefault $ ghcLimit ghcAnalysis
-        , isDefault $ hlintGroups hlintAnalysis
-        , isDefault $ hlintRules hlintAnalysis
-        , isDefault $ hlintSuggestionsLimit hlintAnalysis
-        , isDefault $ offerReplacement maybeConfig
-        , isDefault $ additionalMessage maybeConfig
-        , isDefault $ syntaxCutoff feedback
-        , isDefault $ disableSemantics feedback
-        , isDefault $ provideSampleSolution feedback
-        , isDefault $ messageOnCloningSampleSolution feedback
+      [ isInjected $ allowAdding template
+        , isInjected $ allowModifying template
+        , isInjected $ allowRemoving template
+        , isInjected $ addCodeWorldEditButton runner
+        , isInjected $ addCodeWorldPartialRenderButton runner
+        , isInjected $ languageExtensions config
+        , isInjected $ maxLineLength codeAnalysis
+        , isInjected $ ghcLimit ghcAnalysis
+        , isInjected $ hlintGroups hlintAnalysis
+        , isInjected $ hlintRules hlintAnalysis
+        , isInjected $ hlintSuggestionsLimit hlintAnalysis
+        , isInjected $ offerReplacement maybeConfig
+        , isInjected $ additionalMessage maybeConfig
+        , isInjected $ syntaxCutoff feedback
+        , isInjected $ disableSemantics feedback
+        , isInjected $ provideSampleSolution feedback
+        , isInjected $ messageOnCloningSampleSolution feedback
         ]
         `shouldBe` replicate 17 True
     it "omits defaulted values when encoding config" $ do
@@ -113,7 +113,7 @@ spec = describe "Task config" $ do
           (encodeMaybeConfig "    status: Reject\n    offerReplacement: false\n")
 
       let maybeConfig = detectOpportunitiesToUseCaseOfWithMaybe $ codeAnalysisConfig config
-      isDefault (offerReplacement maybeConfig) `shouldBe` False
+      isInjected (offerReplacement maybeConfig) `shouldBe` False
       value (offerReplacement maybeConfig) `shouldBe` False
   describe "detectOpportunitiesToUseCaseOfWithMaybe" $ do
     it "should reject config where status is not specified" $ do

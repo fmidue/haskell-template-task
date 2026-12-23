@@ -252,7 +252,7 @@ data Status = Ignore | Hint | Reject
   deriving (Eq, FromJSON, Generic, Show, ToJSON)
 
 data ConfigSetting a = ConfigSetting {
-  isDefault :: Bool
+  isInjected :: Bool
   , value :: a
   }
   deriving (Generic, Show)
@@ -477,7 +477,7 @@ withDefault parser defaultValue =
 
 settingField :: ToJSON a => Key -> ConfigSetting a -> [Pair]
 settingField key setting
-  | isDefault setting = []
+  | isInjected setting = []
   | otherwise = [key .= value setting]
 
 instance FromJSON Extension where
