@@ -9,7 +9,6 @@
 {-# LANGUAGE UndecidableInstances #-}
 
 module Haskell.Template.TypeHelper (
-  FieldNames,
   recordFieldNames,
 ) where
 
