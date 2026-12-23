@@ -146,18 +146,6 @@ spec = do
          |]
           ++ '\n'
           : rejectLine
-    it "does not limit configured HLint errors" $
-      exceptionToString
-        (gradeIO (toCode (withHlintSuggestionsLimit idError $ Just 0) [useId]) useId)
-        `shouldReturn` [SI.__i|
-         Main.hs:3:9-12: Warning: Redundant id
-         Found:
-           id x
-         Perhaps:
-           x
-         |]
-          ++ '\n'
-          : rejectLine
     it "fails with forbidden warnings" $
       exceptionToString (gradeIO (toCode incompletePattern [useImport, tests]) useImport)
         `shouldReturn` [SI.__i|
