@@ -12,17 +12,16 @@ import Test.Hspec (Spec, describe, it, shouldSatisfy)
 spec :: Spec
 spec = describe "Grading" $ do
   it "doesn't parse the submission when syntaxCutoff is set to 'CodeWidth' and disableSemantics is true" $ do
-    let feedback = value $ feedbackConfig defaultConfig
+    let feedback = feedbackConfig defaultConfig
     result <-
       evaluateGrade
         ( encode
             ( defaultConfig {
                 feedbackConfig =
-                  ConfigSetting False $
-                    feedback {
-                      syntaxCutoff = ConfigSetting False CodeWidth
-                      , disableSemantics = ConfigSetting False True
-                      }
+                  feedback {
+                    syntaxCutoff = ConfigSetting False CodeWidth
+                    , disableSemantics = ConfigSetting False True
+                    }
                 }
             )
             Nothing

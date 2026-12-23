@@ -9,6 +9,7 @@ import Data.List.NonEmpty (toList)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (
   CodeAnalysisConfig (..),
+  ConfigSetting (..),
   Status (..),
   TaskConfig (..),
  )
@@ -35,7 +36,7 @@ guardConfig statusValue =
   let analysis = codeAnalysisConfig defaultConfig
   in defaultConfig {
        codeAnalysisConfig =
-         analysis {detectOpportunitiesToSimplifyGuards = statusValue}
+         analysis {detectOpportunitiesToSimplifyGuards = ConfigSetting False statusValue}
        }
 
 guardTaskConfig :: Status -> String

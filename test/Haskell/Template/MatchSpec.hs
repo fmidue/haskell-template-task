@@ -22,13 +22,13 @@ import Test.Hspec
 
 withAll :: TemplateConfig
 withAll =
-  (value $ templateConfig defaultConfig) {
+  (templateConfig defaultConfig) {
     allowModifying = ConfigSetting False True
     , allowRemoving = ConfigSetting False True
     }
 
 withAdding :: TemplateConfig
-withAdding = value $ templateConfig defaultConfig
+withAdding = templateConfig defaultConfig
 
 noEdits :: TemplateConfig
 noEdits = withAdding {allowAdding = ConfigSetting False False}

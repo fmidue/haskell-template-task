@@ -51,24 +51,23 @@ baseConfig =
     codeAnalysisConfig =
       (codeAnalysisConfig defaultConfig) {
         detectOpportunitiesToUseCaseOfWithMaybe =
-          CaseOfWithMaybeConfig Hint (ConfigSetting False True) (ConfigSetting False Nothing)
-        , detectOpportunitiesToSimplifyGuards = Hint
+          CaseOfWithMaybeConfig (ConfigSetting False Hint) (ConfigSetting False True) (ConfigSetting False Nothing)
+        , detectOpportunitiesToSimplifyGuards = ConfigSetting False Hint
         }
     , feedbackConfig =
-        ConfigSetting False $
-          (value $ feedbackConfig defaultConfig) {
-            provideSampleSolution = ConfigSetting False True
-            }
-    , rigorousValidation = True
+        (feedbackConfig defaultConfig) {
+          provideSampleSolution = ConfigSetting False True
+          }
+    , rigorousValidation = ConfigSetting False True
     }
 
 withHlintSuggestions :: TaskConfig -> [String] -> TaskConfig
 withHlintSuggestions config xs =
-  updateHlintConfig config $ \hlint -> hlint {hlintSuggestions = xs}
+  updateHlintConfig config $ \hlint -> hlint {hlintSuggestions = ConfigSetting False xs}
 
 withHlintErrors :: TaskConfig -> [String] -> TaskConfig
 withHlintErrors config xs =
-  updateHlintConfig config $ \hlint -> hlint {hlintErrors = xs}
+  updateHlintConfig config $ \hlint -> hlint {hlintErrors = ConfigSetting False xs}
 
 withHlintSuggestionsLimit :: TaskConfig -> Maybe Natural -> TaskConfig
 withHlintSuggestionsLimit config limit =
@@ -87,10 +86,10 @@ updateHlintConfig config update =
   in config {codeAnalysisConfig = analysis {hlintAnalysisConfig = update $ hlintAnalysisConfig analysis}}
 
 hlintErrors' :: TaskConfig -> [String]
-hlintErrors' = hlintErrors . hlintAnalysisConfig . codeAnalysisConfig
+hlintErrors' = value . hlintErrors . hlintAnalysisConfig . codeAnalysisConfig
 
 hlintSuggestions' :: TaskConfig -> [String]
-hlintSuggestions' = hlintSuggestions . hlintAnalysisConfig . codeAnalysisConfig
+hlintSuggestions' = value . hlintSuggestions . hlintAnalysisConfig . codeAnalysisConfig
 
 baseConfigString :: String
 baseConfigString =
@@ -264,7 +263,13 @@ spec = do
       in
         baseConfig {
           codeAnalysisConfig =
-            analysis {ghcAnalysisConfig = ghc {ghcErrors = ["incomplete-patterns"], ghcWarnings = []}}
+            analysis {
+              ghcAnalysisConfig =
+                ghc {
+                  ghcErrors = ConfigSetting False ["incomplete-patterns"]
+                  , ghcWarnings = ConfigSetting False []
+                  }
+              }
           }
     idSuggestion =
       baseConfig
@@ -287,11 +292,10 @@ spec = do
         `withHlintErrors` ["Use dilated"]
         `withHlintRules` ["fixity: infixr 0 &", "warn: {lhs: scaled x x, rhs: dilated x}"]
     cloneMessageSetting =
-      let feedback = value $ feedbackConfig baseConfig
+      let feedback = feedbackConfig baseConfig
       in baseConfig {
            feedbackConfig =
-             ConfigSetting False $
-               feedback {messageOnCloningSampleSolution = ConfigSetting False $ Just cloneMessage}
+             feedback {messageOnCloningSampleSolution = ConfigSetting False $ Just cloneMessage}
            }
     cloneMessage = "Clone found"
 

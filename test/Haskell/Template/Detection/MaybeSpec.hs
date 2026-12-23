@@ -60,7 +60,7 @@ maybeConfig maybeStatus =
          analysis {
            detectOpportunitiesToUseCaseOfWithMaybe =
              CaseOfWithMaybeConfig
-               maybeStatus
+               (ConfigSetting False maybeStatus)
                (ConfigSetting False $ maybeStatus /= Ignore)
                (ConfigSetting False Nothing)
            }
@@ -84,7 +84,7 @@ maybeCheckIO asError offerReplacement additionalMessage code = do
   codeAST <- parse (fail . show) [] code
   let config =
         CaseOfWithMaybeConfig {
-          status = if asError then Reject else Hint
+          status = ConfigSetting False $ if asError then Reject else Hint
           , offerReplacement = ConfigSetting False offerReplacement
           , additionalMessage = ConfigSetting False additionalMessage
           }

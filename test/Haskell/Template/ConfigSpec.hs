@@ -52,20 +52,19 @@ spec = describe "Task config" $ do
     it "should have rigorousValidation enabled" $ do
       (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
 
-      rigorousValidation config `shouldBe` True
+      value (rigorousValidation config) `shouldBe` True
     it "tracks every configured default" $ do
       (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
 
       let
-        template = value $ templateConfig config
+        template = templateConfig config
         runner = runnerConfig config
         codeAnalysis = codeAnalysisConfig config
         ghcAnalysis = ghcAnalysisConfig codeAnalysis
         hlintAnalysis = hlintAnalysisConfig codeAnalysis
         maybeConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysis
-        feedback = value $ feedbackConfig config
-      [ isDefault $ templateConfig config
-        , isDefault $ allowAdding template
+        feedback = feedbackConfig config
+      [ isDefault $ allowAdding template
         , isDefault $ allowModifying template
         , isDefault $ allowRemoving template
         , isDefault $ addCodeWorldEditButton runner
@@ -78,24 +77,23 @@ spec = describe "Task config" $ do
         , isDefault $ hlintSuggestionsLimit hlintAnalysis
         , isDefault $ offerReplacement maybeConfig
         , isDefault $ additionalMessage maybeConfig
-        , isDefault $ feedbackConfig config
         , isDefault $ syntaxCutoff feedback
         , isDefault $ disableSemantics feedback
         , isDefault $ provideSampleSolution feedback
         , isDefault $ messageOnCloningSampleSolution feedback
         ]
-        `shouldBe` replicate 19 True
+        `shouldBe` replicate 17 True
     it "omits defaulted values when encoding config" $ do
       (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
 
       toJSON config `shouldSatisfy` \case
         Object fields ->
           KM.member (fromString "rigorousValidation") fields
-            && not (KM.member (fromString "templateConfig") fields)
+            && KM.member (fromString "templateConfig") fields
             && KM.member (fromString "runnerConfig") fields
             && not (KM.member (fromString "languageExtensions") fields)
             && KM.member (fromString "codeAnalysisConfig") fields
-            && not (KM.member (fromString "feedbackConfig") fields)
+            && KM.member (fromString "feedbackConfig") fields
             && case KM.lookup (fromString "runnerConfig") fields of
               Just (Object runner) ->
                 KM.member (fromString "addRunButton") runner
@@ -134,7 +132,7 @@ spec = describe "Task config" $ do
           encodeMaybeConfig "    status: Reject\n"
 
       let expectedConfig =
-            CaseOfWithMaybeConfig Reject (ConfigSetting True True) (ConfigSetting True Nothing)
+            CaseOfWithMaybeConfig (ConfigSetting False Reject) (ConfigSetting True True) (ConfigSetting True Nothing)
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
@@ -165,7 +163,7 @@ spec = describe "Task config" $ do
 |]
 
       let expectedConfig =
-            CaseOfWithMaybeConfig Reject (ConfigSetting False False) (ConfigSetting True Nothing)
+            CaseOfWithMaybeConfig (ConfigSetting False Reject) (ConfigSetting False False) (ConfigSetting True Nothing)
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
@@ -175,7 +173,7 @@ spec = describe "Task config" $ do
           encodeMaybeConfig "    status: Ignore\n"
 
       let expectedConfig =
-            CaseOfWithMaybeConfig Ignore (ConfigSetting True False) (ConfigSetting True Nothing)
+            CaseOfWithMaybeConfig (ConfigSetting False Ignore) (ConfigSetting True False) (ConfigSetting True Nothing)
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos

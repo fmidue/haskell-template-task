@@ -16,6 +16,7 @@ import Data.Text (unpack)
 import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
+  ConfigSetting (..),
   TaskConfig (..),
   defaultCode,
   processConfig,
@@ -33,7 +34,7 @@ defaultConfig =
             (Identity . error . show)
             (const $ pure ())
             defaultCode
-  in config {rigorousValidation = False}
+  in config {rigorousValidation = ConfigSetting False False}
 
 evaluateGrade :: String -> String -> IO (Either String Bool, [String])
 evaluateGrade configString submission = withSystemTempDirectory "haskell-template-task" $ \dir -> do

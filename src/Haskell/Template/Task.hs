@@ -197,7 +197,7 @@ check reject inform path i = do
     ) <-
     processConfig reject inform i
 
-  case status detectOpportunitiesToUseCaseOfWithMaybe of
+  case value $ status detectOpportunitiesToUseCaseOfWithMaybe of
     Ignore
       | value (offerReplacement detectOpportunitiesToUseCaseOfWithMaybe) ->
           reject $
@@ -209,10 +209,10 @@ check reject inform path i = do
               <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
     _ -> pure ()
 
-  unless (null (ghcErrors `intersect` ghcWarnings)) $
+  unless (null (value ghcErrors `intersect` value ghcWarnings)) $
     reject "You may not specify a GHC warning as an error at the same time"
 
-  unless (null (hlintErrors `intersect` hlintSuggestions)) $
+  unless (null (value hlintErrors `intersect` value hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
   let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` value languageExtensions
@@ -231,7 +231,7 @@ check reject inform path i = do
   void $ parseModule (value languageExtensions) `mapM` ms
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
-    Just sampleSolution -> when rigorousValidation $ do
+    Just sampleSolution -> when (value rigorousValidation) $ do
       let stricterConfig =
             TaskConfig {
               templateConfig
@@ -241,24 +241,24 @@ check reject inform path i = do
                     ghcAnalysisConfig =
                       GhcAnalysisConfig {
                         ghcLimit = ConfigSetting True Nothing
-                        , ghcErrors = ghcWarnings <> ghcErrors
-                        , ghcWarnings = []
+                        , ghcErrors = ConfigSetting False $ value ghcWarnings <> value ghcErrors
+                        , ghcWarnings = ConfigSetting False []
                         }
                     , hlintAnalysisConfig =
                         HlintAnalysisConfig {
                           hlintSuggestionsLimit = ConfigSetting True Nothing
-                          , hlintErrors = hlintSuggestions <> hlintErrors
+                          , hlintErrors = ConfigSetting False $ value hlintSuggestions <> value hlintErrors
                           , hlintGroups
                           , hlintRules
-                          , hlintSuggestions = []
+                          , hlintSuggestions = ConfigSetting False []
                           }
                     , detectOpportunitiesToUseCaseOfWithMaybe =
                         CaseOfWithMaybeConfig {
-                          status = Reject
+                          status = ConfigSetting False Reject
                           , offerReplacement = ConfigSetting True True
                           , additionalMessage = ConfigSetting True Nothing
                           }
-                    , detectOpportunitiesToSimplifyGuards = Reject
+                    , detectOpportunitiesToSimplifyGuards = ConfigSetting False Reject
                     , maxLineLength
                     }
               , languageExtensions
@@ -336,22 +336,20 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       (const $ pure ())
       task
   withSyntax $ mapM_ (checkLineLength reject submission) $ value $ maxLineLength codeAnalysisConfig
-  let
-    feedbackOptions = value feedbackConfig
-    extensions = value languageExtensions
+  let extensions = value languageExtensions
   (modules, submissionFile) <-
-    if value (syntaxCutoff feedbackOptions) < Compilation
-      && value (disableSemantics feedbackOptions)
+    if value (syntaxCutoff feedbackConfig) < Compilation
+      && value (disableSemantics feedbackConfig)
       -- Completely skip file writing if compilation is in semantics phase
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
       else writeModules (moduleName', submission) others dirname
   let (syntax, semantics) =
-        splitAt (fromEnum $ value $ syntaxCutoff feedbackOptions) $
+        splitAt (fromEnum $ value $ syntaxCutoff feedbackConfig) $
           testPhases reject inform template submissionFile modules config submission dirname
   astState <- withSyntax $ execStateT (sequence_ syntax) undefined
   -- astState could still be undefined here
-  if value (disableSemantics feedbackOptions)
+  if value (disableSemantics feedbackConfig)
     then pure False
     else do
       submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
@@ -359,7 +357,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       -- we don't care about the other state component here
       case (,)
         <$> lookup "SampleSolution" others
-        <*> value (messageOnCloningSampleSolution feedbackOptions) of
+        <*> value (messageOnCloningSampleSolution feedbackConfig) of
         Nothing -> pure False
         Just (sampleSolution, message) ->
           catchSampleSolutionClone
@@ -807,7 +805,7 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
 
       put (ast, Nothing)
   , -- Reject on task template violations according to settings (modifying, adding, deleting).
-    gets fst >>= (lift . matchTemplate reject (value templateConfig) 2 exts template submission)
+    gets fst >>= (lift . matchTemplate reject templateConfig 2 exts template submission)
   , lift $
       do
         -- Reject if submission does not compile with provided hidden modules,
@@ -823,17 +821,17 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
         -- Reject if submission does not compile with provided hidden modules.
         -- This only runs when allowModifying is set to True in the config
         -- and displays a custom message telling students not to change type signatures.
-        when (value (allowModifying $ value templateConfig)) $ do
+        when (value (allowModifying templateConfig)) $ do
           compilationWithTests <-
             liftIO
               $ runInterpreter
               $ compiler dirname exts modules
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   , -- Reject if GHC warnings configured as errors are triggered by submission.
-    lift $ compileAndCheck rejectWithHint (ghcErrors $ ghcAnalysisConfig codeAnalysisConfig)
+    lift $ compileAndCheck rejectWithHint (value $ ghcErrors $ ghcAnalysisConfig codeAnalysisConfig)
   , do
       -- Reject if HLint warnings configured as errors are triggered by submission.
-      lift $ void $ hlintFeedback rejectWithHint Nothing (hlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
 
       -- Reject if checks on maybe values encounter a hit and were configured to reject.
       when (maybeDetectionStatus == Reject) $
@@ -848,10 +846,10 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
       checkResult reject result reject Nothing $ handleCounts reject
   , do
       -- Displays GHC warnings configured as non-errors triggered by submission.
-      lift $ compileAndCheck inform (ghcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
+      lift $ compileAndCheck inform (value $ ghcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
 
       -- Displays HLint suggestions configured as non-errors triggered by submission.
-      lift $ void $ hlintFeedback inform hlintLimit (hlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
 
       -- Display suggestions involving checks on maybe values if configured as hints.
       when (maybeDetectionStatus == Hint) $
@@ -863,8 +861,8 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
   ]
   where
     maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig
-    maybeDetectionStatus = status maybeDetectionConfig
-    guardDetectionStatus = detectOpportunitiesToSimplifyGuards codeAnalysisConfig
+    maybeDetectionStatus = value $ status maybeDetectionConfig
+    guardDetectionStatus = value $ detectOpportunitiesToSimplifyGuards codeAnalysisConfig
 
     noTest = delete "Test" modules
     exts = value languageExtensions
