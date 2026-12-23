@@ -1,5 +1,7 @@
 {-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE DeriveDataTypeable #-}
 {-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes #-}
@@ -35,17 +37,21 @@ import Data.Aeson (
   FromJSON (..),
   ToJSON (..),
   Value (..),
+  defaultOptions,
+  genericToJSON,
   object,
   withObject,
   (.:),
   (.:?),
   (.=),
  )
-import Data.Aeson.Key (Key, toString)
-import qualified Data.Aeson.KeyMap as KM (keys)
-import Data.Aeson.Types (Object, Pair, emptyObject)
+import Data.Aeson.Key (Key, fromString, toString)
+import qualified Data.Aeson.KeyMap as KM (delete, insert, keys, lookup)
+import Data.Aeson.Types (GToJSON, Object, Pair, Zero, emptyObject)
 import Data.Bifunctor (first)
 import qualified Data.ByteString.Char8 as BS
+import Data.Data (constrFields, showConstr, toConstr)
+import Data.Generics (Data, cast, gmapQ)
 import Data.List (groupBy, intercalate, isPrefixOf)
 import Data.List.Extra (replace)
 import Data.Maybe (fromMaybe)
@@ -53,7 +59,7 @@ import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
 import Data.Text.Lazy (pack)
 import Data.Yaml (Parser, decodeEither')
-import GHC.Generics (Generic)
+import GHC.Generics (Generic, Rep)
 import Haskell.Template.TypeHelper (recordFieldNames)
 import Language.Haskell.Exts (
   Extension (..),
@@ -246,16 +252,16 @@ data FeedbackPhase
   | GhcErrors
   | LinterErrors
   | TestSuite
-  deriving (Enum, Eq, FromJSON, Generic, Ord, Show, ToJSON)
+  deriving (Data, Enum, Eq, FromJSON, Generic, Ord, Show, ToJSON)
 
 data Status = Ignore | Hint | Reject
-  deriving (Eq, FromJSON, Generic, Show, ToJSON)
+  deriving (Data, Eq, FromJSON, Generic, Show, ToJSON)
 
 data ConfigSetting a = ConfigSetting {
   isInjected :: Bool
   , value :: a
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON a => ToJSON (ConfigSetting a) where
   toJSON = toJSON . value
@@ -265,14 +271,10 @@ data TemplateConfig = TemplateConfig {
   , allowModifying :: ConfigSetting Bool
   , allowRemoving :: ConfigSetting Bool
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON TemplateConfig where
-  toJSON TemplateConfig {..} =
-    object $
-      settingField "allowAdding" allowAdding
-        ++ settingField "allowModifying" allowModifying
-        ++ settingField "allowRemoving" allowRemoving
+  toJSON = configToJSON
 
 instance FromJSON TemplateConfig where
   parseJSON = withObject "TemplateConfig" $ \v -> do
@@ -287,14 +289,10 @@ data RunnerConfig = RunnerConfig {
   , addCodeWorldEditButton :: ConfigSetting Bool
   , addCodeWorldPartialRenderButton :: ConfigSetting Bool
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON RunnerConfig where
-  toJSON RunnerConfig {..} =
-    object $
-      settingField "addRunButton" addRunButton
-        ++ settingField "addCodeWorldEditButton" addCodeWorldEditButton
-        ++ settingField "addCodeWorldPartialRenderButton" addCodeWorldPartialRenderButton
+  toJSON = configToJSON
 
 instance FromJSON RunnerConfig where
   parseJSON = withObject "RunnerConfig" $ \v -> do
@@ -308,14 +306,10 @@ data GhcAnalysisConfig = GhcAnalysisConfig {
   , ghcWarnings :: ConfigSetting [String]
   , ghcLimit :: ConfigSetting (Maybe Natural)
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON GhcAnalysisConfig where
-  toJSON GhcAnalysisConfig {..} =
-    object $
-      settingField "ghcErrors" ghcErrors
-        ++ settingField "ghcWarnings" ghcWarnings
-        ++ settingField "ghcLimit" ghcLimit
+  toJSON = configToJSON
 
 instance FromJSON GhcAnalysisConfig where
   parseJSON = withObject "GhcAnalysisConfig" $ \v -> do
@@ -333,16 +327,10 @@ data HlintAnalysisConfig = HlintAnalysisConfig {
   , hlintSuggestions :: ConfigSetting [String]
   , hlintSuggestionsLimit :: ConfigSetting (Maybe Natural)
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON HlintAnalysisConfig where
-  toJSON HlintAnalysisConfig {..} =
-    object $
-      settingField "hlintGroups" hlintGroups
-        ++ settingField "hlintRules" hlintRules
-        ++ settingField "hlintErrors" hlintErrors
-        ++ settingField "hlintSuggestions" hlintSuggestions
-        ++ settingField "hlintSuggestionsLimit" hlintSuggestionsLimit
+  toJSON = configToJSON
 
 instance FromJSON HlintAnalysisConfig where
   parseJSON = withObject "HlintAnalysisConfig" $ \v -> do
@@ -361,14 +349,10 @@ data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
   , offerReplacement :: ConfigSetting Bool
   , additionalMessage :: ConfigSetting (Maybe String)
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON CaseOfWithMaybeConfig where
-  toJSON CaseOfWithMaybeConfig {..} =
-    object $
-      settingField "status" status
-        ++ settingField "offerReplacement" offerReplacement
-        ++ settingField "additionalMessage" additionalMessage
+  toJSON = configToJSON
 
 instance FromJSON CaseOfWithMaybeConfig where
   parseJSON = withObject "CaseOfWithMaybeConfig" $ \v -> do
@@ -390,17 +374,10 @@ data CodeAnalysisConfig = CodeAnalysisConfig {
   , detectOpportunitiesToUseCaseOfWithMaybe :: CaseOfWithMaybeConfig
   , detectOpportunitiesToSimplifyGuards :: ConfigSetting Status
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON CodeAnalysisConfig where
-  toJSON CodeAnalysisConfig {..} =
-    object $
-      settingField "maxLineLength" maxLineLength
-        ++ [ "ghcAnalysisConfig" .= ghcAnalysisConfig
-           , "hlintAnalysisConfig" .= hlintAnalysisConfig
-           , "detectOpportunitiesToUseCaseOfWithMaybe" .= detectOpportunitiesToUseCaseOfWithMaybe
-           ]
-        ++ settingField "detectOpportunitiesToSimplifyGuards" detectOpportunitiesToSimplifyGuards
+  toJSON = configToJSON
 
 instance FromJSON CodeAnalysisConfig where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
@@ -420,15 +397,10 @@ data FeedbackConfig = FeedbackConfig {
   , provideSampleSolution :: ConfigSetting Bool
   , messageOnCloningSampleSolution :: ConfigSetting (Maybe String)
   }
-  deriving (Generic, Show)
+  deriving (Data, Generic, Show)
 
 instance ToJSON FeedbackConfig where
-  toJSON FeedbackConfig {..} =
-    object $
-      settingField "syntaxCutoff" syntaxCutoff
-        ++ settingField "disableSemantics" disableSemantics
-        ++ settingField "provideSampleSolution" provideSampleSolution
-        ++ settingField "messageOnCloningSampleSolution" messageOnCloningSampleSolution
+  toJSON = configToJSON
 
 instance FromJSON FeedbackConfig where
   parseJSON = withObject "FeedbackConfig" $ \v -> do
@@ -479,6 +451,42 @@ settingField :: ToJSON a => Key -> ConfigSetting a -> [Pair]
 settingField key setting
   | isInjected setting = []
   | otherwise = [key .= value setting]
+
+configToJSON :: (Data a, GToJSON Zero (Rep a), Generic a) => a -> Value
+configToJSON config =
+  case pruneInjected config $ genericToJSON defaultOptions config of
+    Just json -> json
+    Nothing -> error "configToJSON called on an injected setting"
+
+pruneInjected :: Data a => a -> Value -> Maybe Value
+pruneInjected config json
+  | showConstr (toConstr config) == "ConfigSetting" =
+      case gmapQ cast config of
+        Just True : _ -> Nothing
+        _ -> Just json
+  | otherwise = case json of
+      Object fields ->
+        let
+          names = constrFields $ toConstr config
+          pruneChildren = gmapQ pruneInjected config
+        in
+          if null names || length names /= length pruneChildren
+            then Just json
+            else
+              Just
+                $ Object
+                $ foldr updateField fields
+                $ zip names pruneChildren
+      _ -> Just json
+  where
+    updateField (name, pruneChild) fields =
+      let key = fromString name
+      in case KM.lookup key fields of
+           Nothing -> fields
+           Just field ->
+             case pruneChild field of
+               Nothing -> KM.delete key fields
+               Just prunedField -> KM.insert key prunedField fields
 
 instance FromJSON Extension where
   parseJSON (String ext) = pure $ parseExtension $ T.unpack ext
