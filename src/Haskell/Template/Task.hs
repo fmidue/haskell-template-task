@@ -240,25 +240,25 @@ check reject inform path i = do
                   CodeAnalysisConfig {
                     ghcAnalysisConfig =
                       GhcAnalysisConfig {
-                        ghcLimit = ConfigSetting True Nothing
-                        , ghcErrors = ConfigSetting False $ value ghcWarnings <> value ghcErrors
-                        , ghcWarnings = ConfigSetting False []
+                        ghcLimit = ConfigSetting undefined Nothing
+                        , ghcErrors = ConfigSetting undefined $ value ghcWarnings <> value ghcErrors
+                        , ghcWarnings = ConfigSetting undefined []
                         }
                     , hlintAnalysisConfig =
                         HlintAnalysisConfig {
-                          hlintSuggestionsLimit = ConfigSetting True Nothing
-                          , hlintErrors = ConfigSetting False $ value hlintSuggestions <> value hlintErrors
+                          hlintSuggestionsLimit = ConfigSetting undefined Nothing
+                          , hlintErrors = ConfigSetting undefined $ value hlintSuggestions <> value hlintErrors
                           , hlintGroups
                           , hlintRules
-                          , hlintSuggestions = ConfigSetting False []
+                          , hlintSuggestions = ConfigSetting undefined []
                           }
                     , detectOpportunitiesToUseCaseOfWithMaybe =
                         CaseOfWithMaybeConfig {
-                          status = ConfigSetting False Reject
-                          , offerReplacement = ConfigSetting True True
-                          , additionalMessage = ConfigSetting True Nothing
+                          status = ConfigSetting undefined Reject
+                          , offerReplacement = ConfigSetting undefined True
+                          , additionalMessage = ConfigSetting undefined Nothing
                           }
-                    , detectOpportunitiesToSimplifyGuards = ConfigSetting False Reject
+                    , detectOpportunitiesToSimplifyGuards = ConfigSetting undefined Reject
                     , maxLineLength
                     }
               , languageExtensions
