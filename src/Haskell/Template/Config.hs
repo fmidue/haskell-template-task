@@ -292,7 +292,7 @@ instance FromJSON GhcAnalysisConfig where
     GhcAnalysisConfig
       <$> v .: "ghcErrors"
       <*> v .: "ghcWarnings"
-      <*> v .:? "ghcLimit" .!= Nothing
+      <*> (v .:? "ghcLimit" >>= enforceMinValue 1 "ghcLimit must be greater than zero.")
 
 data HlintAnalysisConfig = HlintAnalysisConfig {
   hlintGroups :: [String]
@@ -311,7 +311,7 @@ instance FromJSON HlintAnalysisConfig where
       <*> v .:? "hlintRules" .!= []
       <*> v .: "hlintErrors"
       <*> v .: "hlintSuggestions"
-      <*> v .:? "hlintSuggestionsLimit" .!= Nothing
+      <*> (v .:? "hlintSuggestionsLimit" >>= enforceMinValue 1 "hlintSuggestionsLimit must be greater than zero.")
 
 data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
   status :: Status
@@ -346,7 +346,7 @@ instance FromJSON CodeAnalysisConfig where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @CodeAnalysisConfig) v
     CodeAnalysisConfig
-      <$> v .:? "maxLineLength" .!= Nothing
+      <$> (v .:? "maxLineLength" >>= enforceMinValue 40 "maxLineLength must be set to at least 40.")
       <*> v .: "ghcAnalysisConfig"
       <*> v .: "hlintAnalysisConfig"
       <*> v .: "detectOpportunitiesToUseCaseOfWithMaybe"
@@ -404,6 +404,10 @@ rejectUnknownFields known obj =
     $ "Unknown or forbidden fields: " ++ intercalate ", " unknown
   where
     unknown = filter (`notElem` known) $ map toString $ KM.keys obj
+
+enforceMinValue :: Ord a => a -> String -> Maybe a -> Parser (Maybe a)
+enforceMinValue minValue errorMsg =
+  maybe (pure Nothing) (\value -> if value >= minValue then pure (Just value) else fail errorMsg)
 
 string :: String -> Doc
 string = text . pack
