@@ -22,6 +22,7 @@ import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
+  ConfigSetting (..),
   FeedbackConfig (..),
   GhcAnalysisConfig (..),
   HlintAnalysisConfig (..),
@@ -49,13 +50,15 @@ baseConfig =
   defaultConfig {
     codeAnalysisConfig =
       (codeAnalysisConfig defaultConfig) {
-        detectOpportunitiesToUseCaseOfWithMaybe = CaseOfWithMaybeConfig Hint True Nothing
+        detectOpportunitiesToUseCaseOfWithMaybe =
+          CaseOfWithMaybeConfig Hint (ConfigSetting False True) (ConfigSetting False Nothing)
         , detectOpportunitiesToSimplifyGuards = Hint
         }
     , feedbackConfig =
-        (feedbackConfig defaultConfig) {
-          provideSampleSolution = True
-          }
+        ConfigSetting False $
+          (value $ feedbackConfig defaultConfig) {
+            provideSampleSolution = ConfigSetting False True
+            }
     , rigorousValidation = True
     }
 
@@ -69,11 +72,11 @@ withHlintErrors config xs =
 
 withHlintSuggestionsLimit :: TaskConfig -> Maybe Natural -> TaskConfig
 withHlintSuggestionsLimit config limit =
-  updateHlintConfig config $ \hlint -> hlint {hlintSuggestionsLimit = limit}
+  updateHlintConfig config $ \hlint -> hlint {hlintSuggestionsLimit = ConfigSetting False limit}
 
 withHlintRules :: TaskConfig -> [String] -> TaskConfig
 withHlintRules config xs =
-  updateHlintConfig config $ \hlint -> hlint {hlintRules = xs}
+  updateHlintConfig config $ \hlint -> hlint {hlintRules = ConfigSetting False xs}
 
 updateHlintConfig
   :: TaskConfig
@@ -296,8 +299,12 @@ spec = do
         `withHlintErrors` ["Use dilated"]
         `withHlintRules` ["fixity: infixr 0 &", "warn: {lhs: scaled x x, rhs: dilated x}"]
     cloneMessageSetting =
-      let feedback = feedbackConfig baseConfig
-      in baseConfig {feedbackConfig = feedback {messageOnCloningSampleSolution = Just cloneMessage}}
+      let feedback = value $ feedbackConfig baseConfig
+      in baseConfig {
+           feedbackConfig =
+             ConfigSetting False $
+               feedback {messageOnCloningSampleSolution = ConfigSetting False $ Just cloneMessage}
+           }
     cloneMessage = "Clone found"
 
 toCode :: TaskConfig -> [String] -> String
@@ -339,10 +346,10 @@ hlintIO config@TaskConfig {..} content display selectHints = do
         display
         tmp
         file
-        languageExtensions
-        hlintGroups
-        hlintRules
-        hlintSuggestionsLimit
+        (value languageExtensions)
+        (value hlintGroups)
+        (value hlintRules)
+        (value hlintSuggestionsLimit)
         (selectHints config)
     return $ (repackStrings +++ repackStrings) <$> feedback
   where

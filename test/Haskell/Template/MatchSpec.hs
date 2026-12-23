@@ -13,6 +13,7 @@ import Data.Either (isLeft)
 import Data.List (isInfixOf, isPrefixOf)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
+  ConfigSetting (..),
   TaskConfig (templateConfig),
   TemplateConfig (..),
  )
@@ -20,13 +21,17 @@ import Haskell.Template.Helper (defaultConfig)
 import Test.Hspec
 
 withAll :: TemplateConfig
-withAll = (templateConfig defaultConfig) {allowModifying = True, allowRemoving = True}
+withAll =
+  (value $ templateConfig defaultConfig) {
+    allowModifying = ConfigSetting False True
+    , allowRemoving = ConfigSetting False True
+    }
 
 withAdding :: TemplateConfig
-withAdding = templateConfig defaultConfig
+withAdding = value $ templateConfig defaultConfig
 
 noEdits :: TemplateConfig
-noEdits = withAdding {allowAdding = False}
+noEdits = withAdding {allowAdding = ConfigSetting False False}
 
 spec :: Spec
 spec =

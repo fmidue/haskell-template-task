@@ -10,6 +10,7 @@ import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
+  ConfigSetting (..),
   Status (..),
   TaskConfig (..),
  )
@@ -60,8 +61,8 @@ maybeConfig maybeStatus =
            detectOpportunitiesToUseCaseOfWithMaybe =
              CaseOfWithMaybeConfig
                maybeStatus
-               (maybeStatus /= Ignore)
-               Nothing
+               (ConfigSetting False $ maybeStatus /= Ignore)
+               (ConfigSetting False Nothing)
            }
        }
 
@@ -84,8 +85,8 @@ maybeCheckIO asError offerReplacement additionalMessage code = do
   let config =
         CaseOfWithMaybeConfig {
           status = if asError then Reject else Hint
-          , offerReplacement = offerReplacement
-          , additionalMessage = additionalMessage
+          , offerReplacement = ConfigSetting False offerReplacement
+          , additionalMessage = ConfigSetting False additionalMessage
           }
   baseEnv <- loadBase
   getMaybeFeedback (pure . show) config (annotate baseEnv codeAST)
@@ -129,7 +130,8 @@ spec = do
         Right _ -> False
     it "respects default language extensions" $ do
       let settings =
-            encodeConfig ((maybeConfig Hint) {languageExtensions = [DisableExtension ImplicitPrelude]})
+            encodeConfig
+              ((maybeConfig Hint) {languageExtensions = ConfigSetting False [DisableExtension ImplicitPrelude]})
       let taskConfig =
             [SI.i|#{settings}
 ---

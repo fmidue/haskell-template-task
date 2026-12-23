@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 
@@ -9,8 +10,15 @@ import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (isInfixOf)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
+  CodeAnalysisConfig (..),
+  ConfigSetting (..),
+  FeedbackConfig (..),
+  GhcAnalysisConfig (..),
+  HlintAnalysisConfig (..),
+  RunnerConfig (..),
   Status (..),
   TaskConfig (..),
+  TemplateConfig (..),
   defaultCode,
   processConfig,
  )
@@ -22,6 +30,7 @@ import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 import Data.Aeson (Value (..), toJSON)
 import Data.Aeson.Key (fromString)
 import Data.Aeson.KeyMap (delete)
+import qualified Data.Aeson.KeyMap as KM (lookup, member)
 import Data.Either.Extra (mapLeft)
 import qualified Data.String.Interpolate as SI (i)
 
@@ -44,10 +53,70 @@ spec = describe "Task config" $ do
       (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
 
       rigorousValidation config `shouldBe` True
+    it "tracks every configured default" $ do
+      (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
+
+      let
+        template = value $ templateConfig config
+        runner = runnerConfig config
+        codeAnalysis = codeAnalysisConfig config
+        ghcAnalysis = ghcAnalysisConfig codeAnalysis
+        hlintAnalysis = hlintAnalysisConfig codeAnalysis
+        maybeConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysis
+        feedback = value $ feedbackConfig config
+      [ isDefault $ templateConfig config
+        , isDefault $ allowAdding template
+        , isDefault $ allowModifying template
+        , isDefault $ allowRemoving template
+        , isDefault $ addCodeWorldEditButton runner
+        , isDefault $ addCodeWorldPartialRenderButton runner
+        , isDefault $ languageExtensions config
+        , isDefault $ maxLineLength codeAnalysis
+        , isDefault $ ghcLimit ghcAnalysis
+        , isDefault $ hlintGroups hlintAnalysis
+        , isDefault $ hlintRules hlintAnalysis
+        , isDefault $ hlintSuggestionsLimit hlintAnalysis
+        , isDefault $ offerReplacement maybeConfig
+        , isDefault $ additionalMessage maybeConfig
+        , isDefault $ feedbackConfig config
+        , isDefault $ syntaxCutoff feedback
+        , isDefault $ disableSemantics feedback
+        , isDefault $ provideSampleSolution feedback
+        , isDefault $ messageOnCloningSampleSolution feedback
+        ]
+        `shouldBe` replicate 19 True
+    it "omits defaulted values when encoding config" $ do
+      (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
+
+      toJSON config `shouldSatisfy` \case
+        Object fields ->
+          KM.member (fromString "rigorousValidation") fields
+            && not (KM.member (fromString "templateConfig") fields)
+            && KM.member (fromString "runnerConfig") fields
+            && not (KM.member (fromString "languageExtensions") fields)
+            && KM.member (fromString "codeAnalysisConfig") fields
+            && not (KM.member (fromString "feedbackConfig") fields)
+            && case KM.lookup (fromString "runnerConfig") fields of
+              Just (Object runner) ->
+                KM.member (fromString "addRunButton") runner
+                  && not (KM.member (fromString "addCodeWorldEditButton") runner)
+                  && not (KM.member (fromString "addCodeWorldPartialRenderButton") runner)
+              _ -> False
+        _ -> False
     it "should provide a complete config whose sample solution passes grading without any findings" $ do
       result <- evaluateCheck defaultCode
 
       result `shouldSatisfy` \(mRejection, _) -> isRight mRejection
+    it "marks explicit values as not defaulted" $ do
+      (config, _, _) <-
+        processConfig
+          (fail . show)
+          (const $ pure ())
+          (encodeMaybeConfig "    status: Reject\n    offerReplacement: false\n")
+
+      let maybeConfig = detectOpportunitiesToUseCaseOfWithMaybe $ codeAnalysisConfig config
+      isDefault (offerReplacement maybeConfig) `shouldBe` False
+      value (offerReplacement maybeConfig) `shouldBe` False
   describe "detectOpportunitiesToUseCaseOfWithMaybe" $ do
     it "should reject config where status is not specified" $ do
       result <-
@@ -64,7 +133,8 @@ spec = describe "Task config" $ do
         evaluateCheck $
           encodeMaybeConfig "    status: Reject\n"
 
-      let expectedConfig = CaseOfWithMaybeConfig Reject True Nothing
+      let expectedConfig =
+            CaseOfWithMaybeConfig Reject (ConfigSetting True True) (ConfigSetting True Nothing)
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
@@ -94,7 +164,8 @@ spec = describe "Task config" $ do
     offerReplacement: false
 |]
 
-      let expectedConfig = CaseOfWithMaybeConfig Reject False Nothing
+      let expectedConfig =
+            CaseOfWithMaybeConfig Reject (ConfigSetting False False) (ConfigSetting True Nothing)
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
@@ -103,7 +174,8 @@ spec = describe "Task config" $ do
         evaluateCheck $
           encodeMaybeConfig "    status: Ignore\n"
 
-      let expectedConfig = CaseOfWithMaybeConfig Ignore False Nothing
+      let expectedConfig =
+            CaseOfWithMaybeConfig Ignore (ConfigSetting True False) (ConfigSetting True Nothing)
 
       result `shouldSatisfy` \(mRejection, infos) ->
         isRight mRejection && any (isInfixOf (show expectedConfig)) infos
