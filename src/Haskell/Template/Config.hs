@@ -40,17 +40,18 @@ import Data.Aeson (
   defaultOptions,
   genericToJSON,
   withObject,
+  (.!=),
   (.:),
   (.:?),
  )
 import Data.Aeson.Key (Key, toString)
 import qualified Data.Aeson.KeyMap as KM (keys)
-import Data.Aeson.Types (GToJSON, Object, Zero, emptyObject)
+import Data.Aeson.Types (GToJSON, Object, Zero, emptyObject, parseMaybe)
 import Data.Bifunctor (first)
 import qualified Data.ByteString.Char8 as BS
 import Data.List (groupBy, intercalate, isPrefixOf)
 import Data.List.Extra (replace)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromJust, fromMaybe)
 import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
 import Data.Text.Lazy (pack)
@@ -439,7 +440,7 @@ withDefault obj key defaultValue =
   maybe (ConfigSetting True defaultValue) (ConfigSetting False) <$> (obj .:? key)
 
 withDefault' :: FromJSON a => Object -> Key -> Parser a
-withDefault' obj key = obj .:? key >>= maybe (parseJSON emptyObject) pure
+withDefault' obj key = obj .:? key .!= fromJust (parseMaybe parseJSON emptyObject)
 
 withoutDefault :: FromJSON a => Object -> Key -> Parser (ConfigSetting a)
 withoutDefault obj key = ConfigSetting False <$> (obj .: key)
