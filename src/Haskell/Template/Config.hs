@@ -294,7 +294,7 @@ instance ToJSON RunnerConfig where
 instance FromJSON RunnerConfig where
   parseJSON = withObject "RunnerConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @RunnerConfig) v
-    RunnerConfig 
+    RunnerConfig
       <$> withoutDefault v "addRunButton"
       <*> withDefault v "addCodeWorldEditButton" False
       <*> withDefault v "addCodeWorldPartialRenderButton" False
@@ -312,7 +312,7 @@ instance ToJSON GhcAnalysisConfig where
 instance FromJSON GhcAnalysisConfig where
   parseJSON = withObject "GhcAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @GhcAnalysisConfig) v
-    GhcAnalysisConfig 
+    GhcAnalysisConfig
       <$> withoutDefault v "ghcErrors"
       <*> withoutDefault v "ghcWarnings"
       <*> ( withDefault v "ghcLimit" Nothing
@@ -426,7 +426,7 @@ instance ToJSON TaskConfig where
 instance FromJSON TaskConfig where
   parseJSON = withObject "TaskConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @TaskConfig) v
-    TaskConfig 
+    TaskConfig
       <$> withoutDefault v "rigorousValidation"
       <*> withDefault' v "templateConfig"
       <*> v .: "runnerConfig"
@@ -444,7 +444,7 @@ withDefault' obj key = obj .:? key >>= maybe (parseJSON emptyObject) pure
 withoutDefault :: FromJSON a => Object -> Key -> Parser (ConfigSetting a)
 withoutDefault obj key = ConfigSetting False <$> (obj .: key)
 
-configToJSON :: (Generic a, GToJSON Zero (Rep a)) => a -> Value
+configToJSON :: (GToJSON Zero (Rep a), Generic a) => a -> Value
 configToJSON = genericToJSON defaultOptions {omitNothingFields = True}
 
 instance FromJSON Extension where

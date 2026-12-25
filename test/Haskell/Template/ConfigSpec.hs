@@ -102,19 +102,20 @@ spec = describe "Task config" $ do
               _ -> False
         _ -> False
     it "omits injected Nothing but preserves explicitly supplied Nothing" $ do
-      let injected =
-            toJSON
-              $ CaseOfWithMaybeConfig
-                (ConfigSetting False Ignore)
-                (ConfigSetting False True)
-                (ConfigSetting True Nothing)
-          explicit =
-            toJSON
-              $ CaseOfWithMaybeConfig
-                (ConfigSetting False Ignore)
-                (ConfigSetting False True)
-                (ConfigSetting False Nothing)
-          additionalMessageKey = fromString "additionalMessage"
+      let
+        injected =
+          toJSON $
+            CaseOfWithMaybeConfig
+              (ConfigSetting False Ignore)
+              (ConfigSetting False True)
+              (ConfigSetting True Nothing)
+        explicit =
+          toJSON $
+            CaseOfWithMaybeConfig
+              (ConfigSetting False Ignore)
+              (ConfigSetting False True)
+              (ConfigSetting False Nothing)
+        additionalMessageKey = fromString "additionalMessage"
 
       injected `shouldSatisfy` \case
         Object fields -> not $ KM.member additionalMessageKey fields
