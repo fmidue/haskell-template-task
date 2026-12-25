@@ -101,6 +101,27 @@ spec = describe "Task config" $ do
                   && not (KM.member (fromString "addCodeWorldPartialRenderButton") runner)
               _ -> False
         _ -> False
+    it "omits injected Nothing but preserves explicitly supplied Nothing" $ do
+      let injected =
+            toJSON
+              $ CaseOfWithMaybeConfig
+                (ConfigSetting False Ignore)
+                (ConfigSetting False True)
+                (ConfigSetting True Nothing)
+          explicit =
+            toJSON
+              $ CaseOfWithMaybeConfig
+                (ConfigSetting False Ignore)
+                (ConfigSetting False True)
+                (ConfigSetting False Nothing)
+          additionalMessageKey = fromString "additionalMessage"
+
+      injected `shouldSatisfy` \case
+        Object fields -> not $ KM.member additionalMessageKey fields
+        _ -> False
+      explicit `shouldSatisfy` \case
+        Object fields -> KM.lookup additionalMessageKey fields == Just Null
+        _ -> False
     it "should provide a complete config whose sample solution passes grading without any findings" $ do
       result <- evaluateCheck defaultCode
 
