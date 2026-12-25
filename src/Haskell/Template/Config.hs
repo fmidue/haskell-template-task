@@ -280,9 +280,9 @@ instance FromJSON TemplateConfig where
   parseJSON = withObject "TemplateConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @TemplateConfig) v
     TemplateConfig
-      <$> withDefault (v .:? "allowAdding") True
-      <*> withDefault (v .:? "allowModifying") False
-      <*> withDefault (v .:? "allowRemoving") False
+      <$> withDefault v "allowAdding" True
+      <*> withDefault v "allowModifying" False
+      <*> withDefault v "allowRemoving" False
 
 data RunnerConfig = RunnerConfig {
   addRunButton :: ConfigSetting Bool
@@ -297,9 +297,10 @@ instance ToJSON RunnerConfig where
 instance FromJSON RunnerConfig where
   parseJSON = withObject "RunnerConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @RunnerConfig) v
-    (RunnerConfig . ConfigSetting False <$> (v .: "addRunButton"))
-      <*> withDefault (v .:? "addCodeWorldEditButton") False
-      <*> withDefault (v .:? "addCodeWorldPartialRenderButton") False
+    RunnerConfig 
+      <$> withoutDefault v "addRunButton"
+      <*> withDefault v "addCodeWorldEditButton" False
+      <*> withDefault v "addCodeWorldPartialRenderButton" False
 
 data GhcAnalysisConfig = GhcAnalysisConfig {
   ghcErrors :: ConfigSetting [String]
@@ -314,9 +315,10 @@ instance ToJSON GhcAnalysisConfig where
 instance FromJSON GhcAnalysisConfig where
   parseJSON = withObject "GhcAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @GhcAnalysisConfig) v
-    (GhcAnalysisConfig . ConfigSetting False <$> (v .: "ghcErrors"))
-      <*> (ConfigSetting False <$> v .: "ghcWarnings")
-      <*> ( withDefault (v .:? "ghcLimit") Nothing
+    GhcAnalysisConfig 
+      <$> withoutDefault v "ghcErrors"
+      <*> withoutDefault v "ghcWarnings"
+      <*> ( withDefault v "ghcLimit" Nothing
               >>= enforceMinValue 1 "ghcLimit must be greater than zero."
           )
 
@@ -336,11 +338,11 @@ instance FromJSON HlintAnalysisConfig where
   parseJSON = withObject "HlintAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @HlintAnalysisConfig) v
     HlintAnalysisConfig
-      <$> withDefault (v .:? "hlintGroups") []
-      <*> withDefault (v .:? "hlintRules") []
-      <*> (ConfigSetting False <$> v .: "hlintErrors")
-      <*> (ConfigSetting False <$> v .: "hlintSuggestions")
-      <*> ( withDefault (v .:? "hlintSuggestionsLimit") Nothing
+      <$> withDefault v "hlintGroups" []
+      <*> withDefault v "hlintRules" []
+      <*> withoutDefault v "hlintErrors"
+      <*> withoutDefault v "hlintSuggestions"
+      <*> ( withDefault v "hlintSuggestionsLimit" Nothing
               >>= enforceMinValue 1 "hlintSuggestionsLimit must be greater than zero."
           )
 
@@ -357,15 +359,15 @@ instance ToJSON CaseOfWithMaybeConfig where
 instance FromJSON CaseOfWithMaybeConfig where
   parseJSON = withObject "CaseOfWithMaybeConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @CaseOfWithMaybeConfig) v
-    status <- ConfigSetting False <$> v .: "status"
+    status <- withoutDefault v "status"
 
     let defaultOfferReplacement =
           case value status of
             Ignore -> False
             _ -> True
     CaseOfWithMaybeConfig status
-      <$> withDefault (v .:? "offerReplacement") defaultOfferReplacement
-      <*> withDefault (v .:? "additionalMessage") Nothing
+      <$> withDefault v "offerReplacement" defaultOfferReplacement
+      <*> withDefault v "additionalMessage" Nothing
 
 data CodeAnalysisConfig = CodeAnalysisConfig {
   maxLineLength :: ConfigSetting (Maybe Natural)
@@ -383,13 +385,13 @@ instance FromJSON CodeAnalysisConfig where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @CodeAnalysisConfig) v
     CodeAnalysisConfig
-      <$> ( withDefault (v .:? "maxLineLength") Nothing
+      <$> ( withDefault v "maxLineLength" Nothing
               >>= enforceMinValue 40 "maxLineLength must be set to at least 40."
           )
       <*> v .: "ghcAnalysisConfig"
       <*> v .: "hlintAnalysisConfig"
       <*> v .: "detectOpportunitiesToUseCaseOfWithMaybe"
-      <*> (ConfigSetting False <$> v .: "detectOpportunitiesToSimplifyGuards")
+      <*> withoutDefault v "detectOpportunitiesToSimplifyGuards"
 
 data FeedbackConfig = FeedbackConfig {
   syntaxCutoff :: ConfigSetting FeedbackPhase
@@ -406,10 +408,10 @@ instance FromJSON FeedbackConfig where
   parseJSON = withObject "FeedbackConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @FeedbackConfig) v
     FeedbackConfig
-      <$> withDefault (v .:? "syntaxCutoff") LinterErrors
-      <*> withDefault (v .:? "disableSemantics") False
-      <*> withDefault (v .:? "provideSampleSolution") False
-      <*> withDefault (v .:? "messageOnCloningSampleSolution") Nothing
+      <$> withDefault v "syntaxCutoff" LinterErrors
+      <*> withDefault v "disableSemantics" False
+      <*> withDefault v "provideSampleSolution" False
+      <*> withDefault v "messageOnCloningSampleSolution" Nothing
 
 data TaskConfig = TaskConfig {
   rigorousValidation :: ConfigSetting Bool
@@ -436,16 +438,23 @@ instance ToJSON TaskConfig where
 instance FromJSON TaskConfig where
   parseJSON = withObject "TaskConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @TaskConfig) v
-    (TaskConfig . ConfigSetting False <$> (v .: "rigorousValidation"))
-      <*> (v .:? "templateConfig" >>= maybe (parseJSON emptyObject) pure)
+    TaskConfig 
+      <$> withoutDefault v "rigorousValidation"
+      <*> withDefault' v "templateConfig"
       <*> v .: "runnerConfig"
-      <*> withDefault (v .:? "languageExtensions") [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
+      <*> withDefault v "languageExtensions" [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
       <*> v .: "codeAnalysisConfig"
-      <*> (v .:? "feedbackConfig" >>= maybe (parseJSON emptyObject) pure)
+      <*> withDefault' v "feedbackConfig"
 
-withDefault :: Parser (Maybe a) -> a -> Parser (ConfigSetting a)
-withDefault parser defaultValue =
-  maybe (ConfigSetting True defaultValue) (ConfigSetting False) <$> parser
+withDefault :: FromJSON a => Object -> Key -> a -> Parser (ConfigSetting a)
+withDefault obj key defaultValue =
+  maybe (ConfigSetting True defaultValue) (ConfigSetting False) <$> (obj .:? key)
+
+withDefault' :: FromJSON a => Object -> Key -> Parser a
+withDefault' obj key = obj .:? key >>= maybe (parseJSON emptyObject) pure
+
+withoutDefault :: FromJSON a => Object -> Key -> Parser (ConfigSetting a)
+withoutDefault obj key = ConfigSetting False <$> (obj .: key)
 
 settingField :: ToJSON a => Key -> ConfigSetting a -> [Pair]
 settingField key setting
