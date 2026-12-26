@@ -503,6 +503,7 @@ splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
     dropOdd [x] = [x]
     dropOdd (x : _ : xs) = x : dropOdd xs
 
+-- should become obsolete soon
 unsafeTemplateSegment :: String -> String
 unsafeTemplateSegment task = either id id $ do
   let (extensions, modules) =
@@ -553,6 +554,8 @@ processConfig reject inform rawConfig = do
 {- |
 Extract the sample solution if 'provideSampleSolution' is enabled
 and 'disableSemantics' is not enabled.
+
+Function should become obsolete or replaced soon.
 -}
 maybeSampleSolution :: String -> Maybe Doc
 maybeSampleSolution task = do
@@ -570,6 +573,7 @@ maybeSampleSolution task = do
   where
     abort = const Nothing
 
+-- should become obsolete soon
 getCodeWorldOption :: (RunnerConfig -> Bool) -> String -> Bool
 getCodeWorldOption option s = fromMaybe False mOption
   where
@@ -579,6 +583,8 @@ getCodeWorldOption option s = fromMaybe False mOption
 Extract the value of the `addCodeWorldEditButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
+
+Function should become obsolete or replaced soon.
 -}
 getCodeWorldEditButtonOption :: String -> Bool
 getCodeWorldEditButtonOption = getCodeWorldOption (value . addCodeWorldEditButton)
@@ -587,6 +593,8 @@ getCodeWorldEditButtonOption = getCodeWorldOption (value . addCodeWorldEditButto
 Extract the value of the `addRunButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
+
+Function should become obsolete or replaced soon.
 -}
 getRunButtonOption :: String -> Bool
 getRunButtonOption = getCodeWorldOption (value . addRunButton)
@@ -595,6 +603,8 @@ getRunButtonOption = getCodeWorldOption (value . addRunButton)
 Extract the value of the `addCodeWorldPartialRenderButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
+
+Function should become obsolete or replaced soon.
 -}
 getCodeWorldPartialRenderButtonOption :: String -> Bool
 getCodeWorldPartialRenderButtonOption = getCodeWorldOption (value . addCodeWorldPartialRenderButton)
