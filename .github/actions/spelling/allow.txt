@@ -21,6 +21,7 @@ ghc
 GHC
 ghci
 github
+GTo
 hlint
 hsep
 Hspec

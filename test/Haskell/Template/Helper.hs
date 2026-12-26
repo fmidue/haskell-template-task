@@ -1,5 +1,5 @@
 module Haskell.Template.Helper (
-  adjustedDefaultConfig,
+  defaultConfig,
   evaluateGrade,
   encode,
   encodeConfig,
@@ -8,6 +8,7 @@ module Haskell.Template.Helper (
 import Control.Exception (IOException, try)
 import Data.Aeson (ToJSON)
 import Data.Either.Extra (mapLeft)
+import Data.Functor.Identity (Identity (..), runIdentity)
 import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
@@ -15,36 +16,25 @@ import Data.Text (unpack)
 import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
-  FCaseOfWithMaybeConfig (..),
-  FSolutionConfig (..),
-  SolutionConfigOpt,
-  Status (..),
+  ConfigSetting (..),
+  TaskConfig (..),
   defaultCode,
-  defaultSolutionConfig,
+  processConfig,
  )
 import Haskell.Template.Task (
   grade,
  )
 import System.IO.Temp (withSystemTempDirectory)
 
-adjustedDefaultConfig :: SolutionConfigOpt
-adjustedDefaultConfig =
-  defaultSolutionConfig {
-    addRunButton = Just False
-    , configGhcErrors = Just []
-    , configGhcWarnings = Just []
-    , configHlintErrors = Just []
-    , configHlintSuggestions = Just []
-    , rigorousValidation = Just False
-    , detectOpportunitiesToUseCaseOfWithMaybe =
-        Just $
-          CaseOfWithMaybeConfig {
-            status = Just Ignore
-            , offerReplacement = Just False
-            , additionalMessage = Just Nothing
-            }
-    , detectOpportunitiesToSimplifyGuards = Just Ignore
-    }
+defaultConfig :: TaskConfig
+defaultConfig =
+  let (config, _, _) =
+        runIdentity $
+          processConfig
+            (Identity . error . show)
+            (const $ pure ())
+            defaultCode
+  in config {rigorousValidation = ConfigSetting False False}
 
 evaluateGrade :: String -> String -> IO (Either String Bool, [String])
 evaluateGrade configString submission = withSystemTempDirectory "haskell-template-task" $ \dir -> do

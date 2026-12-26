@@ -11,56 +11,27 @@ import Haskell.Template.Task (matchTemplate, parse, rejectMatch)
 import Control.Monad.State.Lazy (State, execState, modify)
 import Data.Either (isLeft)
 import Data.List (isInfixOf, isPrefixOf)
-import Data.Maybe (fromJust)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
-  FCaseOfWithMaybeConfig (..),
-  FSolutionConfig (..),
-  SolutionConfig,
-  SolutionConfigOpt,
-  Status (..),
-  defaultSolutionConfig,
-  toMaybeSolutionConfig,
+  ConfigSetting (..),
+  TaskConfig (templateConfig),
+  TemplateConfig (..),
  )
+import Haskell.Template.Helper (defaultConfig)
 import Test.Hspec
 
-withAll :: SolutionConfig
+withAll :: TemplateConfig
 withAll =
-  fromJust $
-    toMaybeSolutionConfig
-      ( defaultSolutionConfig {
-          allowModifying = Just True
-          , allowRemoving = Just True
-          }
-      )
-
-completedDefaultSolutionConfig :: SolutionConfigOpt
-completedDefaultSolutionConfig =
-  defaultSolutionConfig {
-    addRunButton = Just False
-    , configGhcErrors = Just []
-    , configGhcWarnings = Just []
-    , configHlintErrors = Just []
-    , configHlintSuggestions = Just []
-    , detectOpportunitiesToUseCaseOfWithMaybe =
-        Just $
-          CaseOfWithMaybeConfig {
-            status = Just Hint
-            , offerReplacement = Just True
-            , additionalMessage = Just Nothing
-            }
-    , detectOpportunitiesToSimplifyGuards = Just Hint
-    , rigorousValidation = Just True
+  (templateConfig defaultConfig) {
+    allowModifying = ConfigSetting False True
+    , allowRemoving = ConfigSetting False True
     }
 
-withAdding :: SolutionConfig
-withAdding = fromJust $ toMaybeSolutionConfig completedDefaultSolutionConfig
+withAdding :: TemplateConfig
+withAdding = templateConfig defaultConfig
 
-noEdits :: SolutionConfig
-noEdits =
-  fromJust $
-    toMaybeSolutionConfig
-      (completedDefaultSolutionConfig {allowAdding = Just False})
+noEdits :: TemplateConfig
+noEdits = withAdding {allowAdding = ConfigSetting False False}
 
 spec :: Spec
 spec =
@@ -206,7 +177,7 @@ retrieve :: State [a] b -> [a]
 retrieve = reverse . flip execState []
 
 getComment
-  :: SolutionConfig
+  :: TemplateConfig
   -> String
   -> String
   -> Either String [MatchKind [String]]
