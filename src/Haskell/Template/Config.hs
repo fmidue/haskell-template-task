@@ -429,18 +429,18 @@ instance FromJSON TaskConfig where
     rejectUnknownFields (recordFieldNames @TaskConfig) v
     TaskConfig
       <$> withoutDefault v "rigorousValidation"
-      <*> withDefault' v "templateConfig"
+      <*> v .:? "templateConfig" .!= fromEmptyObject
       <*> v .: "runnerConfig"
       <*> withDefault v "languageExtensions" [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
       <*> v .: "codeAnalysisConfig"
-      <*> withDefault' v "feedbackConfig"
+      <*> v .:? "feedbackConfig" .!= fromEmptyObject
+
+fromEmptyObject :: FromJSON a => a
+fromEmptyObject = fromJust (parseMaybe parseJSON emptyObject)
 
 withDefault :: FromJSON a => Object -> Key -> a -> Parser (ConfigSetting a)
 withDefault obj key defaultValue =
   maybe (ConfigSetting True defaultValue) (ConfigSetting False) <$> (obj .:? key)
-
-withDefault' :: FromJSON a => Object -> Key -> Parser a
-withDefault' obj key = obj .:? key .!= fromJust (parseMaybe parseJSON emptyObject)
 
 withoutDefault :: FromJSON a => Object -> Key -> Parser (ConfigSetting a)
 withoutDefault obj key = ConfigSetting False <$> (obj .: key)
