@@ -17,7 +17,7 @@ import Haskell.Template.Detection.Guards (
   Reason (..),
   detectRedundantGuardCondition,
  )
-import Haskell.Template.Helper (defaultConfig, encodeConfig, evaluateGrade)
+import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldReturn, shouldSatisfy)
@@ -33,8 +33,8 @@ detect code = case parse code of
 
 guardConfig :: Status -> TaskConfig
 guardConfig statusValue =
-  let analysis = codeAnalysisConfig defaultConfig
-  in defaultConfig {
+  let analysis = codeAnalysisConfig adjustedDefaultConfig
+  in adjustedDefaultConfig {
        codeAnalysisConfig =
          analysis {detectOpportunitiesToSimplifyGuards = ConfigSetting False statusValue}
        }

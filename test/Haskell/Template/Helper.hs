@@ -1,5 +1,5 @@
 module Haskell.Template.Helper (
-  defaultConfig,
+  adjustedDefaultConfig,
   evaluateGrade,
   encode,
   encodeConfig,
@@ -26,8 +26,8 @@ import Haskell.Template.Task (
  )
 import System.IO.Temp (withSystemTempDirectory)
 
-defaultConfig :: TaskConfig
-defaultConfig =
+adjustedDefaultConfig :: TaskConfig
+adjustedDefaultConfig =
   let (config, _, _) =
         runIdentity $
           processConfig

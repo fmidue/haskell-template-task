@@ -17,18 +17,18 @@ import Haskell.Template.Config (
   TaskConfig (templateConfig),
   TemplateConfig (..),
  )
-import Haskell.Template.Helper (defaultConfig)
+import Haskell.Template.Helper (adjustedDefaultConfig)
 import Test.Hspec
 
 withAll :: TemplateConfig
 withAll =
-  (templateConfig defaultConfig) {
+  (templateConfig adjustedDefaultConfig) {
     allowModifying = ConfigSetting undefined True
     , allowRemoving = ConfigSetting undefined True
     }
 
 withAdding :: TemplateConfig
-withAdding = templateConfig defaultConfig
+withAdding = templateConfig adjustedDefaultConfig
 
 noEdits :: TemplateConfig
 noEdits = withAdding {allowAdding = ConfigSetting undefined False}

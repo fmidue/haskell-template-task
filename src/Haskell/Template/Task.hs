@@ -215,7 +215,9 @@ check reject inform path i = do
   unless (null (value hlintErrors `intersect` value hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
-  let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` value languageExtensions
+  let
+    exts = value languageExtensions
+    usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
   unless (null usedForbiddenExtensions)
     $ reject
     $ text
@@ -225,14 +227,14 @@ check reject inform path i = do
 
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
-  templateAst <- parse reject (value languageExtensions) s
+  templateAst <- parse reject exts s
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
-  void $ parseModule (value languageExtensions) `mapM` ms
+  void $ parseModule exts `mapM` ms
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when (value rigorousValidation) $ do
-      let stricterCodeAnalysisConfig =
+      let stricterConfig =
             CodeAnalysisConfig {
               ghcAnalysisConfig =
                 GhcAnalysisConfig {
@@ -270,8 +272,8 @@ check reject inform path i = do
               solutionFile
               modules
               templateConfig
-              stricterCodeAnalysisConfig
-              (value languageExtensions)
+              stricterConfig
+              exts
               content
               path
         )
@@ -847,7 +849,7 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
     lift $ compileAndCheck rejectWithHint (value $ ghcErrors $ ghcAnalysisConfig codeAnalysisConfig)
   , do
       -- Reject if HLint warnings configured as errors are triggered by submission.
-      lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors $ hlintConfig)
 
       -- Reject if checks on maybe values encounter a hit and were configured to reject.
       when (maybeDetectionStatus == Reject) $
@@ -865,7 +867,7 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
       lift $ compileAndCheck inform (value $ ghcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
 
       -- Displays HLint suggestions configured as non-errors triggered by submission.
-      lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions $ hlintConfig)
 
       -- Display suggestions involving checks on maybe values if configured as hints.
       when (maybeDetectionStatus == Hint) $
@@ -885,9 +887,10 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
     ghcLimit' = value $ ghcLimit $ ghcAnalysisConfig codeAnalysisConfig
     compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit' exts
 
-    hlintLimit = value $ hlintSuggestionsLimit $ hlintAnalysisConfig codeAnalysisConfig
-    hlintGroups' = value $ hlintGroups $ hlintAnalysisConfig codeAnalysisConfig
-    hlintRules' = value $ hlintRules $ hlintAnalysisConfig codeAnalysisConfig
+    hlintConfig = hlintAnalysisConfig codeAnalysisConfig
+    hlintLimit = value $ hlintSuggestionsLimit $ hlintConfig
+    hlintGroups' = value $ hlintGroups $ hlintConfig
+    hlintRules' = value $ hlintRules $ hlintConfig
     hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups' hlintRules'
 
     rejectWithHint = rejectWithMessage reject rejectHint
