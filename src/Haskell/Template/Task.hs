@@ -856,10 +856,10 @@ verificationPhases
                 $ compiler dirname exts modules
             checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
     , -- Reject if GHC warnings configured as errors are triggered by submission.
-      lift $ compileAndCheck rejectWithHint (value $ ghcErrors $ ghcConfig)
+      lift $ compileAndCheck rejectWithHint (value $ ghcErrors ghcConfig)
     , do
         -- Reject if HLint warnings configured as errors are triggered by submission.
-        lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors $ hlintConfig)
+        lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors hlintConfig)
 
         -- Reject if checks on maybe values encounter a hit and were configured to reject.
         when (maybeDetectionStatus == Reject) $
@@ -874,10 +874,10 @@ verificationPhases
         checkResult reject result reject Nothing $ handleCounts reject
     , do
         -- Displays GHC warnings configured as non-errors triggered by submission.
-        lift $ compileAndCheck inform (value $ ghcWarnings $ ghcConfig)
+        lift $ compileAndCheck inform (value $ ghcWarnings ghcConfig)
 
         -- Displays HLint suggestions configured as non-errors triggered by submission.
-        lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions $ hlintConfig)
+        lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions hlintConfig)
 
         -- Display suggestions involving checks on maybe values if configured as hints.
         when (maybeDetectionStatus == Hint) $
@@ -899,7 +899,7 @@ verificationPhases
         compileWithArgsAndCheck dirname reject info noTest (value $ ghcLimit ghcConfig) exts
 
       hlintConfig = hlintAnalysisConfig codeAnalysisConfig
-      hlintLimit = value $ hlintSuggestionsLimit $ hlintConfig
+      hlintLimit = value $ hlintSuggestionsLimit hlintConfig
       hlintFeedback info =
         getHlintFeedback
           info
