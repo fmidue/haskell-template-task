@@ -885,14 +885,19 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
     noTest = delete "Test" modules
 
     ghcConfig = ghcAnalysisConfig codeAnalysisConfig
-    ghcLimit' = value $ ghcLimit $ ghcConfig
-    compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit' exts
+    compileAndCheck info =
+      compileWithArgsAndCheck dirname reject info noTest (value $ ghcLimit ghcConfig) exts
 
     hlintConfig = hlintAnalysisConfig codeAnalysisConfig
     hlintLimit = value $ hlintSuggestionsLimit $ hlintConfig
-    hlintGroups' = value $ hlintGroups $ hlintConfig
-    hlintRules' = value $ hlintRules $ hlintConfig
-    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups' hlintRules'
+    hlintFeedback info =
+      getHlintFeedback
+        info
+        dirname
+        submissionFile
+        exts
+        (value $ hlintGroups hlintConfig)
+        (value $ hlintRules hlintConfig)
 
     rejectWithHint = rejectWithMessage reject rejectHint
 
