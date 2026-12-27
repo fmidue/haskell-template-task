@@ -79,13 +79,9 @@ withHlintErrors :: TaskConfig -> [String] -> TaskConfig
 withHlintErrors config xs =
   updateHlintConfig config $ \hlint -> hlint {hlintErrors = ConfigSetting False xs}
 
-withHlintSuggestionsLimit :: TaskConfig -> Maybe Natural -> TaskConfig
-withHlintSuggestionsLimit config limit =
-  updateHlintConfig config $ \hlint -> hlint {hlintSuggestionsLimit = ConfigSetting False limit}
-
 withHlintRules :: TaskConfig -> [String] -> TaskConfig
 withHlintRules config xs =
-  updateHlintConfig config $ \hlint -> hlint {hlintRules = ConfigSetting False xs}
+  updateHlintConfig config $ \hlint -> hlint {hlintRules = ConfigSetting undefined xs}
 
 updateHlintConfig
   :: TaskConfig
