@@ -234,7 +234,7 @@ check reject inform path i = do
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when (value rigorousValidation) $ do
-      let stricterConfig =
+      let stricterCodeAnalysisConfig =
             CodeAnalysisConfig {
               ghcAnalysisConfig =
                 GhcAnalysisConfig {
@@ -272,7 +272,7 @@ check reject inform path i = do
               solutionFile
               modules
               templateConfig
-              stricterConfig
+              stricterCodeAnalysisConfig
               exts
               content
               path
