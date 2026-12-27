@@ -32,7 +32,6 @@ import Haskell.Template.Config (
  )
 import Haskell.Template.Helper (defaultConfig, encodeConfig)
 import qualified Language.Haskell.Exts as E
-import Numeric.Natural (Natural)
 import System.Directory (
   getTemporaryDirectory,
   setCurrentDirectory,
