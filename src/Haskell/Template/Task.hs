@@ -232,45 +232,49 @@ check reject inform path i = do
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when (value rigorousValidation) $ do
-      let stricterConfig =
-            TaskConfig {
-              templateConfig
-              , runnerConfig
-              , codeAnalysisConfig =
-                  CodeAnalysisConfig {
-                    ghcAnalysisConfig =
-                      GhcAnalysisConfig {
-                        ghcLimit = ConfigSetting undefined Nothing
-                        , ghcErrors = ConfigSetting undefined $ value ghcWarnings <> value ghcErrors
-                        , ghcWarnings = ConfigSetting undefined []
-                        }
-                    , hlintAnalysisConfig =
-                        HlintAnalysisConfig {
-                          hlintSuggestionsLimit = ConfigSetting undefined Nothing
-                          , hlintErrors = ConfigSetting undefined $ value hlintSuggestions <> value hlintErrors
-                          , hlintGroups
-                          , hlintRules
-                          , hlintSuggestions = ConfigSetting undefined []
-                          }
-                    , detectOpportunitiesToUseCaseOfWithMaybe =
-                        CaseOfWithMaybeConfig {
-                          status = ConfigSetting undefined Reject
-                          , offerReplacement = ConfigSetting undefined True
-                          , additionalMessage = ConfigSetting undefined Nothing
-                          }
-                    , detectOpportunitiesToSimplifyGuards = ConfigSetting undefined Reject
-                    , maxLineLength
+      let stricterCodeAnalysisConfig =
+            CodeAnalysisConfig {
+              ghcAnalysisConfig =
+                GhcAnalysisConfig {
+                  ghcLimit = ConfigSetting undefined Nothing
+                  , ghcErrors = ConfigSetting undefined $ value ghcWarnings <> value ghcErrors
+                  , ghcWarnings = ConfigSetting undefined []
+                  }
+              , hlintAnalysisConfig =
+                  HlintAnalysisConfig {
+                    hlintSuggestionsLimit = ConfigSetting undefined Nothing
+                    , hlintErrors = ConfigSetting undefined $ value hlintSuggestions <> value hlintErrors
+                    , hlintGroups
+                    , hlintRules
+                    , hlintSuggestions = ConfigSetting undefined []
                     }
-              , languageExtensions
-              , feedbackConfig
-              , rigorousValidation
+              , detectOpportunitiesToUseCaseOfWithMaybe =
+                  CaseOfWithMaybeConfig {
+                    status = ConfigSetting undefined Reject
+                    , offerReplacement = ConfigSetting undefined True
+                    , additionalMessage = ConfigSetting undefined Nothing
+                    }
+              , detectOpportunitiesToSimplifyGuards = ConfigSetting undefined Reject
+              , maxLineLength
               }
       let others = filter ((/= "SampleSolution") . fst) ms
       let content = replace "SampleSolution" m sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ value maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
       evalStateT
-        (sequence_ $ testPhases reject inform s solutionFile modules stricterConfig content path)
+        ( sequence_ $
+            testPhases
+              reject
+              inform
+              s
+              solutionFile
+              modules
+              templateConfig
+              stricterCodeAnalysisConfig
+              (value languageExtensions)
+              content
+              path
+        )
         undefined
   where
     parseModule exts (m, s) = do
@@ -330,7 +334,7 @@ grade
   -- ^ whether the conditions outlined in the description apply or not
 grade withSyntax withSemantics reject inform dirname task submission = do
   withSyntax $ checkUnsafe reject submission
-  (config@TaskConfig {..}, (moduleName', template), others) <-
+  (TaskConfig {..}, (moduleName', template), others) <-
     processConfig
       (rejectWithMessage reject $ string informTutorMessage)
       (const $ pure ())
@@ -346,7 +350,17 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       else writeModules (moduleName', submission) others dirname
   let (syntax, semantics) =
         splitAt (fromEnum $ value $ syntaxCutoff feedbackConfig) $
-          testPhases reject inform template submissionFile modules config submission dirname
+          testPhases
+            reject
+            inform
+            template
+            submissionFile
+            modules
+            templateConfig
+            codeAnalysisConfig
+            extensions
+            submission
+            dirname
   astState <- withSyntax $ execStateT (sequence_ syntax) undefined
   -- astState could still be undefined here
   if value (disableSemantics feedbackConfig)
@@ -794,11 +808,13 @@ testPhases
   -> String
   -> String
   -> [String]
-  -> TaskConfig
+  -> TemplateConfig
+  -> CodeAnalysisConfig
+  -> [E.Extension]
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-testPhases reject inform template submissionFile modules TaskConfig {..} submission dirname =
+testPhases reject inform template submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
   [ do
       -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
       ast <- lift (parse reject exts submission)
@@ -865,7 +881,6 @@ testPhases reject inform template submissionFile modules TaskConfig {..} submiss
     guardDetectionStatus = value $ detectOpportunitiesToSimplifyGuards codeAnalysisConfig
 
     noTest = delete "Test" modules
-    exts = value languageExtensions
 
     ghcLimit' = value $ ghcLimit $ ghcAnalysisConfig codeAnalysisConfig
     compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit' exts

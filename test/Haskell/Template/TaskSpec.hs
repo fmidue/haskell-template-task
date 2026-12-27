@@ -31,6 +31,7 @@ import Haskell.Template.Config (
   defaultCode,
  )
 import Haskell.Template.Helper (defaultConfig, encodeConfig)
+import qualified Language.Haskell.Exts as E
 import Numeric.Natural (Natural)
 import System.Directory (
   getTemporaryDirectory,
@@ -61,6 +62,15 @@ baseConfig =
     , rigorousValidation = ConfigSetting False True
     }
 
+hlintConfigOf :: TaskConfig -> HlintAnalysisConfig
+hlintConfigOf = hlintAnalysisConfig . codeAnalysisConfig
+
+baseHlintConfig :: HlintAnalysisConfig
+baseHlintConfig = hlintConfigOf baseConfig
+
+baseLanguageExtensions :: [E.Extension]
+baseLanguageExtensions = value $ languageExtensions baseConfig
+
 withHlintSuggestions :: TaskConfig -> [String] -> TaskConfig
 withHlintSuggestions config xs =
   updateHlintConfig config $ \hlint -> hlint {hlintSuggestions = ConfigSetting False xs}
@@ -85,12 +95,6 @@ updateHlintConfig config update =
   let analysis = codeAnalysisConfig config
   in config {codeAnalysisConfig = analysis {hlintAnalysisConfig = update $ hlintAnalysisConfig analysis}}
 
-hlintErrors' :: TaskConfig -> [String]
-hlintErrors' = value . hlintErrors . hlintAnalysisConfig . codeAnalysisConfig
-
-hlintSuggestions' :: TaskConfig -> [String]
-hlintSuggestions' = value . hlintSuggestions . hlintAnalysisConfig . codeAnalysisConfig
-
 baseConfigString :: String
 baseConfigString =
   toCode baseConfig . drop 1
@@ -102,24 +106,27 @@ spec :: Spec
 spec = do
   describe "hlintFeedback" $ do
     it "accepts code without warnings/errors" $
-      hlintIO baseConfig noError errorP hlintErrors' `shouldReturn` []
+      hlintIO baseHlintConfig baseLanguageExtensions noError errorP hlintErrors `shouldReturn` []
     it "returns specified warnings" $
-      hlintIO idSuggestion useId infoP hlintSuggestions'
+      hlintIO (hlintConfigOf idSuggestion) baseLanguageExtensions useId infoP hlintSuggestions
         `shouldReturn` [Right "Warning: Redundant id"]
     it "returns specified errors" $
-      hlintIO idError useId errorP hlintErrors' `shouldReturn` [Left "Warning: Redundant id"]
+      hlintIO (hlintConfigOf idError) baseLanguageExtensions useId errorP hlintErrors
+        `shouldReturn` [Left "Warning: Redundant id"]
     it "returns no errors if specified warnings only" $
-      hlintIO idSuggestion useId errorP hlintErrors' `shouldReturn` []
+      hlintIO (hlintConfigOf idSuggestion) baseLanguageExtensions useId errorP hlintErrors
+        `shouldReturn` []
     it "returns no warnings if specified errors only" $
-      hlintIO idError useId infoP hlintSuggestions' `shouldReturn` []
+      hlintIO (hlintConfigOf idError) baseLanguageExtensions useId infoP hlintSuggestions
+        `shouldReturn` []
     it "returns specified custom warnings" $
-      hlintIO dilatedError useDilated errorP hlintErrors'
+      hlintIO (hlintConfigOf dilatedError) baseLanguageExtensions useDilated errorP hlintErrors
         `shouldReturn` [Left "Warning: Use dilated"]
     it "returns specified custom warnings with name" $
-      hlintIO dilatedNamed useDilated errorP hlintErrors'
+      hlintIO (hlintConfigOf dilatedNamed) baseLanguageExtensions useDilated errorP hlintErrors
         `shouldReturn` [Left "Warning: Do not use scaled"]
     it "allows specifying fixity" $
-      hlintIO dilatedWithFixity useDilated errorP hlintErrors'
+      hlintIO (hlintConfigOf dilatedWithFixity) baseLanguageExtensions useDilated errorP hlintErrors
         `shouldReturn` [Left "Warning: Use dilated"]
   describe "grade" $ do
     it "is running" $
@@ -321,28 +328,29 @@ gradeIOWithRes task submission = do
         submission
 
 hlintIO
-  :: TaskConfig
+  :: HlintAnalysisConfig
+  -> [E.Extension]
   -> String
   -> (PP.Doc -> IO (Either String String))
-  -> (TaskConfig -> [String])
+  -> (HlintAnalysisConfig -> ConfigSetting [String])
   -> IO [Either String String]
-hlintIO config@TaskConfig {..} content display selectHints = do
+hlintIO config extensions content display selectHints = do
   tmp <- liftIO getTemporaryDirectory
   withTempDirectory tmp "Template-test" $ \dir -> do
     setCurrentDirectory dir
     let file = dir </> "Main.hs"
     writeFile file content
-    let HlintAnalysisConfig {..} = hlintAnalysisConfig codeAnalysisConfig
+    let HlintAnalysisConfig {..} = config
     feedback <-
       getHlintFeedback
         display
         tmp
         file
-        (value languageExtensions)
+        extensions
         (value hlintGroups)
         (value hlintRules)
         (value hlintSuggestionsLimit)
-        (selectHints config)
+        (value $ selectHints config)
     return $ (repackStrings +++ repackStrings) <$> feedback
   where
     repackStrings x =
