@@ -263,7 +263,7 @@ check reject inform path i = do
       (modules, solutionFile) <- writeModules (m, content) others path
       evalStateT
         ( sequence_ $
-            testPhases
+            verificationPhases
               reject
               inform
               s
@@ -350,7 +350,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       else writeModules (moduleName', submission) others dirname
   let (syntax, semantics) =
         splitAt (fromEnum $ value $ syntaxCutoff feedbackConfig) $
-          testPhases
+          verificationPhases
             reject
             inform
             template
@@ -801,7 +801,7 @@ writeModules (moduleName', submission) others dirname = do
 import qualified #{s} (test)
 test = #{s}.test|]
 
-testPhases
+verificationPhases
   :: MonadIO m
   => (forall a. Doc -> m a)
   -> (Doc -> m ())
@@ -814,7 +814,7 @@ testPhases
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-testPhases reject inform template submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
+verificationPhases reject inform template submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
   [ do
       -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
       ast <- lift (parse reject exts submission)
@@ -916,7 +916,7 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
               let annotatedAST = annotate baseEnv ast'
               put (ast, Just annotatedAST)
               return annotatedAST
-            _ -> error "unexpected module type at testPhases"
+            _ -> error "unexpected module type at verificationPhases"
 
 checkLineLength :: Applicative m => (forall a. Doc -> m a) -> String -> Natural -> m ()
 checkLineLength reject code maxLength = case hasLonger of
