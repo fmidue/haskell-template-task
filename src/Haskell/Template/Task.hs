@@ -846,7 +846,7 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
               $ compiler dirname exts modules
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   , -- Reject if GHC warnings configured as errors are triggered by submission.
-    lift $ compileAndCheck rejectWithHint (value $ ghcErrors $ ghcAnalysisConfig codeAnalysisConfig)
+    lift $ compileAndCheck rejectWithHint (value $ ghcErrors $ ghcConfig)
   , do
       -- Reject if HLint warnings configured as errors are triggered by submission.
       lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors $ hlintConfig)
@@ -864,7 +864,7 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
       checkResult reject result reject Nothing $ handleCounts reject
   , do
       -- Displays GHC warnings configured as non-errors triggered by submission.
-      lift $ compileAndCheck inform (value $ ghcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
+      lift $ compileAndCheck inform (value $ ghcWarnings $ ghcConfig)
 
       -- Displays HLint suggestions configured as non-errors triggered by submission.
       lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions $ hlintConfig)
@@ -884,7 +884,8 @@ testPhases reject inform template submissionFile modules templateConfig codeAnal
 
     noTest = delete "Test" modules
 
-    ghcLimit' = value $ ghcLimit $ ghcAnalysisConfig codeAnalysisConfig
+    ghcConfig = ghcAnalysisConfig codeAnalysisConfig
+    ghcLimit' = value $ ghcLimit $ ghcConfig
     compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit' exts
 
     hlintConfig = hlintAnalysisConfig codeAnalysisConfig
