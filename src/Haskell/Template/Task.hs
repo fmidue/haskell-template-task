@@ -406,7 +406,7 @@ getHlintFeedback
 getHlintFeedback documentInfo dir file exts groups rules limit hints = case hints of
   [] -> return []
   _ -> do
-    liftIO $ strictWriteFile additional $ hlintConfig rules
+    liftIO $ strictWriteFile additional $ makeHlintConfig rules
     feedbackIdeas <-
       liftIO
         $ hlint
@@ -487,8 +487,8 @@ editFeedback xs = case elemIndex ':' xs of
     in takeWhileEnd (/= pathSeparator) path ++ position ++ "\n"
   Nothing -> xs ++ "\n"
 
-hlintConfig :: [String] -> String
-hlintConfig rules = unlines ["- " ++ r | r <- rules]
+makeHlintConfig :: [String] -> String
+makeHlintConfig rules = unlines ["- " ++ r | r <- rules]
 
 compileWithArgsAndCheck
   :: MonadIO m
