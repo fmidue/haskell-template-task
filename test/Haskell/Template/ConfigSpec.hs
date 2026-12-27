@@ -79,7 +79,7 @@ spec = describe "Task config" $ do
         , isInjected $ addCodeWorldEditButton runner
         , isInjected $ addCodeWorldPartialRenderButton runner
         , isInjected $ languageExtensions config
-        , isInjected $ maxLineLength codeAnalysis
+        , isInjected $ maxLineLength config
         , isInjected $ ghcLimit ghcAnalysis
         , isInjected $ hlintGroups hlintAnalysis
         , isInjected $ hlintRules hlintAnalysis

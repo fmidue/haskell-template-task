@@ -184,7 +184,8 @@ check
 check reject inform path i = do
   checkUnsafe reject i
   ( TaskConfig {
-      codeAnalysisConfig =
+      maxLineLength
+      , codeAnalysisConfig =
         CodeAnalysisConfig {
           ghcAnalysisConfig = GhcAnalysisConfig {..}
           , hlintAnalysisConfig = HlintAnalysisConfig {..}
@@ -257,7 +258,6 @@ check reject inform path i = do
                     , additionalMessage = ConfigSetting undefined Nothing
                     }
               , detectOpportunitiesToSimplifyGuards = ConfigSetting undefined Reject
-              , maxLineLength
               }
       let others = filter ((/= "SampleSolution") . fst) ms
       let content = replace "SampleSolution" m sampleSolution
@@ -341,7 +341,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       (rejectWithMessage reject $ string informTutorMessage)
       (const $ pure ())
       task
-  withSyntax $ mapM_ (checkLineLength reject submission) $ value $ maxLineLength codeAnalysisConfig
+  withSyntax $ mapM_ (checkLineLength reject submission) $ value maxLineLength
   let extensions = value languageExtensions
   (modules, submissionFile) <-
     if value (syntaxCutoff feedbackConfig) < Compilation

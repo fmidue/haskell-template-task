@@ -115,9 +115,9 @@ codeAnalysisConfig:
 \#
 \# languageExtensions            - Language extensions available in code and during grading;
 \#                                 defaults to [NPlusKPatterns, ScopedTypeVariables].
+\# maxLineLength                 - Reject submissions with longer lines; defaults to no limit.
 \#
 \# codeAnalysisConfig:
-\#   maxLineLength               - Reject submissions with longer lines; defaults to no limit.
 \#   ghcAnalysisConfig:
 \#     ghcErrors                 - GHC warnings to enforce; required.
 \#     ghcWarnings               - GHC warnings to provide as hints; required.
@@ -368,8 +368,7 @@ instance FromJSON CaseOfWithMaybeConfig where
       <*> withDefault v "additionalMessage" Nothing
 
 data CodeAnalysisConfig = CodeAnalysisConfig {
-  maxLineLength :: ConfigSetting (Maybe Natural)
-  , ghcAnalysisConfig :: GhcAnalysisConfig
+  ghcAnalysisConfig :: GhcAnalysisConfig
   , hlintAnalysisConfig :: HlintAnalysisConfig
   , detectOpportunitiesToUseCaseOfWithMaybe :: CaseOfWithMaybeConfig
   , detectOpportunitiesToSimplifyGuards :: ConfigSetting Status
@@ -383,10 +382,7 @@ instance FromJSON CodeAnalysisConfig where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
     rejectUnknownFields (recordFieldNames @CodeAnalysisConfig) v
     CodeAnalysisConfig
-      <$> ( withDefault v "maxLineLength" Nothing
-              >>= enforceMinValue 40 "maxLineLength must be set to at least 40."
-          )
-      <*> v .: "ghcAnalysisConfig"
+      <$> v .: "ghcAnalysisConfig"
       <*> v .: "hlintAnalysisConfig"
       <*> v .: "detectOpportunitiesToUseCaseOfWithMaybe"
       <*> withoutDefault v "detectOpportunitiesToSimplifyGuards"
@@ -416,6 +412,7 @@ data TaskConfig = TaskConfig {
   , templateConfig :: TemplateConfig
   , runnerConfig :: RunnerConfig
   , languageExtensions :: ConfigSetting [Extension]
+  , maxLineLength :: ConfigSetting (Maybe Natural)
   , codeAnalysisConfig :: CodeAnalysisConfig
   , feedbackConfig :: FeedbackConfig
   }
@@ -432,6 +429,9 @@ instance FromJSON TaskConfig where
       <*> v .:? "templateConfig" .!= fromEmptyObject
       <*> v .: "runnerConfig"
       <*> withDefault v "languageExtensions" [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
+      <*> ( withDefault v "maxLineLength" Nothing
+              >>= enforceMinValue 40 "maxLineLength must be set to at least 40."
+          )
       <*> v .: "codeAnalysisConfig"
       <*> v .:? "feedbackConfig" .!= fromEmptyObject
 
