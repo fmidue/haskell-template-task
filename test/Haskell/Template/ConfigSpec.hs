@@ -22,7 +22,7 @@ import Haskell.Template.Config (
   defaultCode,
   processConfig,
  )
-import Haskell.Template.Helper (defaultConfig, encode)
+import Haskell.Template.Helper (adjustedDefaultConfig, encode)
 import Haskell.Template.Task (check)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
@@ -241,7 +241,7 @@ spec = describe "Task config" $ do
 
 encodeMaybeConfig :: String -> String
 encodeMaybeConfig maybeFields =
-  encode (withoutCodeAnalysis defaultConfig)
+  encode (withoutCodeAnalysis adjustedDefaultConfig)
     $ Just
     $ unlines
       [ "codeAnalysisConfig:"

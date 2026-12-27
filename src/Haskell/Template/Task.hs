@@ -215,7 +215,9 @@ check reject inform path i = do
   unless (null (value hlintErrors `intersect` value hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
-  let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` value languageExtensions
+  let
+    exts = value languageExtensions
+    usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
   unless (null usedForbiddenExtensions)
     $ reject
     $ text
@@ -225,10 +227,10 @@ check reject inform path i = do
 
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
-  templateAst <- parse reject (value languageExtensions) s
+  templateAst <- parse reject exts s
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
-  void $ parseModule (value languageExtensions) `mapM` ms
+  void $ parseModule exts `mapM` ms
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just sampleSolution -> when (value rigorousValidation) $ do
@@ -271,7 +273,7 @@ check reject inform path i = do
               modules
               templateConfig
               stricterCodeAnalysisConfig
-              (value languageExtensions)
+              exts
               content
               path
         )
@@ -844,10 +846,10 @@ verificationPhases reject inform template submissionFile modules templateConfig 
               $ compiler dirname exts modules
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   , -- Reject if GHC warnings configured as errors are triggered by submission.
-    lift $ compileAndCheck rejectWithHint (value $ ghcErrors $ ghcAnalysisConfig codeAnalysisConfig)
+    lift $ compileAndCheck rejectWithHint (value $ ghcErrors $ ghcConfig)
   , do
       -- Reject if HLint warnings configured as errors are triggered by submission.
-      lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors $ hlintConfig)
 
       -- Reject if checks on maybe values encounter a hit and were configured to reject.
       when (maybeDetectionStatus == Reject) $
@@ -862,10 +864,10 @@ verificationPhases reject inform template submissionFile modules templateConfig 
       checkResult reject result reject Nothing $ handleCounts reject
   , do
       -- Displays GHC warnings configured as non-errors triggered by submission.
-      lift $ compileAndCheck inform (value $ ghcWarnings $ ghcAnalysisConfig codeAnalysisConfig)
+      lift $ compileAndCheck inform (value $ ghcWarnings $ ghcConfig)
 
       -- Displays HLint suggestions configured as non-errors triggered by submission.
-      lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions $ hlintAnalysisConfig codeAnalysisConfig)
+      lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions $ hlintConfig)
 
       -- Display suggestions involving checks on maybe values if configured as hints.
       when (maybeDetectionStatus == Hint) $
@@ -882,13 +884,20 @@ verificationPhases reject inform template submissionFile modules templateConfig 
 
     noTest = delete "Test" modules
 
-    ghcLimit' = value $ ghcLimit $ ghcAnalysisConfig codeAnalysisConfig
-    compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit' exts
+    ghcConfig = ghcAnalysisConfig codeAnalysisConfig
+    compileAndCheck info =
+      compileWithArgsAndCheck dirname reject info noTest (value $ ghcLimit ghcConfig) exts
 
-    hlintLimit = value $ hlintSuggestionsLimit $ hlintAnalysisConfig codeAnalysisConfig
-    hlintGroups' = value $ hlintGroups $ hlintAnalysisConfig codeAnalysisConfig
-    hlintRules' = value $ hlintRules $ hlintAnalysisConfig codeAnalysisConfig
-    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups' hlintRules'
+    hlintConfig = hlintAnalysisConfig codeAnalysisConfig
+    hlintLimit = value $ hlintSuggestionsLimit $ hlintConfig
+    hlintFeedback info =
+      getHlintFeedback
+        info
+        dirname
+        submissionFile
+        exts
+        (value $ hlintGroups hlintConfig)
+        (value $ hlintRules hlintConfig)
 
     rejectWithHint = rejectWithMessage reject rejectHint
 

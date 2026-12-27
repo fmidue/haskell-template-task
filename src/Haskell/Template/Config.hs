@@ -507,12 +507,12 @@ splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
 -- should become obsolete soon
 unsafeTemplateSegment :: String -> String
 unsafeTemplateSegment task = either id id $ do
-  let (extensions, modules) =
+  let (exts, modules) =
         maybe
           ([EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables], [])
           (first $ value . languageExtensions)
           (splitConfigAndModules (const Nothing) task)
-  snd . fst <$> nameModules Left extensions modules
+  snd . fst <$> nameModules Left exts modules
 
 nameModules
   :: Monad m
@@ -546,11 +546,11 @@ processConfig
   -- ^ raw configuration
   -> m (TaskConfig, (String, String), [(String, String)])
 processConfig reject inform rawConfig = do
-  (config, modules) <- splitConfigAndModules reject rawConfig
-  inform $ string $ "Effective configuration (including injected defaults):\n" ++ show config
-  let exts = value $ languageExtensions config
+  (completedConfig, modules) <- splitConfigAndModules reject rawConfig
+  inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
+  let exts = value $ languageExtensions completedConfig
   ((m, s), ms) <- nameModules (reject . string) exts modules
-  return (config, (m, s), ms)
+  return (completedConfig, (m, s), ms)
 
 {- |
 Extract the sample solution if 'provideSampleSolution' is enabled

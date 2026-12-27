@@ -30,7 +30,7 @@ import Haskell.Template.Config (
   TaskConfig (..),
   defaultCode,
  )
-import Haskell.Template.Helper (defaultConfig, encodeConfig)
+import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig)
 import qualified Language.Haskell.Exts as E
 import System.Directory (
   getTemporaryDirectory,
@@ -47,15 +47,15 @@ instance Exception CustomException
 
 baseConfig :: TaskConfig
 baseConfig =
-  defaultConfig {
+  adjustedDefaultConfig {
     codeAnalysisConfig =
-      (codeAnalysisConfig defaultConfig) {
+      (codeAnalysisConfig adjustedDefaultConfig) {
         detectOpportunitiesToUseCaseOfWithMaybe =
           CaseOfWithMaybeConfig (ConfigSetting False Hint) (ConfigSetting False True) (ConfigSetting False Nothing)
         , detectOpportunitiesToSimplifyGuards = ConfigSetting False Hint
         }
     , feedbackConfig =
-        (feedbackConfig defaultConfig) {
+        (feedbackConfig adjustedDefaultConfig) {
           provideSampleSolution = ConfigSetting False True
           }
     , rigorousValidation = ConfigSetting False True
