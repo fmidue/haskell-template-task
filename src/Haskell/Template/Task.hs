@@ -816,126 +816,116 @@ verificationPhases
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-verificationPhases
-  reject
-  inform
-  template
-  submissionFile
-  modules
-  templateConfig
-  codeAnalysisConfig
-  exts
-  submission
-  dirname =
-    [ do
-        -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
-        ast <- lift (parse reject exts submission)
+verificationPhases reject inform template submissionFile modules templateConfig caConfig exts submission dirname =
+  [ do
+      -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
+      ast <- lift (parse reject exts submission)
 
-        put (ast, Nothing)
-    , -- Reject on task template violations according to settings (modifying, adding, deleting).
-      gets fst >>= (lift . matchTemplate reject templateConfig 2 exts template submission)
-    , lift $
-        do
-          -- Reject if submission does not compile with provided hidden modules,
-          -- but without Test module.
-          compilation <-
-            liftIO $
-              unsafeRunInterpreterWithArgs
-                -- disable default warnings (bleed into error report if code doesn't compile)
-                ["-w"]
-                (compiler dirname exts noTest)
-          checkResult reject compilation reject Nothing $ const $ return ()
+      put (ast, Nothing)
+  , -- Reject on task template violations according to settings (modifying, adding, deleting).
+    gets fst >>= (lift . matchTemplate reject templateConfig 2 exts template submission)
+  , lift $
+      do
+        -- Reject if submission does not compile with provided hidden modules,
+        -- but without Test module.
+        compilation <-
+          liftIO $
+            unsafeRunInterpreterWithArgs
+              -- disable default warnings (bleed into error report if code doesn't compile)
+              ["-w"]
+              (compiler dirname exts noTest)
+        checkResult reject compilation reject Nothing $ const $ return ()
 
-          -- Reject if submission does not compile with provided hidden modules.
-          -- This only runs when allowModifying is set to True in the config
-          -- and displays a custom message telling students not to change type signatures.
-          when (value (allowModifying templateConfig)) $ do
-            compilationWithTests <-
-              liftIO
-                $ runInterpreter
-                $ compiler dirname exts modules
-            checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
-    , -- Reject if GHC warnings configured as errors are triggered by submission.
-      lift $ compileAndCheck rejectWithHint (value $ ghcErrors ghcConfig)
-    , do
-        -- Reject if HLint warnings configured as errors are triggered by submission.
-        lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors hlintConfig)
+        -- Reject if submission does not compile with provided hidden modules.
+        -- This only runs when allowModifying is set to True in the config
+        -- and displays a custom message telling students not to change type signatures.
+        when (value (allowModifying templateConfig)) $ do
+          compilationWithTests <-
+            liftIO
+              $ runInterpreter
+              $ compiler dirname exts modules
+          checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
+  , -- Reject if GHC warnings configured as errors are triggered by submission.
+    lift $ compileAndCheck rejectWithHint (value $ ghcErrors ghcConfig)
+  , do
+      -- Reject if HLint warnings configured as errors are triggered by submission.
+      lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors hlintConfig)
 
-        -- Reject if checks on maybe values encounter a hit and were configured to reject.
-        when (maybeDetectionStatus == Reject) $
-          getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
+      -- Reject if checks on maybe values encounter a hit and were configured to reject.
+      when (maybeDetectionStatus == Reject) $
+        getAnnotatedAST >>= (lift . void . getMaybeFeedback rejectWithHint maybeDetectionConfig)
 
-        -- Reject if checks on guards return findings.
-        when (guardDetectionStatus == Reject) $
-          getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
-    , lift $ do
-        -- Reject if test suite fails for submission.
-        result <- liftIO $ runInterpreter (interpreter dirname exts modules)
-        checkResult reject result reject Nothing $ handleCounts reject
-    , do
-        -- Displays GHC warnings configured as non-errors triggered by submission.
-        lift $ compileAndCheck inform (value $ ghcWarnings ghcConfig)
+      -- Reject if checks on guards return findings.
+      when (guardDetectionStatus == Reject) $
+        getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
+  , lift $ do
+      -- Reject if test suite fails for submission.
+      result <- liftIO $ runInterpreter (interpreter dirname exts modules)
+      checkResult reject result reject Nothing $ handleCounts reject
+  , do
+      -- Displays GHC warnings configured as non-errors triggered by submission.
+      lift $ compileAndCheck inform (value $ ghcWarnings ghcConfig)
 
-        -- Displays HLint suggestions configured as non-errors triggered by submission.
-        lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions hlintConfig)
+      -- Displays HLint suggestions configured as non-errors triggered by submission.
+      lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions hlintConfig)
 
-        -- Display suggestions involving checks on maybe values if configured as hints.
-        when (maybeDetectionStatus == Hint) $
-          getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
+      -- Display suggestions involving checks on maybe values if configured as hints.
+      when (maybeDetectionStatus == Hint) $
+        getAnnotatedAST >>= (lift . void . getMaybeFeedback inform maybeDetectionConfig)
 
-        -- Display findings from guard checks.
-        when (guardDetectionStatus == Hint) $
-          getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
-    ]
-    where
-      maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig
-      maybeDetectionStatus = value $ status maybeDetectionConfig
-      guardDetectionStatus = value $ detectOpportunitiesToSimplifyGuards codeAnalysisConfig
+      -- Display findings from guard checks.
+      when (guardDetectionStatus == Hint) $
+        getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
+  ]
+  where
+    maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe caConfig
+    maybeDetectionStatus = value $ status maybeDetectionConfig
+    guardDetectionStatus = value $ detectOpportunitiesToSimplifyGuards caConfig
 
-      noTest = delete "Test" modules
+    noTest = delete "Test" modules
 
-      ghcConfig = ghcAnalysisConfig codeAnalysisConfig
-      compileAndCheck info =
-        compileWithArgsAndCheck dirname reject info noTest (value $ ghcLimit ghcConfig) exts
+    ghcConfig = ghcAnalysisConfig caConfig
+    compileAndCheck info =
+      compileWithArgsAndCheck dirname reject info noTest (value $ ghcLimit ghcConfig) exts
 
-      hlintConfig = hlintAnalysisConfig codeAnalysisConfig
-      hlintLimit = value $ hlintSuggestionsLimit hlintConfig
-      hlintFeedback info =
-        getHlintFeedback
-          info
-          dirname
-          submissionFile
-          exts
-          (value $ hlintGroups hlintConfig)
-          (value $ hlintRules hlintConfig)
+    hlintConfig = hlintAnalysisConfig caConfig
+    hlintLimit = value $ hlintSuggestionsLimit hlintConfig
+    hlintFeedback info =
+      getHlintFeedback
+        info
+        dirname
+        submissionFile
+        exts
+        (value $ hlintGroups hlintConfig)
+        (value $ hlintRules hlintConfig)
 
-      rejectWithHint = rejectWithMessage reject rejectHint
+    rejectWithHint = rejectWithMessage reject rejectHint
 
-      signatureError =
-        const
-          $ rejectWithHint
-          $ string
-            [SI.iii|
+    signatureError =
+      const
+        $ rejectWithHint
+        $ string
+          [SI.iii|
       Your code is not compatible with the test suite.
       Please do adhere to type requirements expressed in the given code template.
       |]
 
-      getAnnotatedAST = do
-        (ast, mAnnotatedAST) <- get
-        case mAnnotatedAST of
-          Just annotatedAST -> return annotatedAST
-          Nothing ->
-            case ast of
-              E.Module l mHead pragmas imports decls -> do
-                let
-                  newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) : pragmas
-                  ast' = E.Module l mHead newPragmas imports decls
+    getAnnotatedAST = do
+      (ast, mAnnotatedAST) <- get
+      case mAnnotatedAST of
+        Just annotatedAST -> return annotatedAST
+        Nothing ->
+          case ast of
+            E.Module l mHead pragmas imports decls -> do
+              let
+                newPragmas = E.LanguagePragma l (map (E.Ident l . E.prettyExtension) exts) : pragmas
+                ast' = E.Module l mHead newPragmas imports decls
 
-                baseEnv <- liftIO loadBase
-                let annotatedAST = annotate baseEnv ast'
-                put (ast, Just annotatedAST)
-                return annotatedAST
-              _ -> error "unexpected module type at verificationPhases"
+              baseEnv <- liftIO loadBase
+              let annotatedAST = annotate baseEnv ast'
+              put (ast, Just annotatedAST)
+              return annotatedAST
+            _ -> error "unexpected module type at verificationPhases"
 
 checkLineLength :: Applicative m => (forall a. Doc -> m a) -> String -> Natural -> m ()
 checkLineLength reject code maxLength = case hasLonger of
