@@ -376,7 +376,7 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
             reject
             (inform $ string message)
             exts
-            (replace "SampleSolution" taskName sampleSolution) -- TODO: This should already be applied in the instance
+            sampleSolution
             submissionAST
 
 rejectHint :: Doc

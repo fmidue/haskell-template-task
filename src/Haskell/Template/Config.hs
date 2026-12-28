@@ -561,7 +561,7 @@ maybeSampleSolution TaskInstance {..} = do
           }
         ) = taskConfig
   guard $ value provideSampleSolution && not (value disableSemantics)
-  pure $ string $ replace "SampleSolution" taskName sampleSolution
+  pure $ string sampleSolution
 
 {- |
 Extract the value of the `addCodeWorldEditButton` option.
@@ -595,7 +595,7 @@ toInstance configString =
     , otherModules
     , taskName
     , template
-    , sampleSolution -- TODO: Replace name to actual task name
+    , sampleSolution = replace "SampleSolution" taskName sampleSolution
     }
   where
     (taskConfig, (taskName, template), otherModules) =
