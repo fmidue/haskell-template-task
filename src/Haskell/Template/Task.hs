@@ -817,8 +817,10 @@ verificationPhases
 verificationPhases reject inform template submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
   [ -- Parsing: Reject if the submission does not parse; otherwise commit the abstract syntax tree.
     put . (,Nothing) =<< lift (parse reject exts submission)
+
   , -- TemplateMatch: Reject on task template violations according to settings (modifying, adding, deleting).
     gets fst >>= (lift . matchTemplate reject templateConfig 2 exts template submission)
+
   , lift $ -- Compilation:
       do
         -- Reject if submission does not compile with provided hidden modules,
@@ -840,8 +842,10 @@ verificationPhases reject inform template submissionFile modules templateConfig 
               $ runInterpreter
               $ compiler dirname exts modules
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
+
   , -- GhcErrors: Reject if GHC warnings configured as errors are triggered by submission.
     lift $ compileAndCheck rejectWithHint (value $ ghcErrors ghcConfig)
+
   , do
       -- LinterErrors:
 
@@ -855,10 +859,12 @@ verificationPhases reject inform template submissionFile modules templateConfig 
       -- Reject if checks on guards return findings.
       when (guardDetectionStatus == Reject) $
         getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
+
   , lift $ do
       -- TestSuite: Reject if test suite fails for submission.
       result <- liftIO $ runInterpreter (interpreter dirname exts modules)
       checkResult reject result reject Nothing $ handleCounts reject
+
   , do
       -- GhcWarnings and LinterSuggestions:
 
