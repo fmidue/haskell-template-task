@@ -29,6 +29,7 @@ import Haskell.Template.Config (
   Status (..),
   TaskConfig (..),
   defaultCode,
+  toInstance,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig)
 import qualified Language.Haskell.Exts as E
@@ -319,7 +320,7 @@ gradeIOWithRes task submission = do
         (throwM . CustomException)
         (tell . show)
         dir
-        task
+        (toInstance task)
         submission
 
 hlintIO

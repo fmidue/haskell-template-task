@@ -20,6 +20,7 @@ import Haskell.Template.Config (
   TaskConfig (..),
   defaultCode,
   processConfig,
+  toInstance,
  )
 import Haskell.Template.Task (
   grade,
@@ -42,7 +43,18 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
 
   let updateInform doc = modifyIORef ref (\is -> is . (show doc :))
 
-  result <- try (grade id id (fail . show) updateInform dir configString submission) :: IO (Either IOException Bool)
+  result <-
+    try
+      ( grade
+          id
+          id
+          (fail . show)
+          updateInform
+          dir
+          (toInstance configString)
+          submission
+      )
+      :: IO (Either IOException Bool)
 
   infos <- readIORef ref
 
