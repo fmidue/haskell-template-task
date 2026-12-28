@@ -2,6 +2,7 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE Rank2Types #-}
@@ -29,6 +30,7 @@ module Haskell.Template.Config (
   FeedbackConfig (..),
   TemplateConfig (..),
   TaskInstance (..),
+  toInstance,
 ) where
 
 import Control.Monad (guard, unless)
@@ -584,3 +586,19 @@ Also returns `False` in case the config cannot be read.
 -}
 getCodeWorldPartialRenderButtonOption :: TaskInstance -> Bool
 getCodeWorldPartialRenderButtonOption = value . addCodeWorldPartialRenderButton . runnerConfig . taskConfig
+
+-- | Turns a valid config into an instance
+toInstance :: String -> TaskInstance
+toInstance configString =
+  TaskInstance {
+    taskConfig
+    , otherModules
+    , taskName
+    , template
+    , sampleSolution -- TODO: Replace name to actual task name
+    }
+  where
+    (taskConfig, (taskName, template), otherModules) =
+      fromJust (processConfig (fail . show) (const $ pure ()) configString)
+
+    sampleSolution = fromJust $ lookup "SampleSolution" otherModules
