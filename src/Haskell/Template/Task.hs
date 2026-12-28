@@ -342,7 +342,6 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       (const $ pure ())
       task
   withSyntax $ mapM_ (checkLineLength reject submission) $ value maxLineLength
-  let extensions = value languageExtensions
   (modules, submissionFile) <-
     if value (syntaxCutoff feedbackConfig) < Compilation
       && value (disableSemantics feedbackConfig)
@@ -350,6 +349,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
       else writeModules (moduleName', submission) others dirname
+  let exts = value languageExtensions
   let (syntax, semantics) =
         splitAt (fromEnum $ value $ syntaxCutoff feedbackConfig) $
           verificationPhases
@@ -360,7 +360,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
             modules
             templateConfig
             codeAnalysisConfig
-            extensions
+            exts
             submission
             dirname
   astState <- withSyntax $ execStateT (sequence_ syntax) undefined
@@ -379,7 +379,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
           catchSampleSolutionClone
             reject
             (inform $ string message)
-            extensions
+            exts
             (replace "SampleSolution" moduleName' sampleSolution)
             submissionAST
 
@@ -406,7 +406,7 @@ getHlintFeedback
 getHlintFeedback documentInfo dir file exts groups rules limit hints = case hints of
   [] -> return []
   _ -> do
-    liftIO $ strictWriteFile additional $ makeHlintConfig rules
+    liftIO $ strictWriteFile additional $ unlines ["- " ++ r | r <- rules]
     feedbackIdeas <-
       liftIO
         $ hlint
@@ -486,9 +486,6 @@ editFeedback xs = case elemIndex ':' xs of
     let (path, position) = splitAt index xs
     in takeWhileEnd (/= pathSeparator) path ++ position ++ "\n"
   Nothing -> xs ++ "\n"
-
-makeHlintConfig :: [String] -> String
-makeHlintConfig rules = unlines ["- " ++ r | r <- rules]
 
 compileWithArgsAndCheck
   :: MonadIO m
@@ -816,15 +813,12 @@ verificationPhases
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-verificationPhases reject inform template submissionFile modules templateConfig caConfig exts submission dirname =
-  [ do
-      -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
-      ast <- lift (parse reject exts submission)
-
-      put (ast, Nothing)
-  , -- Reject on task template violations according to settings (modifying, adding, deleting).
+verificationPhases reject inform template submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
+  [ -- Parsing: Reject if the submission does not parse; otherwise commit the abstract syntax tree.
+    put . (,Nothing) =<< lift (parse reject exts submission)
+  , -- TemplateMatch: Reject on task template violations according to settings (modifying, adding, deleting).
     gets fst >>= (lift . matchTemplate reject templateConfig 2 exts template submission)
-  , lift $
+  , lift $ -- Compilation:
       do
         -- Reject if submission does not compile with provided hidden modules,
         -- but without Test module.
@@ -845,9 +839,9 @@ verificationPhases reject inform template submissionFile modules templateConfig 
               $ runInterpreter
               $ compiler dirname exts modules
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
-  , -- Reject if GHC warnings configured as errors are triggered by submission.
+  , -- GhcErrors: Reject if GHC warnings configured as errors are triggered by submission.
     lift $ compileAndCheck rejectWithHint (value $ ghcErrors ghcConfig)
-  , do
+  , do -- LinterErrors:
       -- Reject if HLint warnings configured as errors are triggered by submission.
       lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors hlintConfig)
 
@@ -859,10 +853,10 @@ verificationPhases reject inform template submissionFile modules templateConfig 
       when (guardDetectionStatus == Reject) $
         getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
   , lift $ do
-      -- Reject if test suite fails for submission.
+      -- TestSuite: Reject if test suite fails for submission.
       result <- liftIO $ runInterpreter (interpreter dirname exts modules)
       checkResult reject result reject Nothing $ handleCounts reject
-  , do
+  , do -- GhcWarnings and LinterSuggestions:
       -- Displays GHC warnings configured as non-errors triggered by submission.
       lift $ compileAndCheck inform (value $ ghcWarnings ghcConfig)
 
@@ -878,17 +872,17 @@ verificationPhases reject inform template submissionFile modules templateConfig 
         getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
   ]
   where
-    maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe caConfig
+    maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig
     maybeDetectionStatus = value $ status maybeDetectionConfig
-    guardDetectionStatus = value $ detectOpportunitiesToSimplifyGuards caConfig
+    guardDetectionStatus = value $ detectOpportunitiesToSimplifyGuards codeAnalysisConfig
 
     noTest = delete "Test" modules
 
-    ghcConfig = ghcAnalysisConfig caConfig
+    ghcConfig = ghcAnalysisConfig codeAnalysisConfig
     compileAndCheck info =
       compileWithArgsAndCheck dirname reject info noTest (value $ ghcLimit ghcConfig) exts
 
-    hlintConfig = hlintAnalysisConfig caConfig
+    hlintConfig = hlintAnalysisConfig codeAnalysisConfig
     hlintLimit = value $ hlintSuggestionsLimit hlintConfig
     hlintFeedback info =
       getHlintFeedback
