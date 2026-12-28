@@ -4,6 +4,7 @@
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE TupleSections #-}
 
 module Haskell.Template.Task (
   check,
@@ -841,7 +842,9 @@ verificationPhases reject inform template submissionFile modules templateConfig 
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
   , -- GhcErrors: Reject if GHC warnings configured as errors are triggered by submission.
     lift $ compileAndCheck rejectWithHint (value $ ghcErrors ghcConfig)
-  , do -- LinterErrors:
+  , do
+      -- LinterErrors:
+
       -- Reject if HLint warnings configured as errors are triggered by submission.
       lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors hlintConfig)
 
@@ -856,7 +859,9 @@ verificationPhases reject inform template submissionFile modules templateConfig 
       -- TestSuite: Reject if test suite fails for submission.
       result <- liftIO $ runInterpreter (interpreter dirname exts modules)
       checkResult reject result reject Nothing $ handleCounts reject
-  , do -- GhcWarnings and LinterSuggestions:
+  , do
+      -- GhcWarnings and LinterSuggestions:
+
       -- Displays GHC warnings configured as non-errors triggered by submission.
       lift $ compileAndCheck inform (value $ ghcWarnings ghcConfig)
 
