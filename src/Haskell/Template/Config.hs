@@ -42,7 +42,7 @@ import Data.Aeson (
   withObject,
   (.!=),
   (.:),
-  (.:?),
+  (.:!),
  )
 import Data.Aeson.Key (Key, toString)
 import qualified Data.Aeson.KeyMap as KM (keys)
@@ -426,21 +426,21 @@ instance FromJSON TaskConfig where
     rejectUnknownFields (recordFieldNames @TaskConfig) v
     TaskConfig
       <$> withoutDefault v "rigorousValidation"
-      <*> v .:? "templateConfig" .!= fromEmptyObject
+      <*> v .:! "templateConfig" .!= fromEmptyObject
       <*> v .: "runnerConfig"
       <*> withDefault v "languageExtensions" [EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables]
       <*> ( withDefault v "maxLineLength" Nothing
               >>= enforceMinValue 40 "maxLineLength must be set to at least 40."
           )
       <*> v .: "codeAnalysisConfig"
-      <*> v .:? "feedbackConfig" .!= fromEmptyObject
+      <*> v .:! "feedbackConfig" .!= fromEmptyObject
 
 fromEmptyObject :: FromJSON a => a
 fromEmptyObject = fromJust (parseMaybe parseJSON emptyObject)
 
 withDefault :: FromJSON a => Object -> Key -> a -> Parser (ConfigSetting a)
 withDefault obj key defaultValue =
-  maybe (ConfigSetting True defaultValue) (ConfigSetting False) <$> (obj .:? key)
+  maybe (ConfigSetting True defaultValue) (ConfigSetting False) <$> (obj .:! key)
 
 withoutDefault :: FromJSON a => Object -> Key -> Parser (ConfigSetting a)
 withoutDefault obj key = ConfigSetting False <$> (obj .: key)

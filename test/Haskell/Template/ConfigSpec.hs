@@ -132,6 +132,28 @@ spec = describe "Task config" $ do
       explicit `shouldSatisfy` \case
         Object fields -> KM.lookup additionalMessageKey fields == Just Null
         _ -> False
+    it "preserves explicit null and omits missing optional settings" $ do
+      let explicitNullConfig =
+            encodeMaybeConfig
+              [SI.i|    status: Hint
+    additionalMessage: null
+|]
+
+      (configWithNull, _, _) <- processConfig (fail . show) (const $ pure ()) explicitNullConfig
+      let encodedWithNull = toJSON configWithNull
+      additionalMessageFromJSON encodedWithNull `shouldBe` Just Null
+      (toJSON <$> (parseEither parseJSON encodedWithNull :: Either String TaskConfig))
+        `shouldBe` Right encodedWithNull
+
+      (configWithoutSetting, _, _) <-
+        processConfig
+          (fail . show)
+          (const $ pure ())
+          (encodeMaybeConfig "    status: Hint\n")
+      let encodedWithoutSetting = toJSON configWithoutSetting
+      additionalMessageFromJSON encodedWithoutSetting `shouldBe` Nothing
+      (toJSON <$> (parseEither parseJSON encodedWithoutSetting :: Either String TaskConfig))
+        `shouldBe` Right encodedWithoutSetting
     it "should provide a complete config whose sample solution passes grading without any findings" $ do
       result <- evaluateCheck defaultCode
 
@@ -260,3 +282,12 @@ encodeMaybeConfig maybeFields =
       Object fields ->
         Object $ delete (fromString "codeAnalysisConfig") fields
       _ -> error "TaskConfig must encode as an object"
+
+additionalMessageFromJSON :: Value -> Maybe Value
+additionalMessageFromJSON = \case
+  Object fields -> do
+    Object codeAnalysis <- KM.lookup (fromString "codeAnalysisConfig") fields
+    Object maybeConfig <-
+      KM.lookup (fromString "detectOpportunitiesToUseCaseOfWithMaybe") codeAnalysis
+    KM.lookup (fromString "additionalMessage") maybeConfig
+  _ -> Nothing
