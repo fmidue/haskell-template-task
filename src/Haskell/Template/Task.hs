@@ -4,6 +4,7 @@
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE TupleSections #-}
 
 module Haskell.Template.Task (
   check,
@@ -32,11 +33,9 @@ import Haskell.Template.Match (
 import qualified Haskell.Template.Match as Match (test)
 
 import Control.Monad (forM, unless, void, when)
-import Control.Monad.Extra ((&&^))
 import Control.Monad.IO.Class (MonadIO)
 import Control.Monad.State.Strict (StateT (..), evalStateT, execStateT, get, gets, put)
 import Control.Monad.Trans.Class (MonadTrans (..))
-import Data.Functor.Identity (Identity (..))
 import Data.Generics (everything, mkQ)
 import Data.List (
   delete,
@@ -58,12 +57,16 @@ import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Text.Lazy (pack)
 import Data.Traversable (for)
 import Haskell.Template.Config (
-  CaseOfWithMaybeConfig,
-  FCaseOfWithMaybeConfig (..),
-  FSolutionConfig (..),
+  CaseOfWithMaybeConfig (..),
+  CodeAnalysisConfig (..),
+  ConfigSetting (..),
+  FeedbackConfig (..),
   FeedbackPhase (..),
-  SolutionConfig,
+  GhcAnalysisConfig (..),
+  HlintAnalysisConfig (..),
   Status (..),
+  TaskConfig (..),
+  TemplateConfig (..),
   processConfig,
  )
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
@@ -79,7 +82,6 @@ import Language.Haskell.Interpreter (
   as,
   installedModulesInScope,
   interpret,
-  languageExtensions,
   liftIO,
   loadModules,
   reset,
@@ -88,6 +90,7 @@ import Language.Haskell.Interpreter (
   set,
   setImports,
  )
+import qualified Language.Haskell.Interpreter as HI (languageExtensions)
 import Language.Haskell.Interpreter.Unsafe (
   unsafeRunInterpreterWithArgs,
  )
@@ -181,29 +184,41 @@ check
   -> m ()
 check reject inform path i = do
   checkUnsafe reject i
-  (SolutionConfig {..}, (m, s), ms) <- processConfig reject inform i
+  ( TaskConfig {
+      maxLineLength
+      , codeAnalysisConfig =
+        CodeAnalysisConfig {
+          ghcAnalysisConfig = GhcAnalysisConfig {..}
+          , hlintAnalysisConfig = HlintAnalysisConfig {..}
+          , ..
+          }
+      , ..
+      }
+    , (m, s)
+    , ms
+    ) <-
+    processConfig reject inform i
 
-  let maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
-  case runIdentity $ status maybeDetectionConfig of
+  case value $ status detectOpportunitiesToUseCaseOfWithMaybe of
     Ignore
-      | runIdentity $ offerReplacement maybeDetectionConfig ->
+      | value (offerReplacement detectOpportunitiesToUseCaseOfWithMaybe) ->
           reject $
             "Cannot set 'offerReplacement' to true when 'status' is 'Ignore'"
               <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
-      | isJust (runIdentity $ additionalMessage maybeDetectionConfig) ->
+      | isJust $ value $ additionalMessage detectOpportunitiesToUseCaseOfWithMaybe ->
           reject $
             "Cannot set an 'additionalMessage' when 'status' is 'Ignore'"
               <> " at 'detectOpportunitiesToUseCaseOfWithMaybe'."
     _ -> pure ()
 
-  unless (null (runIdentity configGhcErrors `intersect` runIdentity configGhcWarnings)) $
+  unless (null (value ghcErrors `intersect` value ghcWarnings)) $
     reject "You may not specify a GHC warning as an error at the same time"
 
-  unless (null (runIdentity configHlintErrors `intersect` runIdentity configHlintSuggestions)) $
+  unless (null (value hlintErrors `intersect` value hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
   let
-    exts = runIdentity configLanguageExtensions
+    exts = value languageExtensions
     usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
   unless (null usedForbiddenExtensions)
     $ reject
@@ -216,49 +231,53 @@ check reject inform path i = do
   inform $ string $ "Parsing template module " <> m
   templateAst <- parse reject exts s
   rejectForbiddenPragmas reject templateAst
-  mapM_ (checkLineLength reject s . subtract 1) $ runIdentity maxLineLength
+  mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
   void $ parseModule exts `mapM` ms
   case lookup "SampleSolution" ms of
     Nothing -> reject "It is mandatory to provide a sample solution."
-    Just sampleSolution -> when (runIdentity rigorousValidation) $ do
-      let stricterConfig =
-            SolutionConfig {
-              allowAdding
-              , allowModifying
-              , allowRemoving
-              , addCodeWorldEditButton
-              , addRunButton
-              , addCodeWorldPartialRenderButton
-              , configGhcLimit = Identity Nothing
-              , configGhcErrors = configGhcWarnings <> configGhcErrors
-              , configGhcWarnings = Identity []
-              , configHlintSuggestionsLimit = Identity Nothing
-              , configHlintErrors = configHlintSuggestions <> configHlintErrors
-              , configHlintGroups
-              , configHlintRules
-              , configHlintSuggestions = Identity []
-              , configLanguageExtensions
+    Just sampleSolution -> when (value rigorousValidation) $ do
+      let stricterCodeAnalysisConfig =
+            CodeAnalysisConfig {
+              ghcAnalysisConfig =
+                GhcAnalysisConfig {
+                  ghcLimit = ConfigSetting undefined Nothing
+                  , ghcErrors = ConfigSetting undefined $ value ghcWarnings <> value ghcErrors
+                  , ghcWarnings = ConfigSetting undefined []
+                  }
+              , hlintAnalysisConfig =
+                  HlintAnalysisConfig {
+                    hlintSuggestionsLimit = ConfigSetting undefined Nothing
+                    , hlintErrors = ConfigSetting undefined $ value hlintSuggestions <> value hlintErrors
+                    , hlintGroups
+                    , hlintRules
+                    , hlintSuggestions = ConfigSetting undefined []
+                    }
               , detectOpportunitiesToUseCaseOfWithMaybe =
-                  Identity $
-                    CaseOfWithMaybeConfig {
-                      status = Identity Reject
-                      , offerReplacement = Identity True
-                      , additionalMessage = Identity Nothing
-                      }
-              , detectOpportunitiesToSimplifyGuards = Identity Reject
-              , maxLineLength
-              , provideSampleSolution
-              , messageOnCloningSampleSolution
-              , disableSemantics
-              , rigorousValidation
-              , syntaxCutoff
+                  CaseOfWithMaybeConfig {
+                    status = ConfigSetting undefined Reject
+                    , offerReplacement = ConfigSetting undefined True
+                    , additionalMessage = ConfigSetting undefined Nothing
+                    }
+              , detectOpportunitiesToSimplifyGuards = ConfigSetting undefined Reject
               }
       let others = filter ((/= "SampleSolution") . fst) ms
       let content = replace "SampleSolution" m sampleSolution
-      mapM_ (checkLineLength reject content . subtract 3) $ runIdentity maxLineLength
+      mapM_ (checkLineLength reject content . subtract 3) $ value maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
       evalStateT
-        (sequence_ $ testPhases reject inform s solutionFile modules stricterConfig content path)
+        ( sequence_ $
+            verificationPhases
+              reject
+              inform
+              s
+              solutionFile
+              modules
+              templateConfig
+              stricterCodeAnalysisConfig
+              exts
+              content
+              path
+        )
         undefined
   where
     parseModule exts (m, s) = do
@@ -318,24 +337,36 @@ grade
   -- ^ whether the conditions outlined in the description apply or not
 grade withSyntax withSemantics reject inform dirname task submission = do
   withSyntax $ checkUnsafe reject submission
-  (config@SolutionConfig {..}, (moduleName', template), others) <-
+  (TaskConfig {..}, (moduleName', template), others) <-
     processConfig
       (rejectWithMessage reject $ string informTutorMessage)
       (const $ pure ())
       task
-  withSyntax $ mapM_ (checkLineLength reject submission) $ runIdentity maxLineLength
+  withSyntax $ mapM_ (checkLineLength reject submission) $ value maxLineLength
   (modules, submissionFile) <-
-    if runIdentity $ fmap (< Compilation) syntaxCutoff &&^ disableSemantics
+    if value (syntaxCutoff feedbackConfig) < Compilation
+      && value (disableSemantics feedbackConfig)
       -- Completely skip file writing if compilation is in semantics phase
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
       else writeModules (moduleName', submission) others dirname
+  let exts = value languageExtensions
   let (syntax, semantics) =
-        splitAt (fromEnum syntaxCutoff) $
-          testPhases reject inform template submissionFile modules config submission dirname
+        splitAt (fromEnum $ value $ syntaxCutoff feedbackConfig) $
+          verificationPhases
+            reject
+            inform
+            template
+            submissionFile
+            modules
+            templateConfig
+            codeAnalysisConfig
+            exts
+            submission
+            dirname
   astState <- withSyntax $ execStateT (sequence_ syntax) undefined
   -- astState could still be undefined here
-  if runIdentity disableSemantics
+  if value (disableSemantics feedbackConfig)
     then pure False
     else do
       submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
@@ -343,13 +374,13 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       -- we don't care about the other state component here
       case (,)
         <$> lookup "SampleSolution" others
-        <*> runIdentity messageOnCloningSampleSolution of
+        <*> value (messageOnCloningSampleSolution feedbackConfig) of
         Nothing -> pure False
         Just (sampleSolution, message) ->
           catchSampleSolutionClone
             reject
             (inform $ string message)
-            (runIdentity configLanguageExtensions)
+            exts
             (replace "SampleSolution" moduleName' sampleSolution)
             submissionAST
 
@@ -376,7 +407,7 @@ getHlintFeedback
 getHlintFeedback documentInfo dir file exts groups rules limit hints = case hints of
   [] -> return []
   _ -> do
-    liftIO $ strictWriteFile additional $ hlintConfig rules
+    liftIO $ strictWriteFile additional $ unlines ["- " ++ r | r <- rules]
     feedbackIdeas <-
       liftIO
         $ hlint
@@ -408,10 +439,10 @@ getMaybeFeedback documentInfo CaseOfWithMaybeConfig {..} ast =
     documentInfo $
       vcat
         [ string "Found:" <$$> indent 2 (text $ pack $ E.prettyPrint foundIf)
-        , if runIdentity offerReplacement
+        , if value offerReplacement
             then string "Perhaps:" <$$> indent 2 (text $ pack $ E.prettyPrint caseReplacement)
             else empty
-        , maybe empty (enclose linebreak linebreak . string) $ runIdentity additionalMessage
+        , maybe empty (enclose linebreak linebreak . string) $ value additionalMessage
         ]
 
 getGuardsFeedback
@@ -457,9 +488,6 @@ editFeedback xs = case elemIndex ':' xs of
     in takeWhileEnd (/= pathSeparator) path ++ position ++ "\n"
   Nothing -> xs ++ "\n"
 
-hlintConfig :: [String] -> String
-hlintConfig rules = unlines ["- " ++ r | r <- rules]
-
 compileWithArgsAndCheck
   :: MonadIO m
   => FilePath
@@ -480,7 +508,7 @@ compileWithArgsAndCheck dirname reject how modules howMany extensions warnings =
 matchTemplate
   :: Monad m
   => (forall a. Doc -> m a)
-  -> SolutionConfig
+  -> TemplateConfig
   -> Int
   -> [E.Extension]
   -> String
@@ -631,7 +659,7 @@ compiler dirname exts modules = do
 
 prepareInterpreter :: MonadInterpreter m => FilePath -> [E.Extension] -> [String] -> m ()
 prepareInterpreter dirname exts modules = do
-  set [languageExtensions := map (readExt . E.prettyExtension) exts]
+  set [HI.languageExtensions := map (readExt . E.prettyExtension) exts]
   reset -- Make sure nothing is available
   set [installedModulesInScope := False]
   set [searchPath := [dirname]]
@@ -676,7 +704,7 @@ rejectParse reject' m loc =
 rejectMatch
   :: Applicative m
   => (forall a. Doc -> m a)
-  -> SolutionConfig
+  -> TemplateConfig
   -> Int
   -> String
   -> String
@@ -684,7 +712,7 @@ rejectMatch
   -> m ()
 rejectMatch reject config context i b l = case l of
   SrcSpanInfoPair w sp1 sp2 ->
-    unless (allowedOperation w allowModifying)
+    unless (allowedOperation w (value . allowModifying))
       $ reject
       $ vcat
         [ "Your submission does not fit the template:"
@@ -695,7 +723,7 @@ rejectMatch reject config context i b l = case l of
         , bloc $ highlight_ssi sp2 context b
         ]
   SrcSpanInfo w OnlyTemplate sp ->
-    unless (allowedOperation w allowRemoving)
+    unless (allowedOperation w (value . allowRemoving))
       $ reject
       $ vcat
         [ "Missing within your submission:"
@@ -703,7 +731,7 @@ rejectMatch reject config context i b l = case l of
         , bloc $ highlight_ssi sp context i
         ]
   SrcSpanInfo w OnlySubmission sp ->
-    unless (allowedOperation w allowAdding)
+    unless (allowedOperation w (value . allowAdding))
       $ reject
       $ vcat
         [ "Only within your submission (but not within the template):"
@@ -712,7 +740,7 @@ rejectMatch reject config context i b l = case l of
   where
     allowedOperation what conf =
       what `notElem` preventChangeTo
-        && runIdentity (conf config)
+        && conf config
     preventChangeTo = [CompleteModule, HeadOfModule, ModuleImport, Pragma]
 
 bloc :: [String] -> Doc
@@ -773,26 +801,25 @@ writeModules (moduleName', submission) others dirname = do
 import qualified #{s} (test)
 test = #{s}.test|]
 
-testPhases
+verificationPhases
   :: MonadIO m
   => (forall a. Doc -> m a)
   -> (Doc -> m ())
   -> String
   -> String
   -> [String]
-  -> SolutionConfig
+  -> TemplateConfig
+  -> CodeAnalysisConfig
+  -> [E.Extension]
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-testPhases reject inform template submissionFile modules config@SolutionConfig {..} submission dirname =
-  [ do
-      -- Reject if the submission does not parse; otherwise commit the abstract syntax tree
-      ast <- lift (parse reject exts submission)
-
-      put (ast, Nothing)
-  , -- Reject on task template violations according to settings (modifying, adding, deleting).
-    gets fst >>= (lift . matchTemplate reject config 2 exts template submission)
-  , lift $
+verificationPhases reject inform template submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
+  [ -- Parsing: Reject if the submission does not parse; otherwise commit the abstract syntax tree.
+    put . (,Nothing) =<< lift (parse reject exts submission)
+  , -- TemplateMatch: Reject on task template violations according to settings (modifying, adding, deleting).
+    gets fst >>= (lift . matchTemplate reject templateConfig 2 exts template submission)
+  , lift $ -- Compilation:
       do
         -- Reject if submission does not compile with provided hidden modules,
         -- but without Test module.
@@ -807,17 +834,19 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
         -- Reject if submission does not compile with provided hidden modules.
         -- This only runs when allowModifying is set to True in the config
         -- and displays a custom message telling students not to change type signatures.
-        when (runIdentity allowModifying) $ do
+        when (value (allowModifying templateConfig)) $ do
           compilationWithTests <-
             liftIO
               $ runInterpreter
               $ compiler dirname exts modules
           checkResult reject compilationWithTests signatureError Nothing $ const $ return ()
-  , -- Reject if GHC warnings configured as errors are triggered by submission.
-    lift $ compileAndCheck rejectWithHint (runIdentity configGhcErrors)
+  , -- GhcErrors: Reject if GHC warnings configured as errors are triggered by submission.
+    lift $ compileAndCheck rejectWithHint (value $ ghcErrors ghcConfig)
   , do
+      -- LinterErrors:
+
       -- Reject if HLint warnings configured as errors are triggered by submission.
-      lift $ void $ hlintFeedback rejectWithHint (runIdentity configHlintErrors)
+      lift $ void $ hlintFeedback rejectWithHint Nothing (value $ hlintErrors hlintConfig)
 
       -- Reject if checks on maybe values encounter a hit and were configured to reject.
       when (maybeDetectionStatus == Reject) $
@@ -827,15 +856,17 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
       when (guardDetectionStatus == Reject) $
         getAnnotatedAST >>= (lift . void . getGuardsFeedback reject rejectWithHint)
   , lift $ do
-      -- Reject if test suite fails for submission.
+      -- TestSuite: Reject if test suite fails for submission.
       result <- liftIO $ runInterpreter (interpreter dirname exts modules)
       checkResult reject result reject Nothing $ handleCounts reject
   , do
+      -- GhcWarnings and LinterSuggestions:
+
       -- Displays GHC warnings configured as non-errors triggered by submission.
-      lift $ compileAndCheck inform (runIdentity configGhcWarnings)
+      lift $ compileAndCheck inform (value $ ghcWarnings ghcConfig)
 
       -- Displays HLint suggestions configured as non-errors triggered by submission.
-      lift $ void $ hlintFeedback inform (runIdentity configHlintSuggestions)
+      lift $ void $ hlintFeedback inform hlintLimit (value $ hlintSuggestions hlintConfig)
 
       -- Display suggestions involving checks on maybe values if configured as hints.
       when (maybeDetectionStatus == Hint) $
@@ -846,20 +877,26 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
         getAnnotatedAST >>= (lift . void . getGuardsFeedback reject inform)
   ]
   where
-    maybeDetectionConfig = runIdentity detectOpportunitiesToUseCaseOfWithMaybe
-    maybeDetectionStatus = runIdentity $ status maybeDetectionConfig
-    guardDetectionStatus = runIdentity detectOpportunitiesToSimplifyGuards
+    maybeDetectionConfig = detectOpportunitiesToUseCaseOfWithMaybe codeAnalysisConfig
+    maybeDetectionStatus = value $ status maybeDetectionConfig
+    guardDetectionStatus = value $ detectOpportunitiesToSimplifyGuards codeAnalysisConfig
 
     noTest = delete "Test" modules
-    exts = runIdentity configLanguageExtensions
 
-    ghcLimit = runIdentity configGhcLimit
-    compileAndCheck info = compileWithArgsAndCheck dirname reject info noTest ghcLimit exts
+    ghcConfig = ghcAnalysisConfig codeAnalysisConfig
+    compileAndCheck info =
+      compileWithArgsAndCheck dirname reject info noTest (value $ ghcLimit ghcConfig) exts
 
-    hlintLimit = runIdentity configHlintSuggestionsLimit
-    hlintGroups = runIdentity configHlintGroups
-    hlintRules = runIdentity configHlintRules
-    hlintFeedback info = getHlintFeedback info dirname submissionFile exts hlintGroups hlintRules hlintLimit
+    hlintConfig = hlintAnalysisConfig codeAnalysisConfig
+    hlintLimit = value $ hlintSuggestionsLimit hlintConfig
+    hlintFeedback info =
+      getHlintFeedback
+        info
+        dirname
+        submissionFile
+        exts
+        (value $ hlintGroups hlintConfig)
+        (value $ hlintRules hlintConfig)
 
     rejectWithHint = rejectWithMessage reject rejectHint
 
@@ -887,7 +924,7 @@ testPhases reject inform template submissionFile modules config@SolutionConfig {
               let annotatedAST = annotate baseEnv ast'
               put (ast, Just annotatedAST)
               return annotatedAST
-            _ -> error "unexpected module type at testPhases"
+            _ -> error "unexpected module type at verificationPhases"
 
 checkLineLength :: Applicative m => (forall a. Doc -> m a) -> String -> Natural -> m ()
 checkLineLength reject code maxLength = case hasLonger of

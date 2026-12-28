@@ -3,7 +3,6 @@
 
 module Haskell.Template.TaskSpec where
 
-import qualified Data.ByteString.Char8 as BS (unpack)
 import qualified Data.String.Interpolate as SI (i, __i)
 import qualified Text.PrettyPrint.Leijen.Text as PP
 
@@ -17,22 +16,22 @@ import Control.Monad.Catch (
  )
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Writer (runWriterT, tell)
-import Data.Functor.Identity (Identity (..))
 import Data.List (intercalate, isPrefixOf)
 import Data.List.Extra (split)
-import Data.Maybe (fromJust)
 import Data.Text.Lazy (unpack)
-import Data.Yaml (encode)
 import Haskell.Template.Config (
-  FCaseOfWithMaybeConfig (..),
-  FSolutionConfig (..),
-  SolutionConfig,
+  CaseOfWithMaybeConfig (..),
+  CodeAnalysisConfig (..),
+  ConfigSetting (..),
+  FeedbackConfig (..),
+  GhcAnalysisConfig (..),
+  HlintAnalysisConfig (..),
   Status (..),
+  TaskConfig (..),
   defaultCode,
-  defaultSolutionConfig,
-  toMaybeSolutionConfig,
-  toSolutionConfigOpt,
  )
+import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig)
+import qualified Language.Haskell.Exts as E
 import System.Directory (
   getTemporaryDirectory,
   setCurrentDirectory,
@@ -46,37 +45,50 @@ newtype CustomException = CustomException PP.Doc
 
 instance Exception CustomException
 
-baseConfig :: SolutionConfig
+baseConfig :: TaskConfig
 baseConfig =
-  fromJust $
-    toMaybeSolutionConfig
-      ( defaultSolutionConfig {
-          addRunButton = Just False
-          , configGhcErrors = Just []
-          , configGhcWarnings = Just []
-          , configHlintErrors = Just []
-          , configHlintSuggestions = Just []
-          , detectOpportunitiesToUseCaseOfWithMaybe =
-              Just $
-                CaseOfWithMaybeConfig {
-                  status = Just Hint
-                  , offerReplacement = Just True
-                  , additionalMessage = Just Nothing
-                  }
-          , detectOpportunitiesToSimplifyGuards = Just Hint
-          , provideSampleSolution = Just True
-          , rigorousValidation = Just True
+  adjustedDefaultConfig {
+    codeAnalysisConfig =
+      (codeAnalysisConfig adjustedDefaultConfig) {
+        detectOpportunitiesToUseCaseOfWithMaybe =
+          CaseOfWithMaybeConfig (ConfigSetting False Hint) (ConfigSetting False True) (ConfigSetting False Nothing)
+        , detectOpportunitiesToSimplifyGuards = ConfigSetting False Hint
+        }
+    , feedbackConfig =
+        (feedbackConfig adjustedDefaultConfig) {
+          provideSampleSolution = ConfigSetting False True
           }
-      )
+    , rigorousValidation = ConfigSetting False True
+    }
 
-withHlintSuggestions :: Monad m => FSolutionConfig m -> [String] -> FSolutionConfig m
-withHlintSuggestions config xs = config {configHlintSuggestions = return xs}
+hlintConfigOf :: TaskConfig -> HlintAnalysisConfig
+hlintConfigOf = hlintAnalysisConfig . codeAnalysisConfig
 
-withHlintErrors :: Monad m => FSolutionConfig m -> [String] -> FSolutionConfig m
-withHlintErrors config xs = config {configHlintErrors = return xs}
+baseHlintConfig :: HlintAnalysisConfig
+baseHlintConfig = hlintConfigOf baseConfig
 
-withHlintRules :: Monad m => FSolutionConfig m -> [String] -> FSolutionConfig m
-withHlintRules config xs = config {configHlintRules = return xs}
+baseLanguageExtensions :: [E.Extension]
+baseLanguageExtensions = value $ languageExtensions baseConfig
+
+withHlintSuggestions :: TaskConfig -> [String] -> TaskConfig
+withHlintSuggestions config xs =
+  updateHlintConfig config $ \hlint -> hlint {hlintSuggestions = ConfigSetting False xs}
+
+withHlintErrors :: TaskConfig -> [String] -> TaskConfig
+withHlintErrors config xs =
+  updateHlintConfig config $ \hlint -> hlint {hlintErrors = ConfigSetting False xs}
+
+withHlintRules :: TaskConfig -> [String] -> TaskConfig
+withHlintRules config xs =
+  updateHlintConfig config $ \hlint -> hlint {hlintRules = ConfigSetting undefined xs}
+
+updateHlintConfig
+  :: TaskConfig
+  -> (HlintAnalysisConfig -> HlintAnalysisConfig)
+  -> TaskConfig
+updateHlintConfig config update =
+  let analysis = codeAnalysisConfig config
+  in config {codeAnalysisConfig = analysis {hlintAnalysisConfig = update $ hlintAnalysisConfig analysis}}
 
 baseConfigString :: String
 baseConfigString =
@@ -89,24 +101,27 @@ spec :: Spec
 spec = do
   describe "hlintFeedback" $ do
     it "accepts code without warnings/errors" $
-      hlintIO baseConfig noError errorP configHlintErrors `shouldReturn` []
+      hlintIO baseHlintConfig baseLanguageExtensions noError errorP hlintErrors `shouldReturn` []
     it "returns specified warnings" $
-      hlintIO idSuggestion useId infoP configHlintSuggestions
+      hlintIO (hlintConfigOf idSuggestion) baseLanguageExtensions useId infoP hlintSuggestions
         `shouldReturn` [Right "Warning: Redundant id"]
     it "returns specified errors" $
-      hlintIO idError useId errorP configHlintErrors `shouldReturn` [Left "Warning: Redundant id"]
+      hlintIO (hlintConfigOf idError) baseLanguageExtensions useId errorP hlintErrors
+        `shouldReturn` [Left "Warning: Redundant id"]
     it "returns no errors if specified warnings only" $
-      hlintIO idSuggestion useId errorP configHlintErrors `shouldReturn` []
+      hlintIO (hlintConfigOf idSuggestion) baseLanguageExtensions useId errorP hlintErrors
+        `shouldReturn` []
     it "returns no warnings if specified errors only" $
-      hlintIO idError useId infoP configHlintSuggestions `shouldReturn` []
+      hlintIO (hlintConfigOf idError) baseLanguageExtensions useId infoP hlintSuggestions
+        `shouldReturn` []
     it "returns specified custom warnings" $
-      hlintIO dilatedError useDilated errorP configHlintErrors
+      hlintIO (hlintConfigOf dilatedError) baseLanguageExtensions useDilated errorP hlintErrors
         `shouldReturn` [Left "Warning: Use dilated"]
     it "returns specified custom warnings with name" $
-      hlintIO dilatedNamed useDilated errorP configHlintErrors
+      hlintIO (hlintConfigOf dilatedNamed) baseLanguageExtensions useDilated errorP hlintErrors
         `shouldReturn` [Left "Warning: Do not use scaled"]
     it "allows specifying fixity" $
-      hlintIO dilatedWithFixity useDilated errorP configHlintErrors
+      hlintIO (hlintConfigOf dilatedWithFixity) baseLanguageExtensions useDilated errorP hlintErrors
         `shouldReturn` [Left "Warning: Use dilated"]
   describe "grade" $ do
     it "is running" $
@@ -244,9 +259,20 @@ spec = do
           | withReverse = "" :: String
           | otherwise = "not "
     incompletePattern =
-      baseConfig {
-        configGhcErrors = pure ["incomplete-patterns"]
-        }
+      let
+        analysis = codeAnalysisConfig baseConfig
+        ghc = ghcAnalysisConfig analysis
+      in
+        baseConfig {
+          codeAnalysisConfig =
+            analysis {
+              ghcAnalysisConfig =
+                ghc {
+                  ghcErrors = ConfigSetting False ["incomplete-patterns"]
+                  , ghcWarnings = ConfigSetting False []
+                  }
+              }
+          }
     idSuggestion =
       baseConfig
         `withHlintSuggestions` ["Redundant id"]
@@ -268,15 +294,15 @@ spec = do
         `withHlintErrors` ["Use dilated"]
         `withHlintRules` ["fixity: infixr 0 &", "warn: {lhs: scaled x x, rhs: dilated x}"]
     cloneMessageSetting =
-      baseConfig {
-        messageOnCloningSampleSolution = pure $ Just cloneMessage
-        }
+      let feedback = feedbackConfig baseConfig
+      in baseConfig {
+           feedbackConfig =
+             feedback {messageOnCloningSampleSolution = ConfigSetting False $ Just cloneMessage}
+           }
     cloneMessage = "Clone found"
 
-toCode :: SolutionConfig -> [String] -> String
-toCode config programs = intercalate "\n----\n" $ configText : programs
-  where
-    configText = BS.unpack . encode $ toSolutionConfigOpt config
+toCode :: TaskConfig -> [String] -> String
+toCode config programs = intercalate "\n----\n" $ encodeConfig config : programs
 
 gradeIO :: String -> String -> IO String
 gradeIO task submission = snd <$> gradeIOWithRes task submission
@@ -297,27 +323,29 @@ gradeIOWithRes task submission = do
         submission
 
 hlintIO
-  :: SolutionConfig
+  :: HlintAnalysisConfig
+  -> [E.Extension]
   -> String
   -> (PP.Doc -> IO (Either String String))
-  -> (SolutionConfig -> Identity [String])
+  -> (HlintAnalysisConfig -> ConfigSetting [String])
   -> IO [Either String String]
-hlintIO config@SolutionConfig {..} content display selectHints = do
+hlintIO config extensions content display selectHints = do
   tmp <- liftIO getTemporaryDirectory
   withTempDirectory tmp "Template-test" $ \dir -> do
     setCurrentDirectory dir
     let file = dir </> "Main.hs"
     writeFile file content
+    let HlintAnalysisConfig {..} = config
     feedback <-
       getHlintFeedback
         display
         tmp
         file
-        (runIdentity configLanguageExtensions)
-        (runIdentity configHlintGroups)
-        (runIdentity configHlintRules)
-        (runIdentity configHlintSuggestionsLimit)
-        (runIdentity $ selectHints config)
+        extensions
+        (value hlintGroups)
+        (value hlintRules)
+        (value hlintSuggestionsLimit)
+        (value $ selectHints config)
     return $ (repackStrings +++ repackStrings) <$> feedback
   where
     repackStrings x =
