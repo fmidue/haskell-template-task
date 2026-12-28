@@ -18,16 +18,19 @@ import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Writer (runWriterT, tell)
 import Data.List (intercalate, isPrefixOf)
 import Data.List.Extra (split)
+import Data.Maybe (isJust, isNothing)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
   ConfigSetting (..),
   FeedbackConfig (..),
+  FeedbackPhase (..),
   GhcAnalysisConfig (..),
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
+  TaskInstance (..),
   defaultCode,
   toInstance,
  )
@@ -100,6 +103,41 @@ baseConfigString =
 
 spec :: Spec
 spec = do
+  describe "TaskInstance optional values" $ do
+    it "stores the template AST only when template matching runs" $ do
+      let
+        feedback = feedbackConfig baseConfig
+        withoutTemplateMatch =
+          feedback {
+            syntaxCutoff = ConfigSetting False Parsing
+            , disableSemantics = ConfigSetting False True
+            }
+        withTemplateMatch =
+          withoutTemplateMatch {syntaxCutoff = ConfigSetting False TemplateMatch}
+        withSemantics = withoutTemplateMatch {disableSemantics = ConfigSetting False False}
+      templateAst (instanceWithFeedback withoutTemplateMatch) `shouldSatisfy` isNothing
+      templateAst (instanceWithFeedback withTemplateMatch) `shouldSatisfy` isJust
+      templateAst (instanceWithFeedback withSemantics) `shouldSatisfy` isJust
+    it "stores the sample solution only when it is configured to be shown" $ do
+      let
+        feedback = feedbackConfig baseConfig
+        notShown = feedback {provideSampleSolution = ConfigSetting False False}
+        semanticsDisabled = feedback {disableSemantics = ConfigSetting False True}
+      sampleSolution (instanceWithFeedback feedback) `shouldSatisfy` isJust
+      sampleSolution (instanceWithFeedback notShown) `shouldSatisfy` isNothing
+      sampleSolution (instanceWithFeedback semanticsDisabled) `shouldSatisfy` isNothing
+    it "stores the sample solution AST only when clone detection is enabled" $ do
+      let
+        feedback = feedbackConfig baseConfig
+        detectClones =
+          feedback {
+            messageOnCloningSampleSolution = ConfigSetting False $ Just cloneMessage
+            }
+        semanticsDisabled =
+          detectClones {disableSemantics = ConfigSetting False True}
+      sampleSolutionAst (instanceWithFeedback feedback) `shouldSatisfy` isNothing
+      sampleSolutionAst (instanceWithFeedback detectClones) `shouldSatisfy` isJust
+      sampleSolutionAst (instanceWithFeedback semanticsDisabled) `shouldSatisfy` isNothing
   describe "hlintFeedback" $ do
     it "accepts code without warnings/errors" $
       hlintIO baseHlintConfig baseLanguageExtensions noError errorP hlintErrors `shouldReturn` []
@@ -232,6 +270,11 @@ spec = do
       |]
     baseConfigSections = split ("---" `isPrefixOf`) $ lines baseConfigString
     withCloneMessage = toCode cloneMessageSetting $ map unlines $ drop 1 baseConfigSections
+    instanceWithFeedback feedback =
+      toInstance
+        $ toCode (baseConfig {feedbackConfig = feedback})
+        $ map unlines
+        $ drop 1 baseConfigSections
     withSyntaxCheck withReverse =
       unlines
         $ intercalate ["-------"]

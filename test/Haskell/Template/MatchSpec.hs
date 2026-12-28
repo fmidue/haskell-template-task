@@ -6,7 +6,8 @@ import qualified Data.String.Interpolate as SI (i)
 import qualified Text.PrettyPrint.Leijen.Text as PP
 
 import Haskell.Template.Match (Result (..), test)
-import Haskell.Template.Task (matchTemplate, parse, rejectMatch)
+import Haskell.Template.ParseHelper (parse)
+import Haskell.Template.Task (matchTemplate, rejectMatch)
 
 import Control.Monad.State.Lazy (State, execState, modify)
 import Data.Either (isLeft)
@@ -38,8 +39,9 @@ spec =
   describe "template match" $ do
     it "accepts identical code" $
       do
+        modUndefinedTemplateAST <- parse errorP [] modUndefined
         modUndefinedAST <- parse errorP [] modUndefined
-        matchTemplate errorP withAdding 0 [] modUndefined modUndefined modUndefinedAST
+        matchTemplate errorP withAdding 0 modUndefined modUndefinedTemplateAST modUndefined modUndefinedAST
         `shouldBe` Right ()
     it "accepts identical code without comment" $
       getComment withAdding modUndefined modUndefined
@@ -79,8 +81,9 @@ spec =
         `shouldBe` Right []
     it "rejects code where parts beside undefined are changed" $
       do
+        mod42AST <- parse errorP [] mod42
         mod43AST <- parse errorP [] mod43
-        matchTemplate errorP withAdding 0 [] mod42 mod43 mod43AST
+        matchTemplate errorP withAdding 0 mod42 mod42AST mod43 mod43AST
         `shouldSatisfy` isLeft
     it "marks not matching parts within functions" $
       getComment withAdding mod42 mod43

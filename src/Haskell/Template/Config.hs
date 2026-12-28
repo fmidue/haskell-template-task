@@ -52,12 +52,13 @@ import Data.Aeson.Types (GToJSON, Object, Zero, emptyObject, parseMaybe)
 import qualified Data.ByteString.Char8 as BS
 import Data.List (groupBy, intercalate, isPrefixOf)
 import Data.List.Extra (replace)
-import Data.Maybe (fromJust)
+import Data.Maybe (fromJust, isJust)
 import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
 import Data.Text.Lazy (pack)
 import Data.Yaml (Parser, decodeEither')
 import GHC.Generics (Generic, Rep)
+import Haskell.Template.ParseHelper (parse)
 import Haskell.Template.TypeHelper (recordFieldNames)
 import Language.Haskell.Exts (
   Extension (..),
@@ -70,6 +71,7 @@ import Language.Haskell.Exts (
   parseFileContentsWithExts,
   prettyExtension,
  )
+import qualified Language.Haskell.Exts as E (Module, SrcSpanInfo)
 import Numeric.Natural (Natural)
 import Text.PrettyPrint.Leijen.Text (Doc, text)
 
@@ -480,7 +482,9 @@ data TaskInstance = TaskInstance {
   , otherModules :: [(String, String)]
   , taskName :: String
   , template :: String
-  , sampleSolution :: String
+  , templateAst :: Maybe (E.Module E.SrcSpanInfo)
+  , sampleSolution :: Maybe String
+  , sampleSolutionAst :: Maybe (E.Module E.SrcSpanInfo)
   }
 string :: String -> Doc
 string = text . pack
@@ -542,26 +546,24 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (TaskConfig, (String, String), [(String, String)])
+  -> m (TaskConfig, (String, String, E.Module E.SrcSpanInfo), [(String, String)])
 processConfig reject inform rawConfig = do
   (completedConfig, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
   let exts = value $ languageExtensions completedConfig
   ((m, s), ms) <- nameModules (reject . string) exts modules
-  return (completedConfig, (m, s), ms)
+  parsedS <- parse reject exts s
+  return (completedConfig, (m, s, parsedS), ms)
 
 {- |
 Extract the sample solution if 'provideSampleSolution' is enabled
 and 'disableSemantics' is not enabled.
 -}
 maybeSampleSolution :: TaskInstance -> Maybe Doc
-maybeSampleSolution TaskInstance {..} = do
-  let ( TaskConfig {
-          feedbackConfig = FeedbackConfig {..}
-          }
-        ) = taskConfig
+maybeSampleSolution TaskInstance {taskConfig, sampleSolution} = do
+  let FeedbackConfig {..} = feedbackConfig taskConfig
   guard $ value provideSampleSolution && not (value disableSemantics)
-  pure $ string sampleSolution
+  string <$> sampleSolution
 
 {- |
 Extract the value of the `addCodeWorldEditButton` option.
@@ -595,10 +597,38 @@ toInstance configString =
     , otherModules
     , taskName
     , template
-    , sampleSolution = replace "SampleSolution" taskName sampleSolution
+    , templateAst =
+        if shouldKeepTemplateAst
+          then Just parsedTemplateAst
+          else Nothing
+    , sampleSolution =
+        if shouldProvideSampleSolution
+          then Just renamedSampleSolution
+          else Nothing
+    , sampleSolutionAst =
+        if shouldDetectSampleSolutionClone
+          then Just parsedSampleSolutionAst
+          else Nothing
     }
   where
-    (taskConfig, (taskName, template), otherModules) =
+    (taskConfig, (taskName, template, parsedTemplateAst), otherModules) =
       fromJust (processConfig (fail . show) (const $ pure ()) configString)
 
     sampleSolution = fromJust $ lookup "SampleSolution" otherModules
+    renamedSampleSolution = replace "SampleSolution" taskName sampleSolution
+    parsedSampleSolutionAst =
+      fromJust $
+        parse
+          (fail . show)
+          (value $ languageExtensions taskConfig)
+          renamedSampleSolution
+    shouldKeepTemplateAst =
+      value (syntaxCutoff feedback) >= TemplateMatch
+        || not (value $ disableSemantics feedback)
+    shouldProvideSampleSolution =
+      value (provideSampleSolution feedback)
+        && not (value $ disableSemantics feedback)
+    shouldDetectSampleSolutionClone =
+      isJust (value $ messageOnCloningSampleSolution feedback)
+        && not (value $ disableSemantics feedback)
+    feedback = feedbackConfig taskConfig

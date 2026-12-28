@@ -11,7 +11,6 @@ module Haskell.Template.Task (
   getHlintFeedback,
   grade,
   matchTemplate,
-  parse,
   rejectHint,
   rejectMatch,
   getMaybeFeedback,
@@ -19,7 +18,6 @@ module Haskell.Template.Task (
 
 import qualified Data.String.Interpolate as SI (i, iii)
 import qualified Language.Haskell.Exts as E
-import qualified Language.Haskell.Exts.Parser as P
 import qualified System.IO as IO {- required to avoid encoding problems -}
 
 import Haskell.Template.FileContents (testHarnessContents, testHelperContents)
@@ -49,11 +47,10 @@ import Data.List.Extra (
   genericTake,
   nubOrd,
   replace,
-  takeEnd,
   takeWhileEnd,
  )
 import qualified Data.List.NonEmpty as NE (head, toList)
-import Data.Maybe (fromMaybe, isJust, mapMaybe)
+import Data.Maybe (fromJust, fromMaybe, isJust, mapMaybe)
 import Data.Text.Lazy (pack)
 import Data.Traversable (for)
 import Haskell.Template.Config (
@@ -73,6 +70,7 @@ import Haskell.Template.Config (
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Haskell.Template.Detection.Helper (getOriginalAnnotation)
 import Haskell.Template.Detection.Maybe (collectIfsWithMaybeChecks)
+import Haskell.Template.ParseHelper (bloc, parse)
 import Language.Haskell.HLint (hlint)
 import Language.Haskell.Interpreter (
   Extension (UnknownExtension),
@@ -195,7 +193,7 @@ check reject inform path i = do
           }
       , ..
       }
-    , (m, s)
+    , (m, s, templateAst)
     , ms
     ) <-
     processConfig reject inform i
@@ -230,7 +228,6 @@ check reject inform path i = do
 
   checkUniqueness (m : map fst ms)
   inform $ string $ "Parsing template module " <> m
-  templateAst <- parse reject exts s
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
   void $ parseModule exts `mapM` ms
@@ -271,6 +268,7 @@ check reject inform path i = do
               reject
               inform
               s
+              (Just templateAst)
               solutionFile
               modules
               templateConfig
@@ -281,10 +279,10 @@ check reject inform path i = do
         )
         undefined
   where
-    parseModule exts (m, s) = do
-      inform $ string $ "Parsing module " <> m
-      parse reject exts s
     checkUniqueness xs = when (nubOrd xs /= xs) $ reject "duplicate module name"
+    parseModule exts (moduleName', content) = do
+      inform $ string $ "Parsing module " <> moduleName'
+      parse reject exts content
 
 {- |
 Enforces completely writing the file by flushing the output,
@@ -354,6 +352,7 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
             reject
             inform
             template
+            templateAst
             submissionFile
             modules'
             templateConfig
@@ -375,8 +374,7 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
           catchSampleSolutionClone
             reject
             (inform $ string message)
-            exts
-            sampleSolution
+            (fromJust sampleSolutionAst)
             submissionAST
 
 rejectHint :: Doc
@@ -505,13 +503,13 @@ matchTemplate
   => (forall a. Doc -> m a)
   -> TemplateConfig
   -> Int
-  -> [E.Extension]
   -> String
+  -> E.Module E.SrcSpanInfo
   -> String
   -> E.Module E.SrcSpanInfo
   -> m ()
-matchTemplate reject config context exts template submission submissionAST =
-  runMatchTestOn reject exts template submissionAST $ \case
+matchTemplate reject config context template templateAST submission submissionAST =
+  runMatchTestOn reject templateAST submissionAST $ \case
     Fail loc -> mapM_ (rejectMatch rejectWithHint config context template submission) loc
       where
         rejectWithHint = rejectWithMessage reject rejectHint
@@ -522,12 +520,11 @@ catchSampleSolutionClone
   :: Monad m
   => (forall a. Doc -> m a)
   -> m ()
-  -> [E.Extension]
-  -> String
+  -> E.Module E.SrcSpanInfo
   -> E.Module E.SrcSpanInfo
   -> m Bool
-catchSampleSolutionClone reject displayMessage exts sample submission =
-  runMatchTestOn reject exts sample submission $ \case
+catchSampleSolutionClone reject displayMessage sampleAST submission =
+  runMatchTestOn reject sampleAST submission $ \case
     Fail loc
       | any missingOrDifferent loc ->
           pure False
@@ -539,14 +536,12 @@ catchSampleSolutionClone reject displayMessage exts sample submission =
 runMatchTestOn
   :: Monad m
   => (forall a. Doc -> m a)
-  -> [E.Extension]
-  -> String
+  -> E.Module E.SrcSpanInfo
   -> E.Module E.SrcSpanInfo
   -> (Result () -> m b)
   -> m b
-runMatchTestOn reject exts rawTemplate submission whatToDo = do
-  template <- parse reject exts rawTemplate
-  case Match.test template submission of
+runMatchTestOn reject templateAst submission whatToDo = do
+  case Match.test templateAst submission of
     Continue ->
       reject
         [SI.i|Haskell.Template.Central.matchTemplate:
@@ -665,37 +660,6 @@ prepareInterpreter dirname exts modules = do
   where
     readExt input = fromMaybe (UnknownExtension input) $ readMaybe input
 
-parse
-  :: Monad m
-  => (forall a. Doc -> m a)
-  -> [E.Extension]
-  -> String
-  -> m (E.Module E.SrcSpanInfo)
-parse reject' exts' m = case E.readExtensions m of
-  Nothing -> reject' "cannot parse LANGUAGE pragmas at top of file"
-  Just (_, exts) ->
-    let parseMode =
-          P.defaultParseMode {
-            P.extensions = exts ++ exts'
-            }
-    in case P.parseModuleWithMode parseMode m of
-         P.ParseOk a -> return a
-         P.ParseFailed loc _ ->
-           rejectParse reject' m loc
-
-rejectParse :: (Doc -> t) -> String -> E.SrcLoc -> t
-rejectParse reject' m loc =
-  let
-    (lPre, _) = splitAt (E.srcLine loc) $ lines m
-    lPre' = takeEnd 3 lPre
-    tag = replicate (E.srcColumn loc - 1) '.' ++ "^"
-  in
-    reject' $
-      vcat
-        [ "Syntax error (your submission is no Haskell program):"
-        , bloc $ lPre' ++ [tag]
-        ]
-
 rejectMatch
   :: Applicative m
   => (forall a. Doc -> m a)
@@ -737,11 +701,6 @@ rejectMatch reject config context i b l = case l of
       what `notElem` preventChangeTo
         && conf config
     preventChangeTo = [CompleteModule, HeadOfModule, ModuleImport, Pragma]
-
-bloc :: [String] -> Doc
-bloc codeLines =
-  let dash = string $ '+' : replicate 30 '-'
-  in vcat [dash, vcat $ map (string . ("| " ++)) codeLines, dash]
 
 checkUnsafe :: Monad m => (forall a. Doc -> m a) -> String -> m ()
 checkUnsafe reject rawFile = do
@@ -801,6 +760,7 @@ verificationPhases
   => (forall a. Doc -> m a)
   -> (Doc -> m ())
   -> String
+  -> Maybe (E.Module E.SrcSpanInfo)
   -> String
   -> [String]
   -> TemplateConfig
@@ -809,11 +769,12 @@ verificationPhases
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-verificationPhases reject inform template submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
+verificationPhases reject inform template templateAST submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
   [ -- Parsing: Reject if the submission does not parse; otherwise commit the abstract syntax tree.
     put . (,Nothing) =<< lift (parse reject exts submission)
   , -- TemplateMatch: Reject on task template violations according to settings (modifying, adding, deleting).
-    gets fst >>= (lift . matchTemplate reject templateConfig 2 exts template submission)
+    gets fst
+      >>= (lift . matchTemplate reject templateConfig 2 template (fromJust templateAST) submission)
   , lift $ -- Compilation:
       do
         -- Reject if submission does not compile with provided hidden modules,

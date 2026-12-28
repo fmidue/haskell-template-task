@@ -15,7 +15,8 @@ import Haskell.Template.Config (
   TaskConfig (..),
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
-import Haskell.Template.Task (getMaybeFeedback, parse)
+import Haskell.Template.ParseHelper (parse)
+import Haskell.Template.Task (getMaybeFeedback)
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)

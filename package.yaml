@@ -52,6 +52,7 @@ library:
     - Haskell.Template.Match
     - Haskell.Template.Config
     - Haskell.Template.Detection.Guards
+    - Haskell.Template.ParseHelper
 
 tests:
   haskell-template-task-test:
