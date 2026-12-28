@@ -23,12 +23,12 @@ module Haskell.Template.Config (
   getCodeWorldEditButtonOption,
   getRunButtonOption,
   getCodeWorldPartialRenderButtonOption,
-  unsafeTemplateSegment,
   CodeAnalysisConfig (..),
   GhcAnalysisConfig (..),
   HlintAnalysisConfig (..),
   FeedbackConfig (..),
   TemplateConfig (..),
+  TaskInstance (..),
 ) where
 
 import Control.Monad (guard, unless)
@@ -47,11 +47,10 @@ import Data.Aeson (
 import Data.Aeson.Key (Key, toString)
 import qualified Data.Aeson.KeyMap as KM (keys)
 import Data.Aeson.Types (GToJSON, Object, Zero, emptyObject, parseMaybe)
-import Data.Bifunctor (first)
 import qualified Data.ByteString.Char8 as BS
 import Data.List (groupBy, intercalate, isPrefixOf)
 import Data.List.Extra (replace)
-import Data.Maybe (fromJust, fromMaybe)
+import Data.Maybe (fromJust)
 import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
 import Data.Text.Lazy (pack)
@@ -474,6 +473,13 @@ enforceMinValue minimumValue errorMsg setting = do
     fail errorMsg
   pure setting
 
+data TaskInstance = TaskInstance {
+  taskConfig :: TaskConfig
+  , otherModules :: [(String, String)]
+  , taskName :: String
+  , template :: String
+  , sampleSolution :: String
+  }
 string :: String -> Doc
 string = text . pack
 
@@ -503,16 +509,6 @@ splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
     dropOdd [] = []
     dropOdd [x] = [x]
     dropOdd (x : _ : xs) = x : dropOdd xs
-
--- should become obsolete soon
-unsafeTemplateSegment :: String -> String
-unsafeTemplateSegment task = either id id $ do
-  let (exts, modules) =
-        maybe
-          ([EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables], [])
-          (first $ value . languageExtensions)
-          (splitConfigAndModules (const Nothing) task)
-  snd . fst <$> nameModules Left exts modules
 
 nameModules
   :: Monad m
@@ -555,57 +551,36 @@ processConfig reject inform rawConfig = do
 {- |
 Extract the sample solution if 'provideSampleSolution' is enabled
 and 'disableSemantics' is not enabled.
-
-Function should become obsolete or replaced soon.
 -}
-maybeSampleSolution :: String -> Maybe Doc
-maybeSampleSolution task = do
-  ( TaskConfig {
-      feedbackConfig = FeedbackConfig {..}
-      , languageExtensions = configExtensions
-      }
-    , modules
-    ) <-
-    splitConfigAndModules abort task
+maybeSampleSolution :: TaskInstance -> Maybe Doc
+maybeSampleSolution TaskInstance {..} = do
+  let ( TaskConfig {
+          feedbackConfig = FeedbackConfig {..}
+          }
+        ) = taskConfig
   guard $ value provideSampleSolution && not (value disableSemantics)
-  ((taskName, _), otherModules) <- nameModules abort (value configExtensions) modules
-  sampleSolution <- lookup "SampleSolution" otherModules
   pure $ string $ replace "SampleSolution" taskName sampleSolution
-  where
-    abort = const Nothing
-
--- should become obsolete soon
-getCodeWorldOption :: (RunnerConfig -> Bool) -> String -> Bool
-getCodeWorldOption option s = fromMaybe False mOption
-  where
-    mOption = option . runnerConfig . fst <$> splitConfigAndModules (const Nothing) s
 
 {- |
 Extract the value of the `addCodeWorldEditButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
-
-Function should become obsolete or replaced soon.
 -}
-getCodeWorldEditButtonOption :: String -> Bool
-getCodeWorldEditButtonOption = getCodeWorldOption (value . addCodeWorldEditButton)
+getCodeWorldEditButtonOption :: TaskInstance -> Bool
+getCodeWorldEditButtonOption = value . addCodeWorldEditButton . runnerConfig . taskConfig
 
 {- |
 Extract the value of the `addRunButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
-
-Function should become obsolete or replaced soon.
 -}
-getRunButtonOption :: String -> Bool
-getRunButtonOption = getCodeWorldOption (value . addRunButton)
+getRunButtonOption :: TaskInstance -> Bool
+getRunButtonOption = value . addRunButton . runnerConfig . taskConfig
 
 {- |
 Extract the value of the `addCodeWorldPartialRenderButton` option.
 Defaults to `False` if not specified.
 Also returns `False` in case the config cannot be read.
-
-Function should become obsolete or replaced soon.
 -}
-getCodeWorldPartialRenderButtonOption :: String -> Bool
-getCodeWorldPartialRenderButtonOption = getCodeWorldOption (value . addCodeWorldPartialRenderButton)
+getCodeWorldPartialRenderButtonOption :: TaskInstance -> Bool
+getCodeWorldPartialRenderButtonOption = value . addCodeWorldPartialRenderButton . runnerConfig . taskConfig

@@ -66,6 +66,7 @@ import Haskell.Template.Config (
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
+  TaskInstance (..),
   TemplateConfig (..),
   processConfig,
  )
@@ -329,27 +330,23 @@ grade
   -- ^ display a message and continue
   -> FilePath
   -- ^ parent directory to use for file operations
-  -> String
-  -- ^ the task
+  -> TaskInstance
+  -- ^ the task instance
   -> String
   -- ^ the submission
   -> m Bool
   -- ^ whether the conditions outlined in the description apply or not
-grade withSyntax withSemantics reject inform dirname task submission = do
+grade withSyntax withSemantics reject inform dirname TaskInstance {..} submission = do
   withSyntax $ checkUnsafe reject submission
-  (TaskConfig {..}, (moduleName', template), others) <-
-    processConfig
-      (rejectWithMessage reject $ string informTutorMessage)
-      (const $ pure ())
-      task
+  let TaskConfig {..} = taskConfig
   withSyntax $ mapM_ (checkLineLength reject submission) $ value maxLineLength
-  (modules, submissionFile) <-
+  (modules', submissionFile) <-
     if value (syntaxCutoff feedbackConfig) < Compilation
       && value (disableSemantics feedbackConfig)
       -- Completely skip file writing if compilation is in semantics phase
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
-      else writeModules (moduleName', submission) others dirname
+      else writeModules (taskName, submission) otherModules dirname
   let exts = value languageExtensions
   let (syntax, semantics) =
         splitAt (fromEnum $ value $ syntaxCutoff feedbackConfig) $
@@ -358,7 +355,7 @@ grade withSyntax withSemantics reject inform dirname task submission = do
             inform
             template
             submissionFile
-            modules
+            modules'
             templateConfig
             codeAnalysisConfig
             exts
@@ -372,16 +369,14 @@ grade withSyntax withSemantics reject inform dirname task submission = do
       submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
       -- submissionAST will be fst astState if that was already defined;
       -- we don't care about the other state component here
-      case (,)
-        <$> lookup "SampleSolution" others
-        <*> value (messageOnCloningSampleSolution feedbackConfig) of
+      case value (messageOnCloningSampleSolution feedbackConfig) of
         Nothing -> pure False
-        Just (sampleSolution, message) ->
+        Just message ->
           catchSampleSolutionClone
             reject
             (inform $ string message)
             exts
-            (replace "SampleSolution" moduleName' sampleSolution)
+            (replace "SampleSolution" taskName sampleSolution) -- TODO: This should already be applied in the instance
             submissionAST
 
 rejectHint :: Doc
