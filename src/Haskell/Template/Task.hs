@@ -227,7 +227,6 @@ check reject inform path i = do
       ++ intercalate ", " (map E.prettyExtension usedForbiddenExtensions)
 
   checkUniqueness (m : map fst ms)
-  inform $ string $ "Parsing template module " <> m
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
   void $ parseModule exts `mapM` ms
