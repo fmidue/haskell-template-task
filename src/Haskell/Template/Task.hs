@@ -337,7 +337,7 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
   withSyntax $ checkUnsafe reject submission
   let TaskConfig {..} = taskConfig
   withSyntax $ mapM_ (checkLineLength reject submission) $ value maxLineLength
-  (modules', submissionFile) <-
+  (modules, submissionFile) <-
     if value (syntaxCutoff feedbackConfig) < Compilation
       && value (disableSemantics feedbackConfig)
       -- Completely skip file writing if compilation is in semantics phase
@@ -353,7 +353,7 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
             template
             templateAst
             submissionFile
-            modules'
+            modules
             templateConfig
             codeAnalysisConfig
             exts
