@@ -36,7 +36,7 @@ module Haskell.Template.Config (
 
 import Autolib.Reader (Reader)
 import Autolib.ToDoc (ToDoc)
-import Control.Monad (guard, unless)
+import Control.Monad (unless)
 import Data.Aeson (
   FromJSON (..),
   Options (omitNothingFields),
@@ -574,10 +574,7 @@ Extract the sample solution if 'provideSampleSolution' is enabled
 and 'disableSemantics' is not enabled.
 -}
 maybeSampleSolution :: TaskInstance -> Maybe Doc
-maybeSampleSolution TaskInstance {taskConfig, sampleSolution} = do
-  let FeedbackConfig {..} = feedbackConfig taskConfig
-  guard $ value provideSampleSolution && not (value disableSemantics)
-  string <$> sampleSolution
+maybeSampleSolution TaskInstance {sampleSolution} = string <$> sampleSolution
 
 {- |
 Extract the value of the `addCodeWorldEditButton` option.
