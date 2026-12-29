@@ -267,7 +267,7 @@ check reject inform path i = do
               reject
               inform
               s
-              (Just templateAst)
+              templateAst
               solutionFile
               modules
               templateConfig
@@ -351,7 +351,7 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
             reject
             inform
             template
-            templateAst
+            (fromJust templateAst)
             submissionFile
             modules
             templateConfig
@@ -759,7 +759,7 @@ verificationPhases
   => (forall a. Doc -> m a)
   -> (Doc -> m ())
   -> String
-  -> Maybe (E.Module E.SrcSpanInfo)
+  -> E.Module E.SrcSpanInfo
   -> String
   -> [String]
   -> TemplateConfig
@@ -773,7 +773,7 @@ verificationPhases reject inform template templateAST submissionFile modules tem
     put . (,Nothing) =<< lift (parse reject exts submission)
   , -- TemplateMatch: Reject on task template violations according to settings (modifying, adding, deleting).
     gets fst
-      >>= (lift . matchTemplate reject templateConfig 2 template (fromJust templateAST) submission)
+      >>= (lift . matchTemplate reject templateConfig 2 template templateAST submission)
   , lift $ -- Compilation:
       do
         -- Reject if submission does not compile with provided hidden modules,
