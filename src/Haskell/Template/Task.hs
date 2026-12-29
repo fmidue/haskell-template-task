@@ -367,13 +367,13 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
       submissionAST <- fst <$> withSemantics (execStateT (sequence_ semantics) astState)
       -- submissionAST will be fst astState if that was already defined;
       -- we don't care about the other state component here
-      case value (messageOnCloningSampleSolution feedbackConfig) of
+      case sampleSolutionAst of
         Nothing -> pure False
-        Just message ->
+        Just ast ->
           catchSampleSolutionClone
             reject
-            (inform $ string message)
-            (fromJust sampleSolutionAst)
+            (inform $ string $ fromJust $ value $ messageOnCloningSampleSolution feedbackConfig)
+            ast
             submissionAST
 
 rejectHint :: Doc
