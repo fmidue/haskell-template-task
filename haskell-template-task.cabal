@@ -62,7 +62,9 @@ library
     , pcre-heavy
     , string-interpolate
     , syb
+    , template-haskell
     , text
+    , th-reify-many
     , transformers
     , witherable
     , wl-pprint-text
@@ -114,8 +116,10 @@ test-suite haskell-template-task-test
     , random
     , string-interpolate
     , syb
+    , template-haskell
     , temporary
     , text
+    , th-reify-many
     , transformers
     , witherable
     , wl-pprint-text

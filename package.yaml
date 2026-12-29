@@ -43,6 +43,8 @@ dependencies:
   - autolib-reader
   - autolib-todoc
   - autolib-data
+  - template-haskell
+  - th-reify-many
 
 ghc-options:
   - -Wall
