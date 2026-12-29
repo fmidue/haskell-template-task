@@ -1,5 +1,6 @@
 Aeson
 asum
+Autolib
 autotool
 BDecls
 Bifunctor
