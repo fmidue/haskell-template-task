@@ -39,9 +39,8 @@ spec =
   describe "template match" $ do
     it "accepts identical code" $
       do
-        modUndefinedTemplateAST <- parse errorP [] modUndefined
         modUndefinedAST <- parse errorP [] modUndefined
-        matchTemplate errorP withAdding 0 modUndefined modUndefinedTemplateAST modUndefined modUndefinedAST
+        matchTemplate errorP withAdding 0 modUndefined modUndefinedAST modUndefined modUndefinedAST
         `shouldBe` Right ()
     it "accepts identical code without comment" $
       getComment withAdding modUndefined modUndefined
