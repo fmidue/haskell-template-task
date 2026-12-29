@@ -490,7 +490,7 @@ data TaskInstance = TaskInstance {
   , sampleSolution :: Maybe String
   , sampleSolutionAst :: Maybe (E.Module E.SrcSpanInfo)
   }
-  deriving (Generic, Reader, ToDoc)
+  deriving (Generic, Reader, Show, ToDoc)
 
 string :: String -> Doc
 string = text . pack
