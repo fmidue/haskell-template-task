@@ -40,6 +40,9 @@ dependencies:
   - witherable
   - transformers
   - z3
+  - autolib-reader
+  - autolib-todoc
+  - autolib-data
 
 ghc-options:
   - -Wall

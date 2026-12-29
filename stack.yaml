@@ -13,3 +13,13 @@ extra-deps:
   - raw
   - haskell-names-0.9.9.1@sha256:79bb41850a7832543731bdbcaf7aace6ddfe121d78656c3c8b184c9ebf36ea18,12681
   - QuickCheck-2.15.0.1
+
+  - git: https://git.uni-due.de/fmi/autotool-dev
+    commit: 06978a67cff507ffd5ceb1d4cbc280efafd78fb3
+    subdirs:
+      - base
+      - data
+      - reader
+      - todoc
+      - transport
+      - util

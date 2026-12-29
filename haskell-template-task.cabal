@@ -35,6 +35,7 @@ library
   other-modules:
       Haskell.Template.Detection.Helper
       Haskell.Template.Detection.Maybe
+      Haskell.Template.Instances
       Haskell.Template.TypeHelper
       Paths_haskell_template_task
   hs-source-dirs:
@@ -43,6 +44,9 @@ library
   build-depends:
       HUnit
     , aeson >=2.2
+    , autolib-data
+    , autolib-reader
+    , autolib-todoc
     , base >=4.18 && <5
     , bytestring
     , containers
@@ -86,6 +90,9 @@ test-suite haskell-template-task-test
     , IOTasks
     , QuickCheck
     , aeson >=2.2
+    , autolib-data
+    , autolib-reader
+    , autolib-todoc
     , base >=4.18 && <5
     , bytestring
     , containers

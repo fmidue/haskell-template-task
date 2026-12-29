@@ -7,6 +7,7 @@
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeApplications #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
@@ -33,6 +34,8 @@ module Haskell.Template.Config (
   toInstance,
 ) where
 
+import Autolib.Reader (Reader)
+import Autolib.ToDoc (ToDoc)
 import Control.Monad (guard, unless)
 import Data.Aeson (
   FromJSON (..),
@@ -58,6 +61,7 @@ import qualified Data.Text as T (pack, unpack)
 import Data.Text.Lazy (pack)
 import Data.Yaml (Parser, decodeEither')
 import GHC.Generics (Generic, Rep)
+import Haskell.Template.Instances ()
 import Haskell.Template.ParseHelper (parse)
 import Haskell.Template.TypeHelper (recordFieldNames)
 import Language.Haskell.Exts (
@@ -252,16 +256,16 @@ data FeedbackPhase
   | GhcErrors
   | LinterErrors
   | TestSuite
-  deriving (Enum, Eq, FromJSON, Generic, Ord, Show, ToJSON)
+  deriving (Enum, Eq, FromJSON, Generic, Ord, Reader, Show, ToDoc, ToJSON)
 
 data Status = Ignore | Hint | Reject
-  deriving (Eq, FromJSON, Generic, Show, ToJSON)
+  deriving (Eq, FromJSON, Generic, Reader, Show, ToDoc, ToJSON)
 
 data ConfigSetting a = ConfigSetting {
   isInjected :: Bool
   , value :: a
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON a => ToJSON (ConfigSetting a) where
   toJSON = toJSON . value
@@ -272,7 +276,7 @@ data TemplateConfig = TemplateConfig {
   , allowModifying :: ConfigSetting Bool
   , allowRemoving :: ConfigSetting Bool
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON TemplateConfig where
   toJSON = configToJSON
@@ -290,7 +294,7 @@ data RunnerConfig = RunnerConfig {
   , addCodeWorldEditButton :: ConfigSetting Bool
   , addCodeWorldPartialRenderButton :: ConfigSetting Bool
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON RunnerConfig where
   toJSON = configToJSON
@@ -308,7 +312,7 @@ data GhcAnalysisConfig = GhcAnalysisConfig {
   , ghcWarnings :: ConfigSetting [String]
   , ghcLimit :: ConfigSetting (Maybe Natural)
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON GhcAnalysisConfig where
   toJSON = configToJSON
@@ -330,7 +334,7 @@ data HlintAnalysisConfig = HlintAnalysisConfig {
   , hlintSuggestions :: ConfigSetting [String]
   , hlintSuggestionsLimit :: ConfigSetting (Maybe Natural)
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON HlintAnalysisConfig where
   toJSON = configToJSON
@@ -352,7 +356,7 @@ data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
   , offerReplacement :: ConfigSetting Bool
   , additionalMessage :: ConfigSetting (Maybe String)
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON CaseOfWithMaybeConfig where
   toJSON = configToJSON
@@ -376,7 +380,7 @@ data CodeAnalysisConfig = CodeAnalysisConfig {
   , detectOpportunitiesToUseCaseOfWithMaybe :: CaseOfWithMaybeConfig
   , detectOpportunitiesToSimplifyGuards :: ConfigSetting Status
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON CodeAnalysisConfig where
   toJSON = configToJSON
@@ -396,7 +400,7 @@ data FeedbackConfig = FeedbackConfig {
   , provideSampleSolution :: ConfigSetting Bool
   , messageOnCloningSampleSolution :: ConfigSetting (Maybe String)
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON FeedbackConfig where
   toJSON = configToJSON
@@ -419,7 +423,7 @@ data TaskConfig = TaskConfig {
   , codeAnalysisConfig :: CodeAnalysisConfig
   , feedbackConfig :: FeedbackConfig
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON TaskConfig where
   toJSON = configToJSON
@@ -486,6 +490,8 @@ data TaskInstance = TaskInstance {
   , sampleSolution :: Maybe String
   , sampleSolutionAst :: Maybe (E.Module E.SrcSpanInfo)
   }
+  deriving (Generic, Reader, ToDoc)
+
 string :: String -> Doc
 string = text . pack
 
