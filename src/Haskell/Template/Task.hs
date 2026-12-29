@@ -193,10 +193,12 @@ check reject inform path i = do
           }
       , ..
       }
-    , (m, s, templateAst)
+    , (m, s, maybeTemplateAst)
     , ms
     ) <-
     processConfig reject inform i
+  let exts = value languageExtensions
+  templateAst <- maybe (parse reject exts s) pure maybeTemplateAst
 
   case value $ status detectOpportunitiesToUseCaseOfWithMaybe of
     Ignore
@@ -216,9 +218,7 @@ check reject inform path i = do
   unless (null (value hlintErrors `intersect` value hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
-  let
-    exts = value languageExtensions
-    usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
+  let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
   unless (null usedForbiddenExtensions)
     $ reject
     $ text

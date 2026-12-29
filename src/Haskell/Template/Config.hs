@@ -552,13 +552,21 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (TaskConfig, (String, String, E.Module E.SrcSpanInfo), [(String, String)])
+  -> m (TaskConfig, (String, String, Maybe (E.Module E.SrcSpanInfo)), [(String, String)])
 processConfig reject inform rawConfig = do
   (completedConfig, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
-  let exts = value $ languageExtensions completedConfig
+  let
+    exts = value $ languageExtensions completedConfig
+    feedback = feedbackConfig completedConfig
+    shouldKeepTemplateAst =
+      value (syntaxCutoff feedback) >= TemplateMatch
+        || not (value $ disableSemantics feedback)
   ((m, s), ms) <- nameModules (reject . string) exts modules
-  parsedS <- parse reject exts s
+  parsedS <-
+    if shouldKeepTemplateAst
+      then Just <$> parse reject exts s
+      else pure Nothing
   return (completedConfig, (m, s, parsedS), ms)
 
 {- |
@@ -603,10 +611,7 @@ toInstance configString =
     , otherModules
     , taskName
     , template
-    , templateAst =
-        if shouldKeepTemplateAst
-          then Just parsedTemplateAst
-          else Nothing
+    , templateAst
     , sampleSolution =
         if shouldProvideSampleSolution
           then Just renamedSampleSolution
@@ -617,7 +622,7 @@ toInstance configString =
           else Nothing
     }
   where
-    (taskConfig, (taskName, template, parsedTemplateAst), otherModules) =
+    (taskConfig, (taskName, template, templateAst), otherModules) =
       fromJust (processConfig (fail . show) (const $ pure ()) configString)
 
     sampleSolution = fromJust $ lookup "SampleSolution" otherModules
@@ -628,9 +633,6 @@ toInstance configString =
           (fail . show)
           (value $ languageExtensions taskConfig)
           renamedSampleSolution
-    shouldKeepTemplateAst =
-      value (syntaxCutoff feedback) >= TemplateMatch
-        || not (value $ disableSemantics feedback)
     shouldProvideSampleSolution =
       value (provideSampleSolution feedback)
         && not (value $ disableSemantics feedback)
