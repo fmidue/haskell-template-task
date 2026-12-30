@@ -310,13 +310,13 @@ Generate consecutive syntax and possible semantics feedback in the context of an
 This Monad is expected to provide a mechanism to prematurely end the evaluation
 in case of failure.
 
-This function returns an encapsulated Bool value if all tests pass.
-It will only be `True` if the submission contains a clone of the sample solution,
+This function returns an encapsulated Bool value if verification, to the extent configured, passes.
+The value will only be `True` if the submission contains a clone of the sample solution,
 the semantics phase is not disabled and
 the task was also configured to add a custom message on clones.
 Otherwise, the value will always be `False`.
-This can be used by the caller to conditionally add the sample solution
-after the grading is already completed, with `maybeSampleSolution`.
+This information can be used by the caller to decide about adding the sample solution, obtained via `maybeSampleSolution`,
+after the grading is already completed. (Any custom message on clones will already have been displayed at that point.)
 -}
 grade
   :: MonadIO m
