@@ -618,7 +618,7 @@ toInstance configString =
     , maxAllowedLineLength = value $ maxLineLength taskConfig
     , semanticsAfter = value $ syntaxCutoff feedback
     , semanticsDisabled = value $ disableSemantics feedback
-    , otherModules
+    , otherModules = filter ((/= "SampleSolution") . fst) otherModules
     , taskName
     , initialTask
     , templateMatchAst =
