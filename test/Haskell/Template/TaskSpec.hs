@@ -115,17 +115,17 @@ spec = do
         withTemplateMatch =
           withoutTemplateMatch {syntaxCutoff = ConfigSetting False TemplateMatch}
         withSemantics = withoutTemplateMatch {disableSemantics = ConfigSetting False False}
-      templateAst (instanceWithFeedback withoutTemplateMatch) `shouldSatisfy` isNothing
-      templateAst (instanceWithFeedback withTemplateMatch) `shouldSatisfy` isJust
-      templateAst (instanceWithFeedback withSemantics) `shouldSatisfy` isJust
+      templateMatchAst (instanceWithFeedback withoutTemplateMatch) `shouldSatisfy` isNothing
+      templateMatchAst (instanceWithFeedback withTemplateMatch) `shouldSatisfy` isJust
+      templateMatchAst (instanceWithFeedback withSemantics) `shouldSatisfy` isJust
     it "stores the sample solution only when it is configured to be shown" $ do
       let
         feedback = feedbackConfig baseConfig
         notShown = feedback {provideSampleSolution = ConfigSetting False False}
         semanticsDisabled = feedback {disableSemantics = ConfigSetting False True}
-      sampleSolution (instanceWithFeedback feedback) `shouldSatisfy` isJust
-      sampleSolution (instanceWithFeedback notShown) `shouldSatisfy` isNothing
-      sampleSolution (instanceWithFeedback semanticsDisabled) `shouldSatisfy` isNothing
+      sampleSolutionToProvide (instanceWithFeedback feedback) `shouldSatisfy` isJust
+      sampleSolutionToProvide (instanceWithFeedback notShown) `shouldSatisfy` isNothing
+      sampleSolutionToProvide (instanceWithFeedback semanticsDisabled) `shouldSatisfy` isNothing
     it "stores the sample solution AST only when clone detection is enabled" $ do
       let
         feedback = feedbackConfig baseConfig

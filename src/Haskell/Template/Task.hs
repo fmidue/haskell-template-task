@@ -349,12 +349,12 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
           verificationPhases
             reject
             inform
-            template
-            (fromJust templateAst)
+            initialTask
+            (fromJust templateMatchAst)
             submissionFile
             modules
-            templateInstance
-            codeAnalysisInstance
+            templateConfiguration
+            codeAnalysisConfiguration
             extensions
             submission
             dirname

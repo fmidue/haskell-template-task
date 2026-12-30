@@ -485,18 +485,18 @@ enforceMinValue minimumValue errorMsg setting = do
   pure setting
 
 data TaskInstance = TaskInstance {
-  templateInstance :: TemplateConfig Identity
-  , codeAnalysisInstance :: CodeAnalysisConfig Identity
-  , runnerInstance :: RunnerConfig Identity
+  templateConfiguration :: TemplateConfig Identity
+  , codeAnalysisConfiguration :: CodeAnalysisConfig Identity
+  , runnerConfiguration :: RunnerConfig Identity
   , extensions :: [Extension]
   , maxAllowedLineLength :: Maybe Natural
   , semanticsAfter :: FeedbackPhase
   , semanticsDisabled :: Bool
   , otherModules :: [(String, String)]
   , taskName :: String
-  , template :: String
-  , templateAst :: Maybe (E.Module E.SrcSpanInfo)
-  , sampleSolution :: Maybe String
+  , initialTask :: String
+  , templateMatchAst :: Maybe (E.Module E.SrcSpanInfo)
+  , sampleSolutionToProvide :: Maybe String
   , sampleSolutionCloneDetails :: Maybe (E.Module E.SrcSpanInfo, String)
   }
   deriving Generic
@@ -602,36 +602,36 @@ processConfig reject inform rawConfig = do
 Uses 'Nothing' when the config didn't configure it to be shown.
 -}
 maybeSampleSolution :: TaskInstance -> Maybe Doc
-maybeSampleSolution TaskInstance {sampleSolution} = string <$> sampleSolution
+maybeSampleSolution TaskInstance {sampleSolutionToProvide} = string <$> sampleSolutionToProvide
 
 -- | Checks whether the edit in CodeWorld button should be shown.
 getCodeWorldEditButtonOption :: TaskInstance -> Bool
-getCodeWorldEditButtonOption = runIdentity . addCodeWorldEditButton . runnerInstance
+getCodeWorldEditButtonOption = runIdentity . addCodeWorldEditButton . runnerConfiguration
 
 -- | Checks whether the run in CodeWorld button should be shown.
 getRunButtonOption :: TaskInstance -> Bool
-getRunButtonOption = runIdentity . addRunButton . runnerInstance
+getRunButtonOption = runIdentity . addRunButton . runnerConfiguration
 
 -- | Checks whether the partial render in CodeWorld button should be shown.
 getCodeWorldPartialRenderButtonOption :: TaskInstance -> Bool
-getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderButton . runnerInstance
+getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderButton . runnerConfiguration
 
 -- | Turns a valid config into an instance
 toInstance :: String -> TaskInstance
 toInstance configString =
   TaskInstance {
-    templateInstance = bmap (Identity . value) $ templateConfig taskConfig
-    , codeAnalysisInstance = bmap (Identity . value) $ codeAnalysisConfig taskConfig
-    , runnerInstance = bmap (Identity . value) $ runnerConfig taskConfig
+    templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
+    , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
+    , runnerConfiguration = bmap (Identity . value) $ runnerConfig taskConfig
     , extensions = value $ languageExtensions taskConfig
     , maxAllowedLineLength = value $ maxLineLength taskConfig
     , semanticsAfter = value $ syntaxCutoff feedback
     , semanticsDisabled = value $ disableSemantics feedback
     , otherModules
     , taskName
-    , template
-    , templateAst
-    , sampleSolution =
+    , initialTask
+    , templateMatchAst
+    , sampleSolutionToProvide =
         if shouldProvideSampleSolution
           then Just renamedSampleSolution
           else Nothing
@@ -641,7 +641,7 @@ toInstance configString =
           else Nothing
     }
   where
-    (taskConfig, (taskName, template, templateAst), otherModules) =
+    (taskConfig, (taskName, initialTask, templateMatchAst), otherModules) =
       fromJust (processConfig (fail . show) (const $ pure ()) configString)
 
     sampleSolution = fromJust $ lookup "SampleSolution" otherModules
