@@ -45,6 +45,7 @@ dependencies:
   - autolib-data
   - template-haskell
   - th-reify-many
+  - barbies
 
 ghc-options:
   - -Wall

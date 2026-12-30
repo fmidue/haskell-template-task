@@ -51,7 +51,7 @@ spec :: Spec
 spec = describe "Task config" $ do
   describe "fromEmptyObject" $ do
     it "accepts an empty object as TemplateConfig" $
-      (parseEither parseJSON emptyObject :: Either String TemplateConfig)
+      (parseEither parseJSON emptyObject :: Either String (TemplateConfig ConfigSetting))
         `shouldSatisfy` isRight
     it "accepts an empty object as FeedbackConfig" $
       (parseEither parseJSON emptyObject :: Either String FeedbackConfig)

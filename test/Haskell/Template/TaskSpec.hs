@@ -65,10 +65,10 @@ baseConfig =
     , rigorousValidation = ConfigSetting False True
     }
 
-hlintConfigOf :: TaskConfig -> HlintAnalysisConfig
+hlintConfigOf :: TaskConfig -> HlintAnalysisConfig ConfigSetting
 hlintConfigOf = hlintAnalysisConfig . codeAnalysisConfig
 
-baseHlintConfig :: HlintAnalysisConfig
+baseHlintConfig :: HlintAnalysisConfig ConfigSetting
 baseHlintConfig = hlintConfigOf baseConfig
 
 baseLanguageExtensions :: [E.Extension]
@@ -88,7 +88,7 @@ withHlintRules config xs =
 
 updateHlintConfig
   :: TaskConfig
-  -> (HlintAnalysisConfig -> HlintAnalysisConfig)
+  -> (HlintAnalysisConfig ConfigSetting -> HlintAnalysisConfig ConfigSetting)
   -> TaskConfig
 updateHlintConfig config update =
   let analysis = codeAnalysisConfig config
@@ -367,11 +367,11 @@ gradeIOWithRes task submission = do
         submission
 
 hlintIO
-  :: HlintAnalysisConfig
+  :: HlintAnalysisConfig ConfigSetting
   -> [E.Extension]
   -> String
   -> (PP.Doc -> IO (Either String String))
-  -> (HlintAnalysisConfig -> ConfigSetting [String])
+  -> (HlintAnalysisConfig ConfigSetting -> ConfigSetting [String])
   -> IO [Either String String]
 hlintIO config extensions content display selectHints = do
   tmp <- liftIO getTemporaryDirectory

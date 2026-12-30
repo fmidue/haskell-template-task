@@ -6,11 +6,13 @@
 {-# LANGUAGE TemplateHaskell #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
-module Haskell.Template.Instances () where
+module Haskell.Template.Instances (deriveConfigInstances) where
 
 import Autolib.Reader (Reader)
-import Autolib.ToDoc (ToDoc)
+import Autolib.Reader.Class (Reader (..))
+import Autolib.ToDoc (ToDoc (..))
 import Control.Monad (forM)
+import Data.Functor.Identity (Identity (..))
 import Data.List (isPrefixOf)
 import GHC.Generics (Generic)
 import qualified Language.Haskell.Exts as E
@@ -55,3 +57,22 @@ $( do
            | not exists
            ]
  )
+
+instance ToDoc a => ToDoc (Identity a) where
+  toDocPrec p (Identity x) = toDocPrec p x
+instance Reader a => Reader (Identity a) where
+  atomic_readerPrec p = Identity <$> atomic_readerPrec p
+
+deriveConfigInstances :: [TH.Name] -> [TH.Name] -> TH.Q [TH.Dec]
+deriveConfigInstances configTypes wrappers =
+  fmap concat $ forM configTypes $ \configType ->
+    fmap concat $ forM wrappers $ \wrapper ->
+      forM [''Show, ''Reader, ''ToDoc] $ \className ->
+        pure $
+          TH.StandaloneDerivD
+            Nothing
+            []
+            ( TH.AppT
+                (TH.ConT className)
+                (TH.AppT (TH.ConT configType) (TH.ConT wrapper))
+            )

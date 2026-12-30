@@ -11,6 +11,8 @@ import Haskell.Template.Task (matchTemplate, rejectMatch)
 
 import Control.Monad.State.Lazy (State, execState, modify)
 import Data.Either (isLeft)
+import Data.Functor.Barbie (bmap)
+import Data.Functor.Identity (Identity (..))
 import Data.List (isInfixOf, isPrefixOf)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
@@ -21,18 +23,18 @@ import Haskell.Template.Config (
 import Haskell.Template.Helper (adjustedDefaultConfig)
 import Test.Hspec
 
-withAll :: TemplateConfig
+withAll :: TemplateConfig Identity
 withAll =
-  (templateConfig adjustedDefaultConfig) {
-    allowModifying = ConfigSetting undefined True
-    , allowRemoving = ConfigSetting undefined True
+  withAdding {
+    allowModifying = Identity True
+    , allowRemoving = Identity True
     }
 
-withAdding :: TemplateConfig
-withAdding = templateConfig adjustedDefaultConfig
+withAdding :: TemplateConfig Identity
+withAdding = bmap (Identity . value) $ templateConfig adjustedDefaultConfig
 
-noEdits :: TemplateConfig
-noEdits = withAdding {allowAdding = ConfigSetting undefined False}
+noEdits :: TemplateConfig Identity
+noEdits = withAdding {allowAdding = Identity False}
 
 spec :: Spec
 spec =
@@ -179,7 +181,7 @@ retrieve :: State [a] b -> [a]
 retrieve = reverse . flip execState []
 
 getComment
-  :: TemplateConfig
+  :: TemplateConfig Identity
   -> String
   -> String
   -> Either String [MatchKind [String]]
