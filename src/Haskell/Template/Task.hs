@@ -310,8 +310,8 @@ in case of failure.
 
 This function returns an encapsulated Bool value if all tests pass.
 It will only be `True` if the submission contains a clone of the sample solution,
-the semantics phase is not disabled by 'disableSemantics' and
-the task was also configured to add a custom message on clones via 'messageOnCloningSampleSolution'.
+the semantics phase is not disabled and
+the task was also configured to add a custom message on clones.
 Otherwise, the value will always be `False`.
 This can be used by the caller to conditionally add the sample solution
 after the grading is already completed, with `maybeSampleSolution`.

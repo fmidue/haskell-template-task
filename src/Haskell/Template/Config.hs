@@ -599,34 +599,21 @@ processConfig reject inform rawConfig = do
       else pure Nothing
   return (completedConfig, (m, s, parsedS), ms)
 
-{- |
-Extract the sample solution if 'provideSampleSolution' is enabled
-and 'disableSemantics' is not enabled.
+{- | Returns the sample solution to be shown to students.
+Uses 'Nothing' when the config didn't configure it to be shown.
 -}
 maybeSampleSolution :: TaskInstance -> Maybe Doc
 maybeSampleSolution TaskInstance {sampleSolution} = string <$> sampleSolution
 
-{- |
-Extract the value of the `addCodeWorldEditButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
--}
+-- | Checks whether the edit in CodeWorld button should be shown.
 getCodeWorldEditButtonOption :: TaskInstance -> Bool
 getCodeWorldEditButtonOption = runIdentity . addCodeWorldEditButton . runnerInstance
 
-{- |
-Extract the value of the `addRunButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
--}
+-- | Checks whether the run in CodeWorld button should be shown.
 getRunButtonOption :: TaskInstance -> Bool
 getRunButtonOption = runIdentity . addRunButton . runnerInstance
 
-{- |
-Extract the value of the `addCodeWorldPartialRenderButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
--}
+-- | Checks whether the partial render in CodeWorld button should be shown.
 getCodeWorldPartialRenderButtonOption :: TaskInstance -> Bool
 getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderButton . runnerInstance
 
