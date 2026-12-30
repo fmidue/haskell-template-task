@@ -1,10 +1,13 @@
 Aeson
+Anyclass
 asum
 Autolib
 autotool
 BDecls
 Bifunctor
 bimap
+bmap
+cls
 Cls
 concat
 Disj
@@ -24,6 +27,7 @@ ghci
 github
 GTo
 hlint
+Hse
 hsep
 Hspec
 HUnit
