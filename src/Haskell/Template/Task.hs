@@ -194,12 +194,10 @@ check reject inform path i = do
           }
       , ..
       }
-    , (m, s, maybeTemplateAst)
+    , (m, s)
     , ms
     ) <-
     processConfig reject inform i
-  let exts = value languageExtensions
-  templateAst <- maybe (parse reject exts s) pure maybeTemplateAst
 
   case value $ status detectOpportunitiesToUseCaseOfWithMaybe of
     Ignore
@@ -219,7 +217,9 @@ check reject inform path i = do
   unless (null (value hlintErrors `intersect` value hlintSuggestions)) $
     reject "You may not specify an HLint suggestion as an error at the same time"
 
-  let usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
+  let
+    exts = value languageExtensions
+    usedForbiddenExtensions = forbiddenLanguageExtensions `intersect` exts
   unless (null usedForbiddenExtensions)
     $ reject
     $ text
@@ -228,6 +228,8 @@ check reject inform path i = do
       ++ intercalate ", " (map E.prettyExtension usedForbiddenExtensions)
 
   checkUniqueness (m : map fst ms)
+  inform $ string $ "Parsing template module " <> m
+  templateAst <- parse reject exts s
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
   void $ parseModule exts `mapM` ms

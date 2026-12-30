@@ -581,22 +581,13 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (TaskConfig, (String, String, Maybe (E.Module E.SrcSpanInfo)), [(String, String)])
+  -> m (TaskConfig, (String, String), [(String, String)])
 processConfig reject inform rawConfig = do
   (completedConfig, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
-  let
-    exts = value $ languageExtensions completedConfig
-    feedback = feedbackConfig completedConfig
-    shouldKeepTemplateAst =
-      value (syntaxCutoff feedback) >= TemplateMatch
-        || not (value $ disableSemantics feedback)
+  let exts = value $ languageExtensions completedConfig
   ((m, s), ms) <- nameModules (reject . string) exts modules
-  parsedS <-
-    if shouldKeepTemplateAst
-      then Just <$> parse reject exts s
-      else pure Nothing
-  return (completedConfig, (m, s, parsedS), ms)
+  return (completedConfig, (m, s), ms)
 
 {- | Returns the sample solution to be shown to students.
 Uses 'Nothing' when the config didn't configure it to be shown.
@@ -630,7 +621,10 @@ toInstance configString =
     , otherModules
     , taskName
     , initialTask
-    , templateMatchAst
+    , templateMatchAst =
+        if shouldKeepTemplateAst
+          then Just parsedTemplateMatchAst
+          else Nothing
     , sampleSolutionToProvide =
         if shouldProvideSampleSolution
           then Just renamedSampleSolution
@@ -641,7 +635,7 @@ toInstance configString =
           else Nothing
     }
   where
-    (taskConfig, (taskName, initialTask, templateMatchAst), otherModules) =
+    (taskConfig, (taskName, initialTask), otherModules) =
       fromJust (processConfig (fail . show) (const $ pure ()) configString)
 
     sampleSolution = fromJust $ lookup "SampleSolution" otherModules
@@ -652,10 +646,19 @@ toInstance configString =
           (fail . show)
           (value $ languageExtensions taskConfig)
           renamedSampleSolution
+    parsedTemplateMatchAst =
+      fromJust $
+        parse
+          (fail . show)
+          (value $ languageExtensions taskConfig)
+          initialTask
     shouldProvideSampleSolution =
       value (provideSampleSolution feedback)
         && not (value $ disableSemantics feedback)
     shouldDetectSampleSolutionClone =
       isJust (value $ messageOnCloningSampleSolution feedback)
         && not (value $ disableSemantics feedback)
+    shouldKeepTemplateAst =
+      value (syntaxCutoff feedback) >= TemplateMatch
+        || not (value $ disableSemantics feedback)
     feedback = feedbackConfig taskConfig
