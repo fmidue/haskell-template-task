@@ -540,8 +540,8 @@ runMatchTestOn
   -> E.Module E.SrcSpanInfo
   -> (Result () -> m b)
   -> m b
-runMatchTestOn reject templateAst submission whatToDo = do
-  case Match.test templateAst submission of
+runMatchTestOn reject template submission whatToDo = do
+  case Match.test template submission of
     Continue ->
       reject
         [SI.i|Haskell.Template.Central.matchTemplate:
