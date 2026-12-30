@@ -279,10 +279,10 @@ check reject inform path i = do
         )
         undefined
   where
-    checkUniqueness xs = when (nubOrd xs /= xs) $ reject "duplicate module name"
     parseModule exts (moduleName', content) = do
       inform $ string $ "Parsing module " <> moduleName'
       parse reject exts content
+    checkUniqueness xs = when (nubOrd xs /= xs) $ reject "duplicate module name"
 
 {- |
 Enforces completely writing the file by flushing the output,
