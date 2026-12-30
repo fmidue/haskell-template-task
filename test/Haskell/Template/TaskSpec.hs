@@ -135,9 +135,9 @@ spec = do
             }
         semanticsDisabled =
           detectClones {disableSemantics = ConfigSetting False True}
-      sampleSolutionAst (instanceWithFeedback feedback) `shouldSatisfy` isNothing
-      sampleSolutionAst (instanceWithFeedback detectClones) `shouldSatisfy` isJust
-      sampleSolutionAst (instanceWithFeedback semanticsDisabled) `shouldSatisfy` isNothing
+      sampleSolutionCloneDetails (instanceWithFeedback feedback) `shouldSatisfy` isNothing
+      sampleSolutionCloneDetails (instanceWithFeedback detectClones) `shouldSatisfy` isJust
+      sampleSolutionCloneDetails (instanceWithFeedback semanticsDisabled) `shouldSatisfy` isNothing
   describe "hlintFeedback" $ do
     it "accepts code without warnings/errors" $
       hlintIO baseHlintConfig baseLanguageExtensions noError errorP hlintErrors `shouldReturn` []

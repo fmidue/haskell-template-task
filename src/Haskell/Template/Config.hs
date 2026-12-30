@@ -497,8 +497,7 @@ data TaskInstance = TaskInstance {
   , template :: String
   , templateAst :: Maybe (E.Module E.SrcSpanInfo)
   , sampleSolution :: Maybe String
-  , sampleSolutionAst :: Maybe (E.Module E.SrcSpanInfo)
-  , sampleCloneMessage :: Maybe String
+  , sampleSolutionCloneDetails :: Maybe (E.Module E.SrcSpanInfo, String)
   }
   deriving Generic
 
@@ -636,11 +635,10 @@ toInstance configString =
         if shouldProvideSampleSolution
           then Just renamedSampleSolution
           else Nothing
-    , sampleSolutionAst =
+    , sampleSolutionCloneDetails =
         if shouldDetectSampleSolutionClone
-          then Just parsedSampleSolutionAst
+          then Just (parsedSampleSolutionAst, fromJust $ value $ messageOnCloningSampleSolution feedback)
           else Nothing
-    , sampleCloneMessage = value $ messageOnCloningSampleSolution feedback
     }
   where
     (taskConfig, (taskName, template, templateAst), otherModules) =
