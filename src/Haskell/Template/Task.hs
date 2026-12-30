@@ -279,9 +279,9 @@ check reject inform path i = do
         )
         undefined
   where
-    parseModule exts (moduleName', content) = do
-      inform $ string $ "Parsing module " <> moduleName'
-      parse reject exts content
+    parseModule exts (m, s) = do
+      inform $ string $ "Parsing module " <> m
+      parse reject exts s
     checkUniqueness xs = when (nubOrd xs /= xs) $ reject "duplicate module name"
 
 {- |
@@ -767,12 +767,12 @@ verificationPhases
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-verificationPhases reject inform template templateAST submissionFile modules templateInstance codeAnalysisConfig exts submission dirname =
+verificationPhases reject inform template templateAST submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
   [ -- Parsing: Reject if the submission does not parse; otherwise commit the abstract syntax tree.
     put . (,Nothing) =<< lift (parse reject exts submission)
   , -- TemplateMatch: Reject on task template violations according to settings (modifying, adding, deleting).
     gets fst
-      >>= (lift . matchTemplate reject templateInstance 2 template templateAST submission)
+      >>= (lift . matchTemplate reject templateConfig 2 template templateAST submission)
   , lift $ -- Compilation:
       do
         -- Reject if submission does not compile with provided hidden modules,
@@ -788,7 +788,7 @@ verificationPhases reject inform template templateAST submissionFile modules tem
         -- Reject if submission does not compile with provided hidden modules.
         -- This only runs when allowModifying is set to True in the config
         -- and displays a custom message telling students not to change type signatures.
-        when (runIdentity (allowModifying templateInstance)) $ do
+        when (runIdentity (allowModifying templateConfig)) $ do
           compilationWithTests <-
             liftIO
               $ runInterpreter
