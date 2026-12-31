@@ -178,7 +178,7 @@ codeAnalysisConfig:
 \#                                 (the sample solution is then not provided to clone-detected submissions);
 \#                                 defaults to not doing this check.
 ----------
-module Solution where
+module Solution where -- must be the first module; can be named arbitrarily or not at all
 import Prelude
 
 r :: [a] -> [a]
@@ -190,7 +190,7 @@ module Test (test) where
 import Prelude
 {-
 If this module is present, Test.test is used to check the submission.
-Otherwise, Solution.test is used.
+Otherwise, Solution.test (subject to module naming above) is used.
 
 'test' has to be Test.HUnit.Testable, so assertions build with (@?=) will work,
 as do plain 'Bool's.
@@ -212,7 +212,7 @@ test =
        Solution.r xs == Prelude.reverse xs
   ]
 ----------
-module SampleSolution where
+module SampleSolution where -- must be named thus; can appear anywhere after the first module
 import Prelude
 
 {-
@@ -226,7 +226,7 @@ r = reverse
 ----------
 module SomeHiddenModule where
 import Prelude
-{- This module is also not shown to the student but is available to the code -}
+{- This module is also not shown (like Test and SampleSolution) to the student but is available to the code. -}
 {-
 Also available are the following modules:
 
