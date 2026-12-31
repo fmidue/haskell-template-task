@@ -187,7 +187,7 @@ spec = do
           ++ '\n'
           : rejectLine
     it "fails with forbidden warnings" $
-      exceptionToString (gradeIO (toCode incompletePattern [useImport, tests]) useImport)
+      exceptionToString (gradeIO (toCode incompletePattern [useImport, tests, sampleSolution]) useImport)
         `shouldReturn` [SI.__i|
          Solution.hs:5:1: error: [GHC-62161] [-Wincomplete-patterns (in -Wextra), Werror=incomplete-patterns]
              Pattern match(es) are non-exhaustive
@@ -236,7 +236,14 @@ spec = do
   where
     rejectLine = '\n' : '\n' : render rejectHint
     exceptionToString f = catch f (\(CustomException x) -> pure $ render x)
-    withHlintError = toCode idError [useId]
+    withHlintError = toCode idError [useId, sampleSolution]
+    sampleSolution =
+      [SI.__i|
+      module SampleSolution where
+      import Prelude
+      r :: [a] -> [a]
+      r = reverse
+      |]
     useImport =
       [SI.__i|
       module Solution where
