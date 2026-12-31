@@ -197,7 +197,7 @@ as do plain 'Bool's.
 If your test suite comprises more than a single assertion, you should use a list
 of named test cases (see (~:)) to provide better feedback.
 
-Example:
+Example (see further below for descriptions of TestHelper and TestHarness):
 -}
 import TestHelper (qc)
 import TestHarness
