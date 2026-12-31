@@ -14,8 +14,9 @@ import Haskell.Template.Config (
   ConfigSetting (..),
   Status (..),
   TaskConfig (..),
+  encodeToYaml,
  )
-import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
+import Haskell.Template.Helper (adjustedDefaultConfig, evaluateGrade)
 import Haskell.Template.ParseHelper (parse)
 import Haskell.Template.Task (getMaybeFeedback)
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
@@ -26,7 +27,7 @@ import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 maybeTaskConfig :: Status -> String
 maybeTaskConfig maybeStatus =
-  encodeConfig (maybeConfig maybeStatus)
+  encodeToYaml (maybeConfig maybeStatus)
     ++ [SI.i|
 ---
 module Solution where
@@ -132,7 +133,7 @@ spec = do
         Right _ -> False
     it "respects default language extensions" $ do
       let settings =
-            encodeConfig
+            encodeToYaml
               ((maybeConfig Hint) {languageExtensions = ConfigSetting False [DisableExtension ImplicitPrelude]})
       let taskConfig =
             [SI.i|#{settings}

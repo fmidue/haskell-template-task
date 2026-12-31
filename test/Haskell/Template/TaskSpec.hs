@@ -34,10 +34,11 @@ import Haskell.Template.Config (
   TaskConfig (..),
   TaskInstance (..),
   defaultCode,
+  encodeToYaml,
   processConfig,
   toInstance,
  )
-import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig)
+import Haskell.Template.Helper (adjustedDefaultConfig)
 import qualified Language.Haskell.Exts as E
 import System.Directory (
   getTemporaryDirectory,
@@ -357,7 +358,7 @@ spec = do
     cloneMessage = "Clone found"
 
 toCode :: TaskConfig -> [String] -> String
-toCode config programs = intercalate "\n----\n" $ encodeConfig config : programs
+toCode config programs = intercalate "\n----\n" $ encodeToYaml config : programs
 
 taskConfigWithModules :: String -> HaskellConfig
 taskConfigWithModules configString =

@@ -2,7 +2,6 @@ module Haskell.Template.Helper (
   adjustedDefaultConfig,
   evaluateGrade,
   encode,
-  encodeConfig,
 ) where
 
 import Control.Exception (IOException, try)
@@ -12,14 +11,12 @@ import Data.Functor.Identity (Identity (..), runIdentity)
 import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
-import Data.Text (unpack)
-import Data.Text.Encoding (decodeUtf8Lenient)
-import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
   ConfigSetting (..),
   HaskellConfig (..),
   TaskConfig (..),
   defaultCode,
+  encodeToYaml,
   processConfig,
   toInstance,
  )
@@ -64,9 +61,6 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
 
 encode :: ToJSON a => a -> Maybe String -> String
 encode doc override =
-  encodeConfig doc ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
+  encodeToYaml doc ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
   where
     defaultCodeModules = unlines $ dropWhile (not . isPrefixOf "---") (lines defaultCode)
-
-encodeConfig :: ToJSON a => a -> String
-encodeConfig = unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)

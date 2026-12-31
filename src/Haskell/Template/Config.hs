@@ -34,7 +34,7 @@ module Haskell.Template.Config (
   TaskInstance (..),
   toInstance,
   HaskellConfig (..),
-  encodeConfig,
+  encodeToYaml,
 ) where
 
 import Autolib.Reader (Reader (..), getInput, setInput)
@@ -684,10 +684,10 @@ instance ToDoc HaskellConfig where
   toDocPrec _ (HaskellConfig (config, (_, template), modules)) =
     ToDoc.vcat
       $ intersperse (ToDoc.text $ replicate 3 '-')
-      $ [ ToDoc.text $ encodeConfig config
+      $ [ ToDoc.text $ encodeToYaml config
         , ToDoc.text template
         ]
         ++ map (ToDoc.text . snd) modules
 
-encodeConfig :: TaskConfig -> String
-encodeConfig = T.unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
+encodeToYaml :: ToJSON a => a -> String
+encodeToYaml = T.unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
