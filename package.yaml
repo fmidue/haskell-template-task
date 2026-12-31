@@ -46,6 +46,7 @@ dependencies:
   - template-haskell
   - th-reify-many
   - barbies
+  - utility-ht
 
 ghc-options:
   - -Wall

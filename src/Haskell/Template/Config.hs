@@ -58,6 +58,7 @@ import Data.Functor.Barbie (FunctorB, Rec (..), bmap)
 import Data.Functor.Identity (Identity (..), runIdentity)
 import Data.List (groupBy, intercalate, isPrefixOf)
 import Data.List.Extra (replace)
+import Data.List.HT (removeEach)
 import Data.Maybe (fromJust, isJust)
 import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
@@ -618,7 +619,7 @@ toInstance configString =
     , maxAllowedLineLength = value $ maxLineLength taskConfig
     , semanticsAfter = value $ syntaxCutoff feedback
     , semanticsDisabled = value $ disableSemantics feedback
-    , otherModules = filter ((/= "SampleSolution") . fst) otherModules
+    , otherModules = remainingModules
     , taskName
     , initialTask
     , templateMatchAst =
@@ -638,7 +639,11 @@ toInstance configString =
     (taskConfig, (taskName, initialTask), otherModules) =
       fromJust (processConfig (fail . show) (const $ pure ()) configString)
 
-    sampleSolution = fromJust $ lookup "SampleSolution" otherModules
+    (sampleSolution, remainingModules) =
+      fromJust $
+        lookup
+          "SampleSolution"
+          [(name, (m, ms)) | ((name, m), ms) <- removeEach otherModules]
     renamedSampleSolution = replace "SampleSolution" taskName sampleSolution
     parsedSampleSolutionAst =
       fromJust $

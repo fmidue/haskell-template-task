@@ -67,6 +67,7 @@ library
     , text
     , th-reify-many
     , transformers
+    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml
@@ -123,6 +124,7 @@ test-suite haskell-template-task-test
     , text
     , th-reify-many
     , transformers
+    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml
