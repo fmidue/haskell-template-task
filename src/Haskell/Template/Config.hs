@@ -227,7 +227,8 @@ r = reverse
 ----------
 module SomeHiddenModule where
 import Prelude
-{- This module is also not shown (like Test and SampleSolution) to the student but is available to the code. -}
+{- This module is also not shown (like Test and SampleSolution) to the student but is available to
+all modules specified in the task config including student submissions. -}
 {-
 Also available are the following modules:
 
@@ -243,9 +244,9 @@ Also available are the following modules:
   TestHarness  (Import this in Test)
     syntaxCheck :: (Module SrcSpanInfo -> Assertion) -> Assertion
     findTopLevelDeclsOf :: String -> Module SrcSpanInfo -> [Decl SrcSpanInfo]
-    contains
+    contains :: (Data a, Typeable b) => (b -> Bool) -> a -> Bool
     ident :: String -> Name SrcSpanInfo -> Bool
-      (Used to implement syntax checks. Example usage: see above)
+      (Used to implement syntax checks.)
 
     allowFailures :: Int -> [Test] -> Assertion
       (Detailed output of correct/incorrect Tests in case of failure,
