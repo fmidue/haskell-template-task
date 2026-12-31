@@ -61,12 +61,12 @@ import Haskell.Template.Config (
   ConfigSetting (..),
   FeedbackPhase (..),
   GhcAnalysisConfig (..),
+  HaskellConfig (..),
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
   TaskInstance (..),
   TemplateConfig (..),
-  processConfig,
  )
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
 import Haskell.Template.Detection.Helper (getOriginalAnnotation)
@@ -180,24 +180,22 @@ check
   => (forall a. Doc -> m a)
   -> (Doc -> m ())
   -> FilePath
-  -> String
+  -> HaskellConfig
   -> m ()
-check reject inform path i = do
-  checkUnsafe reject i
-  ( TaskConfig {
-      maxLineLength
-      , codeAnalysisConfig =
-        CodeAnalysisConfig {
-          ghcAnalysisConfig = GhcAnalysisConfig {..}
-          , hlintAnalysisConfig = HlintAnalysisConfig {..}
-          , ..
-          }
-      , ..
-      }
-    , (m, s)
-    , ms
-    ) <-
-    processConfig reject inform i
+check reject inform path (HaskellConfig configWithModules) = do
+  let (taskConfig, (m, s), ms) = configWithModules
+  void $ checkUnsafe reject `mapM` (s : map snd ms)
+  let TaskConfig {
+        maxLineLength
+        , codeAnalysisConfig =
+          CodeAnalysisConfig {
+            ghcAnalysisConfig = GhcAnalysisConfig {..}
+            , hlintAnalysisConfig = HlintAnalysisConfig {..}
+            , ..
+            }
+        , ..
+        } =
+          taskConfig
 
   case value $ status detectOpportunitiesToUseCaseOfWithMaybe of
     Ignore

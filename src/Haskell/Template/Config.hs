@@ -33,10 +33,13 @@ module Haskell.Template.Config (
   TemplateConfig (..),
   TaskInstance (..),
   toInstance,
+  HaskellConfig (..),
+  encodeConfig,
 ) where
 
-import Autolib.Reader (Reader)
-import Autolib.ToDoc (ToDoc)
+import Autolib.Reader (Reader (..), getInput, setInput)
+import Autolib.ToDoc (ToDoc (..))
+import qualified Autolib.ToDoc as ToDoc (text, vcat)
 import Control.Monad (unless)
 import Data.Aeson (
   FromJSON (..),
@@ -56,14 +59,16 @@ import Data.Aeson.Types (GToJSON, Object, Zero, emptyObject, parseMaybe)
 import qualified Data.ByteString.Char8 as BS
 import Data.Functor.Barbie (FunctorB, Rec (..), bmap)
 import Data.Functor.Identity (Identity (..), runIdentity)
-import Data.List (groupBy, intercalate, isPrefixOf)
+import Data.List (groupBy, intercalate, intersperse, isPrefixOf)
 import Data.List.Extra (replace)
 import Data.List.HT (removeEach)
 import Data.Maybe (fromJust, isJust)
 import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
+import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Text.Lazy (pack)
 import Data.Yaml (Parser, decodeEither')
+import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import GHC.Generics (Generic, Rep)
 import Haskell.Template.Instances (deriveConfigInstances)
 import Haskell.Template.ParseHelper (parse)
@@ -610,8 +615,8 @@ getCodeWorldPartialRenderButtonOption :: TaskInstance -> Bool
 getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderButton . runnerConfiguration
 
 -- | Turns a valid config into an instance
-toInstance :: String -> TaskInstance
-toInstance configString =
+toInstance :: HaskellConfig -> TaskInstance
+toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
   TaskInstance {
     templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
     , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
@@ -637,9 +642,6 @@ toInstance configString =
           else Nothing
     }
   where
-    (taskConfig, (taskName, initialTask), otherModules) =
-      fromJust (processConfig (fail . show) (const $ pure ()) configString)
-
     (sampleSolution, remainingModules) =
       fromJust $
         lookup
@@ -668,3 +670,24 @@ toInstance configString =
       value (syntaxCutoff feedback) >= TemplateMatch
         || not (value $ disableSemantics feedback)
     feedback = feedbackConfig taskConfig
+
+newtype HaskellConfig = HaskellConfig (TaskConfig, (String, String), [(String, String)])
+
+instance Reader HaskellConfig where
+  atomic_readerPrec _ = do
+    cs <- getInput
+    setInput ""
+    configWithModules <- processConfig (fail . show) (const $ pure ()) cs
+    return $ HaskellConfig configWithModules
+
+instance ToDoc HaskellConfig where
+  toDocPrec _ (HaskellConfig (config, (_, template), modules)) =
+    ToDoc.vcat
+      $ intersperse (ToDoc.text $ replicate 3 '-')
+      $ [ ToDoc.text $ encodeConfig config
+        , ToDoc.text template
+        ]
+        ++ map (ToDoc.text . snd) modules
+
+encodeConfig :: TaskConfig -> String
+encodeConfig = T.unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)

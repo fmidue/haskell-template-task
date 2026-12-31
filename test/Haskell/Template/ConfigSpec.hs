@@ -14,6 +14,7 @@ import Haskell.Template.Config (
   ConfigSetting (..),
   FeedbackConfig (..),
   GhcAnalysisConfig (..),
+  HaskellConfig (..),
   HlintAnalysisConfig (..),
   RunnerConfig (..),
   Status (..),
@@ -41,7 +42,12 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
 
   let updateInform doc = modifyIORef ref (\is -> is . (show doc :))
 
-  result <- try (check (fail . show) updateInform dir configString) :: IO (Either IOException ())
+  result <-
+    ( try $ do
+        configWithModules <- processConfig (fail . show) updateInform configString
+        check (fail . show) updateInform dir (HaskellConfig configWithModules)
+    )
+      :: IO (Either IOException ())
 
   infos <- readIORef ref
 

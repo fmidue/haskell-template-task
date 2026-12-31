@@ -16,6 +16,7 @@ import Control.Monad.Catch (
  )
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Writer (runWriterT, tell)
+import Data.Functor.Identity (Identity (..), runIdentity)
 import Data.List (intercalate, isPrefixOf)
 import Data.List.Extra (split)
 import Data.Maybe (isJust, isNothing)
@@ -27,11 +28,13 @@ import Haskell.Template.Config (
   FeedbackConfig (..),
   FeedbackPhase (..),
   GhcAnalysisConfig (..),
+  HaskellConfig (..),
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
   TaskInstance (..),
   defaultCode,
+  processConfig,
   toInstance,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig)
@@ -279,6 +282,7 @@ spec = do
     withCloneMessage = toCode cloneMessageSetting $ map unlines $ drop 1 baseConfigSections
     instanceWithFeedback feedback =
       toInstance
+        $ taskConfigWithModules
         $ toCode (baseConfig {feedbackConfig = feedback})
         $ map unlines
         $ drop 1 baseConfigSections
@@ -355,6 +359,15 @@ spec = do
 toCode :: TaskConfig -> [String] -> String
 toCode config programs = intercalate "\n----\n" $ encodeConfig config : programs
 
+taskConfigWithModules :: String -> HaskellConfig
+taskConfigWithModules configString =
+  HaskellConfig
+    $ runIdentity
+    $ processConfig
+      (Identity . error . show)
+      (const $ pure ())
+      configString
+
 gradeIO :: String -> String -> IO String
 gradeIO task submission = snd <$> gradeIOWithRes task submission
 
@@ -370,7 +383,7 @@ gradeIOWithRes task submission = do
         (throwM . CustomException)
         (tell . show)
         dir
-        (toInstance task)
+        (toInstance $ taskConfigWithModules task)
         submission
 
 hlintIO

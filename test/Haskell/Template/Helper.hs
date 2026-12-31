@@ -17,6 +17,7 @@ import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
   ConfigSetting (..),
+  HaskellConfig (..),
   TaskConfig (..),
   defaultCode,
   processConfig,
@@ -43,6 +44,7 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
 
   let updateInform doc = modifyIORef ref (\is -> is . (show doc :))
 
+  configWithModules <- processConfig (fail . show) (const $ pure ()) configString
   result <-
     try
       ( grade
@@ -51,7 +53,7 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
           (fail . show)
           updateInform
           dir
-          (toInstance configString)
+          (toInstance $ HaskellConfig configWithModules)
           submission
       )
       :: IO (Either IOException Bool)
