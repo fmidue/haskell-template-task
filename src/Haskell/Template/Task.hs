@@ -232,9 +232,9 @@ check reject inform path (HaskellConfig configWithModules) = do
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
   void $ parseModule exts `mapM` ms
-  case [(src, rest) | (("SampleSolution", src), rest) <- removeEach ms] of
-    [] -> reject "It is mandatory to provide a sample solution."
-    (sampleSolution, others) : _ -> when (value rigorousValidation) $ do
+  case lookup "SampleSolution" [(name, (src, rest)) | ((name, src), rest) <- removeEach ms] of
+    Nothing -> reject "It is mandatory to provide a sample solution."
+    Just (sampleSolution, others) -> when (value rigorousValidation) $ do
       let stricterCodeAnalysisConfig =
             CodeAnalysisConfig {
               ghcAnalysisConfig =
