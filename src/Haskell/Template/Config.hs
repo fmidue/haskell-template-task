@@ -594,7 +594,7 @@ processConfig reject inform rawConfig = do
   inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
   let exts = value $ languageExtensions completedConfig
   ((moduleName, initialCode), otherModules) <- nameModules (reject . string) exts modules
-  pure HaskellConfig {moduleName, initialCode, taskConfig = completedConfig, otherModules}
+  pure HaskellConfig {taskConfig = completedConfig, ..}
 
 {- | Returns the sample solution to be shown to students.
 Uses 'Nothing' when the config didn't configure it to be shown.
@@ -616,7 +616,7 @@ getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderB
 
 -- | Turns a valid config into an instance
 toInstance :: HaskellConfig -> HaskellInstance
-toInstance HaskellConfig {moduleName = taskName, initialCode = template, taskConfig, otherModules} =
+toInstance HaskellConfig {moduleName = taskName, initialCode = template, ..} =
   HaskellInstance {
     templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
     , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
@@ -685,7 +685,7 @@ instance Reader HaskellConfig where
     processConfig (fail . show) (const $ pure ()) cs
 
 instance ToDoc HaskellConfig where
-  toDocPrec _ HaskellConfig {taskConfig, initialCode, otherModules} =
+  toDocPrec _ HaskellConfig {..} =
     ToDoc.vcat
       $ intersperse (ToDoc.text $ replicate 3 '-')
       $ [ ToDoc.text $ encodeToYaml taskConfig
