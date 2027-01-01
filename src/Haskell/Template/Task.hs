@@ -506,9 +506,9 @@ matchTemplate
   -> String
   -> E.Module E.SrcSpanInfo
   -> m ()
-matchTemplate reject config context templateSource templateAST submission submissionAST =
+matchTemplate reject config context template templateAST submission submissionAST =
   runMatchTestOn reject templateAST submissionAST $ \case
-    Fail loc -> mapM_ (rejectMatch rejectWithHint config context templateSource submission) loc
+    Fail loc -> mapM_ (rejectMatch rejectWithHint config context template submission) loc
       where
         rejectWithHint = rejectWithMessage reject rejectHint
     Ok () -> return ()
@@ -538,8 +538,8 @@ runMatchTestOn
   -> E.Module E.SrcSpanInfo
   -> (Result () -> m b)
   -> m b
-runMatchTestOn reject templateAST submission whatToDo = do
-  case Match.test templateAST submission of
+runMatchTestOn reject template submission whatToDo = do
+  case Match.test template submission of
     Continue ->
       reject
         [SI.i|Haskell.Template.Central.matchTemplate:
@@ -767,12 +767,12 @@ verificationPhases
   -> String
   -> FilePath
   -> [StateT (E.Module E.SrcSpanInfo, Maybe (E.Module (Scoped E.SrcSpanInfo))) m ()]
-verificationPhases reject inform templateSource templateAST submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
+verificationPhases reject inform template templateAST submissionFile modules templateConfig codeAnalysisConfig exts submission dirname =
   [ -- Parsing: Reject if the submission does not parse; otherwise commit the abstract syntax tree.
     put . (,Nothing) =<< lift (parse reject exts submission)
   , -- TemplateMatch: Reject on task template violations according to settings (modifying, adding, deleting).
     gets fst
-      >>= (lift . matchTemplate reject templateConfig 2 templateSource templateAST submission)
+      >>= (lift . matchTemplate reject templateConfig 2 template templateAST submission)
   , lift $ -- Compilation:
       do
         -- Reject if submission does not compile with provided hidden modules,

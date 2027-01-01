@@ -616,7 +616,7 @@ getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderB
 
 -- | Turns a valid config into an instance
 toInstance :: HaskellConfig -> TaskInstance
-toInstance (HaskellConfig (taskConfig, (taskName, templateSource), otherModules)) =
+toInstance (HaskellConfig (taskConfig, (taskName, template), otherModules)) =
   TaskInstance {
     templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
     , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
@@ -627,7 +627,7 @@ toInstance (HaskellConfig (taskConfig, (taskName, templateSource), otherModules)
     , semanticsDisabled = value $ disableSemantics feedback
     , otherModules = remainingModules
     , taskName
-    , template = templateSource
+    , template
     , templateMatchAst =
         if shouldKeepTemplateAst
           then Just parsedTemplateMatchAst
@@ -659,7 +659,7 @@ toInstance (HaskellConfig (taskConfig, (taskName, templateSource), otherModules)
         parse
           (fail . show)
           (value $ languageExtensions taskConfig)
-          templateSource
+          template
     shouldProvideSampleSolution =
       value (provideSampleSolution feedback)
         && not (value $ disableSemantics feedback)
@@ -681,11 +681,11 @@ instance Reader HaskellConfig where
     return $ HaskellConfig configWithModules
 
 instance ToDoc HaskellConfig where
-  toDocPrec _ (HaskellConfig (config, (_, templateSource), modules)) =
+  toDocPrec _ (HaskellConfig (config, (_, template), modules)) =
     ToDoc.vcat
       $ intersperse (ToDoc.text $ replicate 3 '-')
       $ [ ToDoc.text $ encodeToYaml config
-        , ToDoc.text templateSource
+        , ToDoc.text template
         ]
         ++ map (ToDoc.text . snd) modules
 
