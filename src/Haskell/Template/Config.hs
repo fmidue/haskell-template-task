@@ -198,7 +198,7 @@ import Prelude
 If this module is present, Test.test is used to check the submission.
 Otherwise, Solution.test (subject to module naming above) is used.
 
-'test' has to be Test.HUnit.Testable, so assertions build with (@?=) will work,
+'test' has to be Test.HUnit.Testable, so assertions built with (@?=) will work,
 as do plain 'Bool's.
 If your test suite comprises more than a single assertion, you should use a list
 of named test cases (see (~:)) to provide better feedback.
@@ -206,7 +206,7 @@ of named test cases (see (~:)) to provide better feedback.
 Example (see further below for descriptions of TestHelper and TestHarness):
 -}
 import TestHelper (qc)
-import TestHarness
+import TestHarness -- not actually used in this example
 import Test.HUnit (Test, (@?=), (~:))
 
 import qualified Solution
@@ -233,20 +233,20 @@ r = reverse
 module SomeHiddenModule where
 import Prelude
 {- This module is also not shown (like Test and SampleSolution) to the student but is available to
-all modules specified in the task config including student submissions. -}
+all modules specified in the task config and also to student submissions. -}
 {-
-Also available are the following modules:
+Also available are the following modules (only some of their API given here):
 
-  TestHelper   (Import this in Solution or Test)
-    (Use either of the following instead of 'quickCheck' to turn a property into a HUnit assertion.)
+  TestHelper   (Import this in Test and possibly in Solution.)
+    (Use either of the following instead of 'quickCheck' to turn a property into an HUnit assertion.)
     qcWithArgs :: Testable prop => Int -> Args -> prop -> Assertion
-      (Provide a timeout (in ms) and Arbitrary QuickCheck Args)
+      (Provide a timeout (in ms) and arbitrary QuickCheck Args.)
     qc'        :: Testable prop => Int -> Int -> prop -> Assertion
-      (Provide a timeout (in ms) and a number for 'maxSuccess')
+      (Provide a timeout (in ms) and a number for 'maxSuccess'.)
     qc         :: Testable prop => Int -> prop -> Assertion
-      (Provide a timeout (in ms))
+      (Provide a timeout (in ms).)
 
-  TestHarness  (Import this in Test)
+  TestHarness  (Import this in Test.)
     syntaxCheck :: (Module SrcSpanInfo -> Assertion) -> Assertion
     findTopLevelDeclsOf :: String -> Module SrcSpanInfo -> [Decl SrcSpanInfo]
     contains :: (Data a, Typeable b) => (b -> Bool) -> a -> Bool
