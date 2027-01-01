@@ -501,7 +501,7 @@ data TaskInstance = TaskInstance {
   , semanticsDisabled :: Bool
   , otherModules :: [(String, String)]
   , taskName :: String
-  , initialTask :: String
+  , template :: String
   , templateMatchAst :: Maybe (E.Module E.SrcSpanInfo)
   , sampleSolutionToProvide :: Maybe String
   , sampleSolutionCloneDetails :: Maybe (E.Module E.SrcSpanInfo, String)
@@ -616,7 +616,7 @@ getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderB
 
 -- | Turns a valid config into an instance
 toInstance :: HaskellConfig -> TaskInstance
-toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
+toInstance (HaskellConfig (taskConfig, (taskName, templateSource), otherModules)) =
   TaskInstance {
     templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
     , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
@@ -627,7 +627,7 @@ toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
     , semanticsDisabled = value $ disableSemantics feedback
     , otherModules = remainingModules
     , taskName
-    , initialTask
+    , template = templateSource
     , templateMatchAst =
         if shouldKeepTemplateAst
           then Just parsedTemplateMatchAst
@@ -659,7 +659,7 @@ toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
         parse
           (fail . show)
           (value $ languageExtensions taskConfig)
-          initialTask
+          templateSource
     shouldProvideSampleSolution =
       value (provideSampleSolution feedback)
         && not (value $ disableSemantics feedback)
@@ -681,11 +681,11 @@ instance Reader HaskellConfig where
     return $ HaskellConfig configWithModules
 
 instance ToDoc HaskellConfig where
-  toDocPrec _ (HaskellConfig (config, (_, template), modules)) =
+  toDocPrec _ (HaskellConfig (config, (_, templateSource), modules)) =
     ToDoc.vcat
       $ intersperse (ToDoc.text $ replicate 3 '-')
       $ [ ToDoc.text $ encodeToYaml config
-        , ToDoc.text template
+        , ToDoc.text templateSource
         ]
         ++ map (ToDoc.text . snd) modules
 
