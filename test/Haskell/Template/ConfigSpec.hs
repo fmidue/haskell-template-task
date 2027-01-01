@@ -4,10 +4,12 @@
 
 module Haskell.Template.ConfigSpec where
 
+import Autolib.Reader (reading)
+import Autolib.ToDoc (render, toDoc)
 import Control.Exception (IOException, try)
 import Data.Either (isRight)
 import Data.IORef (modifyIORef, newIORef, readIORef)
-import Data.List (isInfixOf)
+import Data.List (dropWhileEnd, isInfixOf)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
@@ -22,6 +24,7 @@ import Haskell.Template.Config (
   TemplateConfig (..),
   defaultCode,
   encodeToYaml,
+  defaultHaskellConfig,
   processConfig,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encode)
@@ -54,8 +57,28 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
 
   pure (mapLeft show result, infos [])
 
+normalizeHaskellConfig :: HaskellConfig -> HaskellConfig
+normalizeHaskellConfig (HaskellConfig (config, (taskName, template), modules)) =
+  HaskellConfig
+    ( config
+    , (taskName, normalizeTrailingNewlines template)
+    , [(name, normalizeTrailingNewlines source) | (name, source) <- modules]
+    )
+  where
+    normalizeTrailingNewlines = dropWhileEnd (== '\n')
+
 spec :: Spec
 spec = describe "Task config" $ do
+  describe "HaskellConfig" $ do
+    it "round-trips through ToDoc and Reader" $ do
+      let
+        config = defaultHaskellConfig
+        rendered = render $ toDoc config
+        roundTripped = reading rendered :: HaskellConfig
+
+      show (normalizeHaskellConfig roundTripped)
+        `shouldBe` show (normalizeHaskellConfig config)
+
   describe "fromEmptyObject" $ do
     it "accepts an empty object as TemplateConfig" $
       (parseEither parseJSON emptyObject :: Either String (TemplateConfig ConfigSetting))
