@@ -7,7 +7,7 @@
 {-# LANGUAGE TupleSections #-}
 
 module Haskell.Template.Task (
-  check,
+  checkConfig,
   getHlintFeedback,
   grade,
   matchTemplate,
@@ -176,14 +176,14 @@ rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = do
     usedForbidden = exts `intersect` forbiddenLanguageExtensions
 rejectForbiddenPragmas reject _ = reject "Unexpected module type at rejectForbiddenPragmas"
 
-check
+checkConfig
   :: MonadIO m
   => (forall a. Doc -> m a)
   -> (Doc -> m ())
   -> FilePath
   -> HaskellConfig
   -> m ()
-check reject inform path (HaskellConfig configWithModules) = do
+checkConfig reject inform path (HaskellConfig configWithModules) = do
   let (taskConfig, (m, s), ms) = configWithModules
   checkUnsafe reject `mapM_` (s : map snd ms)
   let TaskConfig {

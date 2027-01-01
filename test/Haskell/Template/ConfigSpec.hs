@@ -24,7 +24,7 @@ import Haskell.Template.Config (
   processConfig,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encode)
-import Haskell.Template.Task (check)
+import Haskell.Template.Task (checkConfig)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
@@ -45,7 +45,7 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
   result <-
     ( try $ do
         configWithModules <- processConfig (fail . show) updateInform configString
-        check (fail . show) updateInform dir (HaskellConfig configWithModules)
+        checkConfig (fail . show) updateInform dir (HaskellConfig configWithModules)
     )
       :: IO (Either IOException ())
 
