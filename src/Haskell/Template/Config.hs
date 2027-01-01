@@ -590,11 +590,11 @@ processConfig
   -- ^ raw configuration
   -> m HaskellConfig
 processConfig reject inform rawConfig = do
-  (taskConfig, modules) <- splitConfigAndModules reject rawConfig
-  inform $ string $ "Effective configuration (including injected defaults):\n" ++ show taskConfig
-  let exts = value $ languageExtensions taskConfig
+  (completedConfig, modules) <- splitConfigAndModules reject rawConfig
+  inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
+  let exts = value $ languageExtensions completedConfig
   ((moduleName, initialCode), otherModules) <- nameModules (reject . string) exts modules
-  pure HaskellConfig {moduleName, initialCode, taskConfig, otherModules}
+  pure HaskellConfig {moduleName, initialCode, taskConfig = completedConfig, otherModules}
 
 {- | Returns the sample solution to be shown to students.
 Uses 'Nothing' when the config didn't configure it to be shown.
