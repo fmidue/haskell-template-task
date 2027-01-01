@@ -541,7 +541,7 @@ splitConfigAndModules
   => (forall a. Doc -> m a)
   -> String
   -> m (TaskConfig, [String])
-splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
+splitConfigAndModules reject configAndModules = case splitModules configAndModules of
   configJson : rawModules ->
     either
       (reject . string . ("Error while parsing config:\n" <>) . show)
@@ -549,12 +549,8 @@ splitConfigAndModules reject configAndModules = case splitModules False configAn
       (decodeEither' $ BS.pack configJson)
   _ -> error "Failed to split task config (invalid config)"
 
-splitModules :: Bool -> String -> [String]
-splitModules dropFirst =
-  map unlines
-    . (if dropFirst then drop 1 else id)
-    . splitBy (isPrefixOf "---")
-    . lines
+splitModules :: String -> [String]
+splitModules = map unlines . splitBy (isPrefixOf "---") . lines
 
 splitBy :: (t -> Bool) -> [t] -> [[t]]
 splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))

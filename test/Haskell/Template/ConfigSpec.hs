@@ -58,12 +58,11 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
   pure (mapLeft show result, infos [])
 
 normalizeHaskellConfig :: HaskellConfig -> HaskellConfig
-normalizeHaskellConfig (HaskellConfig (config, (taskName, template), modules)) =
-  HaskellConfig
-    ( config
-    , (taskName, normalizeTrailingNewlines template)
-    , [(name, normalizeTrailingNewlines source) | (name, source) <- modules]
-    )
+normalizeHaskellConfig config =
+  config {
+    initialCode = normalizeTrailingNewlines (initialCode config)
+    , otherModules = [(name, normalizeTrailingNewlines source) | (name, source) <- otherModules config]
+    }
   where
     normalizeTrailingNewlines = dropWhileEnd (== '\n')
 
