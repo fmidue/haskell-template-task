@@ -573,12 +573,12 @@ nameModules reject exts modules =
 
 withNames :: [Extension] -> [String] -> ParseResult [(String, String)]
 withNames exts mods =
-  (`zip` mods) <$> mapM (fmap moduleName . parseFileContentsWithExts exts) mods
+  (`zip` mods) <$> mapM (fmap parsedModuleName . parseFileContentsWithExts exts) mods
 
-moduleName :: Module l -> String
-moduleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
-moduleName (Module _ Nothing _ _ _) = "Main"
-moduleName _ = error "unsupported module type"
+parsedModuleName :: Module l -> String
+parsedModuleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
+parsedModuleName (Module _ Nothing _ _ _) = "Main"
+parsedModuleName _ = error "unsupported module type"
 
 processConfig
   :: Monad m
@@ -588,13 +588,13 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (TaskConfig, (String, String), [(String, String)])
+  -> m HaskellConfig
 processConfig reject inform rawConfig = do
-  (completedConfig, modules) <- splitConfigAndModules reject rawConfig
-  inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
-  let exts = value $ languageExtensions completedConfig
-  ((m, s), ms) <- nameModules (reject . string) exts modules
-  return (completedConfig, (m, s), ms)
+  (taskConfig, modules) <- splitConfigAndModules reject rawConfig
+  inform $ string $ "Effective configuration (including injected defaults):\n" ++ show taskConfig
+  let exts = value $ languageExtensions taskConfig
+  ((moduleName, initialCode), otherModules) <- nameModules (reject . string) exts modules
+  pure HaskellConfig {moduleName, initialCode, taskConfig, otherModules}
 
 {- | Returns the sample solution to be shown to students.
 Uses 'Nothing' when the config didn't configure it to be shown.
@@ -616,7 +616,7 @@ getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderB
 
 -- | Turns a valid config into an instance
 toInstance :: HaskellConfig -> HaskellInstance
-toInstance (HaskellConfig (taskConfig, (taskName, template), otherModules)) =
+toInstance HaskellConfig {moduleName = taskName, initialCode = template, taskConfig, otherModules} =
   HaskellInstance {
     templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
     , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
@@ -671,23 +671,27 @@ toInstance (HaskellConfig (taskConfig, (taskName, template), otherModules)) =
         || not (value $ disableSemantics feedback)
     feedback = feedbackConfig taskConfig
 
-newtype HaskellConfig = HaskellConfig (TaskConfig, (String, String), [(String, String)])
+data HaskellConfig = HaskellConfig {
+  moduleName :: String
+  , initialCode :: String
+  , taskConfig :: TaskConfig
+  , otherModules :: [(String, String)]
+  }
 
 instance Reader HaskellConfig where
   atomic_readerPrec _ = do
     cs <- getInput
     setInput ""
-    configWithModules <- processConfig (fail . show) (const $ pure ()) cs
-    return $ HaskellConfig configWithModules
+    processConfig (fail . show) (const $ pure ()) cs
 
 instance ToDoc HaskellConfig where
-  toDocPrec _ (HaskellConfig (config, (_, template), modules)) =
+  toDocPrec _ HaskellConfig {taskConfig, initialCode, otherModules} =
     ToDoc.vcat
       $ intersperse (ToDoc.text $ replicate 3 '-')
-      $ [ ToDoc.text $ encodeToYaml config
-        , ToDoc.text template
+      $ [ ToDoc.text $ encodeToYaml taskConfig
+        , ToDoc.text initialCode
         ]
-        ++ map (ToDoc.text . snd) modules
+        ++ map (ToDoc.text . snd) otherModules
 
 encodeToYaml :: ToJSON a => a -> String
 encodeToYaml = T.unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)

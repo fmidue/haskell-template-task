@@ -183,9 +183,8 @@ checkConfig
   -> FilePath
   -> HaskellConfig
   -> m ()
-checkConfig reject inform path (HaskellConfig configWithModules) = do
-  let (taskConfig, (m, s), ms) = configWithModules
-  checkUnsafe reject `mapM_` (s : map snd ms)
+checkConfig reject inform path HaskellConfig {..} = do
+  checkUnsafe reject `mapM_` (initialCode : map snd otherModules)
   let TaskConfig {
         maxLineLength
         , codeAnalysisConfig =
@@ -226,13 +225,13 @@ checkConfig reject inform path (HaskellConfig configWithModules) = do
     $ "You may not enable these forbidden language extensions: "
       ++ intercalate ", " (map E.prettyExtension usedForbiddenExtensions)
 
-  checkUniqueness (m : map fst ms)
-  inform $ string $ "Parsing template module " <> m
-  templateAst <- parse reject exts s
+  checkUniqueness (moduleName : map fst otherModules)
+  inform $ string $ "Parsing template module " <> moduleName
+  templateAst <- parse reject exts initialCode
   rejectForbiddenPragmas reject templateAst
-  mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
-  void $ parseModule exts `mapM` ms
-  case lookup "SampleSolution" [(name, (src, rest)) | ((name, src), rest) <- removeEach ms] of
+  mapM_ (checkLineLength reject initialCode . subtract 1) $ value maxLineLength
+  void $ parseModule exts `mapM` otherModules
+  case lookup "SampleSolution" [(name, (src, rest)) | ((name, src), rest) <- removeEach otherModules] of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just (sampleSolution, others) -> when (value rigorousValidation) $ do
       let stricterCodeAnalysisConfig =
@@ -259,15 +258,15 @@ checkConfig reject inform path (HaskellConfig configWithModules) = do
                     }
               , detectOpportunitiesToSimplifyGuards = Identity Reject
               }
-      let content = replace "SampleSolution" m sampleSolution
+      let content = replace "SampleSolution" moduleName sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ value maxLineLength
-      (modules, solutionFile) <- writeModules (m, content) others path
+      (modules, solutionFile) <- writeModules (moduleName, content) others path
       evalStateT
         ( sequence_ $
             verificationPhases
               reject
               inform
-              s
+              initialCode
               templateAst
               solutionFile
               modules
