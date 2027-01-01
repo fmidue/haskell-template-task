@@ -35,9 +35,10 @@ module Haskell.Template.Config (
   toInstance,
   HaskellConfig (..),
   encodeToYaml,
+  defaultHaskellConfig,
 ) where
 
-import Autolib.Reader (Reader (..), getInput, setInput)
+import Autolib.Reader (Reader (..), getInput, reading, setInput)
 import Autolib.ToDoc (ToDoc (..))
 import qualified Autolib.ToDoc as ToDoc (text, vcat)
 import Control.Monad (unless)
@@ -106,7 +107,84 @@ codeAnalysisConfig:
   detectOpportunitiesToUseCaseOfWithMaybe:
     status: Ignore
   detectOpportunitiesToSimplifyGuards: Ignore
+----------
+module Solution where -- must be the first module; can be named arbitrarily or not at all
+import Prelude
 
+r :: [a] -> [a]
+r = undefined
+----------
+{- You can add additional modules separated by lines of three or more dashes: -}
+{-\# LANGUAGE ScopedTypeVariables \#-}
+module Test (test) where
+import Prelude
+{-
+If this module is present, Test.test is used to check the submission.
+Otherwise, Solution.test (subject to module naming above) is used.
+
+'test' has to be Test.HUnit.Testable, so assertions built with (@?=) will work,
+as do plain 'Bool's.
+If your test suite comprises more than a single assertion, you should use a list
+of named test cases (see (~:)) to provide better feedback.
+
+Example (see further below for descriptions of TestHelper and TestHarness):
+-}
+import TestHelper (qc)
+import TestHarness -- not actually used in this example
+import Test.HUnit (Test, (@?=), (~:))
+
+import qualified Solution
+
+test :: [Test]
+test =
+  ["Test with QuickCheck (random input)" ~:
+     qc 5000 $ \\(xs :: [Int]) ->
+       Solution.r xs == Prelude.reverse xs
+  ]
+----------
+module SampleSolution where -- must be named thus; can appear anywhere after the first module
+import Prelude
+
+{-
+This module has to provide a sample solution.
+The sample solution will be validated the same way a student's submission would,
+thus preventing a broken configuration or impossible task.
+-}
+
+r :: [a] -> [a]
+r = reverse
+----------
+module SomeHiddenModule where
+import Prelude
+{- This module is also not shown (like Test and SampleSolution) to the student but is available to
+all modules specified in the task config and also to student submissions. -}
+{-
+Also available are the following modules (only some of their API given here):
+
+  TestHelper   (Import this in Test and possibly in Solution.)
+    (Use either of the following instead of 'quickCheck' to turn a property into an HUnit assertion.)
+    qcWithArgs :: Testable prop => Int -> Args -> prop -> Assertion
+      (Provide a timeout (in ms) and arbitrary QuickCheck Args.)
+    qc'        :: Testable prop => Int -> Int -> prop -> Assertion
+      (Provide a timeout (in ms) and a number for 'maxSuccess'.)
+    qc         :: Testable prop => Int -> prop -> Assertion
+      (Provide a timeout (in ms).)
+
+  TestHarness  (Import this in Test.)
+    syntaxCheck :: (Module SrcSpanInfo -> Assertion) -> Assertion
+    findTopLevelDeclsOf :: String -> Module SrcSpanInfo -> [Decl SrcSpanInfo]
+    contains :: (Data a, Typeable b) => (b -> Bool) -> a -> Bool
+    ident :: String -> Name SrcSpanInfo -> Bool
+      (Used to implement syntax checks.)
+
+    allowFailures :: Int -> [Test] -> Assertion
+      (Detailed output of correct/incorrect Tests in case of failure,
+      with the option to allow a fixed number of tests to fail.)
+ -}|]
+
+configExplanation :: String
+configExplanation =
+  [SI.i|
 \#\#\#\#\# parameter description:
 \# Configuration options are grouped below using the same structure as the
 \# YAML configuration above. Fields marked "required" must be specified.
@@ -183,80 +261,7 @@ codeAnalysisConfig:
 \#                               - Potential message for when the submission contains the sample solution
 \#                                 (the sample solution is then not provided to clone-detected submissions);
 \#                                 defaults to not doing this check.
-----------
-module Solution where -- must be the first module; can be named arbitrarily or not at all
-import Prelude
-
-r :: [a] -> [a]
-r = undefined
-----------
-{- You can add additional modules separated by lines of three or more dashes: -}
-{-\# LANGUAGE ScopedTypeVariables \#-}
-module Test (test) where
-import Prelude
-{-
-If this module is present, Test.test is used to check the submission.
-Otherwise, Solution.test (subject to module naming above) is used.
-
-'test' has to be Test.HUnit.Testable, so assertions built with (@?=) will work,
-as do plain 'Bool's.
-If your test suite comprises more than a single assertion, you should use a list
-of named test cases (see (~:)) to provide better feedback.
-
-Example (see further below for descriptions of TestHelper and TestHarness):
--}
-import TestHelper (qc)
-import TestHarness -- not actually used in this example
-import Test.HUnit (Test, (@?=), (~:))
-
-import qualified Solution
-
-test :: [Test]
-test =
-  ["Test with QuickCheck (random input)" ~:
-     qc 5000 $ \\(xs :: [Int]) ->
-       Solution.r xs == Prelude.reverse xs
-  ]
-----------
-module SampleSolution where -- must be named thus; can appear anywhere after the first module
-import Prelude
-
-{-
-This module has to provide a sample solution.
-The sample solution will be validated the same way a student's submission would,
-thus preventing a broken configuration or impossible task.
--}
-
-r :: [a] -> [a]
-r = reverse
-----------
-module SomeHiddenModule where
-import Prelude
-{- This module is also not shown (like Test and SampleSolution) to the student but is available to
-all modules specified in the task config and also to student submissions. -}
-{-
-Also available are the following modules (only some of their API given here):
-
-  TestHelper   (Import this in Test and possibly in Solution.)
-    (Use either of the following instead of 'quickCheck' to turn a property into an HUnit assertion.)
-    qcWithArgs :: Testable prop => Int -> Args -> prop -> Assertion
-      (Provide a timeout (in ms) and arbitrary QuickCheck Args.)
-    qc'        :: Testable prop => Int -> Int -> prop -> Assertion
-      (Provide a timeout (in ms) and a number for 'maxSuccess'.)
-    qc         :: Testable prop => Int -> prop -> Assertion
-      (Provide a timeout (in ms).)
-
-  TestHarness  (Import this in Test.)
-    syntaxCheck :: (Module SrcSpanInfo -> Assertion) -> Assertion
-    findTopLevelDeclsOf :: String -> Module SrcSpanInfo -> [Decl SrcSpanInfo]
-    contains :: (Data a, Typeable b) => (b -> Bool) -> a -> Bool
-    ident :: String -> Name SrcSpanInfo -> Bool
-      (Used to implement syntax checks.)
-
-    allowFailures :: Int -> [Test] -> Assertion
-      (Detailed output of correct/incorrect Tests in case of failure,
-      with the option to allow a fixed number of tests to fail.)
- -}|]
+|]
 
 data FeedbackPhase
   = CodeWidth
@@ -672,6 +677,7 @@ toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
     feedback = feedbackConfig taskConfig
 
 newtype HaskellConfig = HaskellConfig (TaskConfig, (String, String), [(String, String)])
+  deriving (Generic, Show)
 
 instance Reader HaskellConfig where
   atomic_readerPrec _ = do
@@ -684,10 +690,13 @@ instance ToDoc HaskellConfig where
   toDocPrec _ (HaskellConfig (config, (_, template), modules)) =
     ToDoc.vcat
       $ intersperse (ToDoc.text $ replicate 3 '-')
-      $ [ ToDoc.text $ encodeToYaml config
+      $ [ ToDoc.text (encodeToYaml config) <> ToDoc.text configExplanation
         , ToDoc.text template
         ]
         ++ map (ToDoc.text . snd) modules
 
 encodeToYaml :: ToJSON a => a -> String
 encodeToYaml = T.unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
+
+defaultHaskellConfig :: HaskellConfig
+defaultHaskellConfig = reading defaultCode
