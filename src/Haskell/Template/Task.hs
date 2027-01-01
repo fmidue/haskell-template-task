@@ -184,7 +184,7 @@ check
   -> m ()
 check reject inform path (HaskellConfig configWithModules) = do
   let (taskConfig, (m, s), ms) = configWithModules
-  void $ checkUnsafe reject `mapM` (s : map snd ms)
+  checkUnsafe reject `mapM_` (s : map snd ms)
   let TaskConfig {
         maxLineLength
         , codeAnalysisConfig =
