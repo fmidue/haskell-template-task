@@ -343,7 +343,7 @@ grade withSyntax withSemantics reject inform dirname HaskellInstance {..} submis
       -- Completely skip file writing if compilation is in semantics phase
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
-      else writeModules (taskName, submission) otherModules dirname
+      else writeModules (taskName, submission) remainingModules dirname
   let (syntax, semantics) =
         splitAt (fromEnum semanticsAfter) $
           verificationPhases

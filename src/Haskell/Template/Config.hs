@@ -499,7 +499,7 @@ data HaskellInstance = HaskellInstance {
   , maxAllowedLineLength :: Maybe Natural
   , semanticsAfter :: FeedbackPhase
   , semanticsDisabled :: Bool
-  , otherModules :: [(String, String)]
+  , remainingModules :: [(String, String)]
   , taskName :: String
   , template :: String
   , templateMatchAst :: Maybe (E.Module E.SrcSpanInfo)
@@ -625,7 +625,7 @@ toInstance (HaskellConfig (taskConfig, (taskName, template), otherModules)) =
     , maxAllowedLineLength = value $ maxLineLength taskConfig
     , semanticsAfter = value $ syntaxCutoff feedback
     , semanticsDisabled = value $ disableSemantics feedback
-    , otherModules = remainingModules
+    , remainingModules
     , taskName
     , template
     , templateMatchAst =
