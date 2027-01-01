@@ -31,7 +31,7 @@ module Haskell.Template.Config (
   HlintAnalysisConfig (..),
   FeedbackConfig (..),
   TemplateConfig (..),
-  TaskInstance (..),
+  HaskellInstance (..),
   toInstance,
   HaskellConfig (..),
   encodeToYaml,
@@ -491,7 +491,7 @@ enforceMinValue minimumValue errorMsg setting = do
     fail errorMsg
   pure setting
 
-data TaskInstance = TaskInstance {
+data HaskellInstance = HaskellInstance {
   templateConfiguration :: TemplateConfig Identity
   , codeAnalysisConfiguration :: CodeAnalysisConfig Identity
   , runnerConfiguration :: RunnerConfig Identity
@@ -520,13 +520,13 @@ $( deriveConfigInstances
  )
 
 deriving instance Show TaskConfig
-deriving instance Show TaskInstance
+deriving instance Show HaskellInstance
 
 deriving instance Reader TaskConfig
-deriving instance Reader TaskInstance
+deriving instance Reader HaskellInstance
 
 deriving instance ToDoc TaskConfig
-deriving instance ToDoc TaskInstance
+deriving instance ToDoc HaskellInstance
 
 string :: String -> Doc
 string = text . pack
@@ -599,25 +599,25 @@ processConfig reject inform rawConfig = do
 {- | Returns the sample solution to be shown to students.
 Uses 'Nothing' when the config didn't configure it to be shown.
 -}
-maybeSampleSolution :: TaskInstance -> Maybe Doc
-maybeSampleSolution TaskInstance {sampleSolutionToProvide} = string <$> sampleSolutionToProvide
+maybeSampleSolution :: HaskellInstance -> Maybe Doc
+maybeSampleSolution HaskellInstance {sampleSolutionToProvide} = string <$> sampleSolutionToProvide
 
 -- | Checks whether the edit in CodeWorld button should be shown.
-getCodeWorldEditButtonOption :: TaskInstance -> Bool
+getCodeWorldEditButtonOption :: HaskellInstance -> Bool
 getCodeWorldEditButtonOption = runIdentity . addCodeWorldEditButton . runnerConfiguration
 
 -- | Checks whether the run in CodeWorld button should be shown.
-getRunButtonOption :: TaskInstance -> Bool
+getRunButtonOption :: HaskellInstance -> Bool
 getRunButtonOption = runIdentity . addRunButton . runnerConfiguration
 
 -- | Checks whether the partial render in CodeWorld button should be shown.
-getCodeWorldPartialRenderButtonOption :: TaskInstance -> Bool
+getCodeWorldPartialRenderButtonOption :: HaskellInstance -> Bool
 getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderButton . runnerConfiguration
 
 -- | Turns a valid config into an instance
-toInstance :: HaskellConfig -> TaskInstance
+toInstance :: HaskellConfig -> HaskellInstance
 toInstance (HaskellConfig (taskConfig, (taskName, template), otherModules)) =
-  TaskInstance {
+  HaskellInstance {
     templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
     , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
     , runnerConfiguration = bmap (Identity . value) $ runnerConfig taskConfig

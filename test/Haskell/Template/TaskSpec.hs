@@ -32,7 +32,7 @@ import Haskell.Template.Config (
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
-  TaskInstance (..),
+  HaskellInstance (..),
   defaultCode,
   encodeToYaml,
   processConfig,
@@ -107,7 +107,7 @@ baseConfigString =
 
 spec :: Spec
 spec = do
-  describe "TaskInstance optional values" $ do
+  describe "HaskellInstance optional values" $ do
     it "stores the template AST only when template matching runs" $ do
       let
         feedback = feedbackConfig baseConfig

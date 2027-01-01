@@ -66,7 +66,7 @@ import Haskell.Template.Config (
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
-  TaskInstance (..),
+  HaskellInstance (..),
   TemplateConfig (..),
  )
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
@@ -328,13 +328,13 @@ grade
   -- ^ display a message and continue
   -> FilePath
   -- ^ parent directory to use for file operations
-  -> TaskInstance
+  -> HaskellInstance
   -- ^ the task instance
   -> String
   -- ^ the submission
   -> m Bool
   -- ^ whether the conditions outlined in the description apply or not
-grade withSyntax withSemantics reject inform dirname TaskInstance {..} submission = do
+grade withSyntax withSemantics reject inform dirname HaskellInstance {..} submission = do
   withSyntax $ checkUnsafe reject submission
   withSyntax $ mapM_ (checkLineLength reject submission) maxAllowedLineLength
   (modules, submissionFile) <-
