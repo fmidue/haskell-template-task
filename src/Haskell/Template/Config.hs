@@ -547,7 +547,7 @@ splitConfigAndModules reject configAndModules = case splitModules False configAn
       (reject . string . ("Error while parsing config:\n" <>) . show)
       (return . (,rawModules))
       (decodeEither' $ BS.pack configJson)
-  _ -> error "Failed to split task config (invalid config)"
+  _ -> reject "Failed to split task config (invalid config)"
 
 splitModules :: Bool -> String -> [String]
 splitModules dropFirst =
