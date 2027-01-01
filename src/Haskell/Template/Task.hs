@@ -51,6 +51,7 @@ import Data.List.Extra (
   replace,
   takeWhileEnd,
  )
+import Data.List.HT (removeEach)
 import qualified Data.List.NonEmpty as NE (head, toList)
 import Data.Maybe (fromJust, fromMaybe, isJust, mapMaybe)
 import Data.Text.Lazy (pack)
@@ -231,9 +232,9 @@ check reject inform path (HaskellConfig configWithModules) = do
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
   void $ parseModule exts `mapM` ms
-  case lookup "SampleSolution" ms of
-    Nothing -> reject "It is mandatory to provide a sample solution."
-    Just sampleSolution -> when (value rigorousValidation) $ do
+  case [(src, rest) | (("SampleSolution", src), rest) <- removeEach ms] of
+    [] -> reject "It is mandatory to provide a sample solution."
+    (sampleSolution, others) : _ -> when (value rigorousValidation) $ do
       let stricterCodeAnalysisConfig =
             CodeAnalysisConfig {
               ghcAnalysisConfig =
@@ -258,7 +259,6 @@ check reject inform path (HaskellConfig configWithModules) = do
                     }
               , detectOpportunitiesToSimplifyGuards = Identity Reject
               }
-      let others = filter ((/= "SampleSolution") . fst) ms
       let content = replace "SampleSolution" m sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ value maxLineLength
       (modules, solutionFile) <- writeModules (m, content) others path
