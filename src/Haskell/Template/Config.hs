@@ -89,6 +89,87 @@ import qualified Language.Haskell.Exts as E (Module, SrcSpanInfo)
 import Numeric.Natural (Natural)
 import Text.PrettyPrint.Leijen.Text (Doc, text)
 
+configExplanation :: String
+configExplanation =
+  [SI.i|
+\#\#\#\#\# parameter description:
+\# Configuration options are grouped below using the same structure as the
+\# YAML configuration above. Fields marked "required" must be specified.
+\#
+\# rigorousValidation            - Also run (at least) all submission tests on the sample solution; required.
+\#                                 Enable while configuring a task and disable afterwards to reduce
+\#                                 student wait times.
+\#
+\# templateConfig:
+\#   allowAdding                 - Allow adding program parts; defaults to yes.
+\#   allowModifying              - Allow modifying program parts; defaults to no.
+\#   allowRemoving               - Allow removing program parts; defaults to no.
+\#
+\# runnerConfig:
+\#   addRunButton                - Add a button to transfer student visible code
+\#                                 into the runner on the CodeWorld server; required.
+\#   addCodeWorldEditButton      - Add a button to transfer student visible code
+\#                                 into the editor on the CodeWorld server; defaults to no.
+\#   addCodeWorldPartialRenderButton - Adds a button to transfer student visible code
+\#                                     into the CodeWorld runner with preview for
+\#                                     code containing 'undefined'; defaults to no.
+\#
+\# languageExtensions            - Language extensions available in code and during grading;
+\#                                 defaults to [NPlusKPatterns, ScopedTypeVariables].
+\# maxLineLength                 - Reject submissions with longer lines; defaults to no limit.
+\#
+\# codeAnalysisConfig:
+\#   ghcAnalysisConfig:
+\#     ghcErrors                 - GHC warnings to enforce; required.
+\#     ghcWarnings               - GHC warnings to provide as hints; required.
+\#     ghcLimit                  - Cap amount of GHC warnings/errors to display; defaults to no cap;
+\#                                 applies to warnings/errors individually.
+\#   hlintAnalysisConfig:
+\#     hlintGroups               - Extra HLint hint groups to use; defaults to none.
+\#     hlintRules                - Extra HLint hint rules to use; defaults to none.
+\#     hlintErrors               - HLint hints to enforce; only the first one encountered is displayed;
+\#                                 required.
+\#     hlintSuggestions          - HLint hints to provide as suggestions; required.
+\#     hlintSuggestionsLimit     - Cap amount of HLint suggestions to display; defaults to no cap.
+\#   detectOpportunitiesToUseCaseOfWithMaybe:
+\#     Detect opportunities to use case-of expressions with Maybe values (instead
+\#     of using if-expressions); this is part of the phases including linter checks.
+\#     status                    - Status of the checker; required and one of:
+\#                                   Ignore: disable the detection
+\#                                   Hint: display opportunities after HLint suggestions but don't reject
+\#                                   Reject: reject the submission and show the first detection, but only
+\#                                           if HLint reported no errors, and then at that point
+\#     offerReplacement          - Whether to offer the replacement expression; defaults to no
+\#                                 for Ignore and yes otherwise; when status is Ignore, it can
+\#                                 only be set to no.
+\#     additionalMessage         - Potential message to show; defaults to no message and cannot be
+\#                                 set to anything when status is Ignore.
+\#   detectOpportunitiesToSimplifyGuards
+\#                               - Status for guard-checker findings; required and one of:
+\#                                   Ignore: disable the detection
+\#                                   Hint: display opportunities after HLint and
+\#                                         detectOpportunitiesToUseCaseOfWithMaybe suggestions but don't reject
+\#                                   Reject: reject the submission and show findings (one per guard), but only
+\#                                           if HLint and detectOpportunitiesToUseCaseOfWithMaybe reported no
+\#                                           errors, and then at that point
+\#
+\# feedbackConfig:
+\#   syntaxCutoff                - Last step in the syntax phase (later steps are considered semantics).
+\#                                 Possible steps, in order: CodeWidth, Parsing, TemplateMatch,
+\#                                 Compilation, GhcErrors, LinterErrors, TestSuite. Defaults to
+\#                                 LinterErrors; after TestSuite come GhcWarnings and LinterSuggestions.
+\#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
+\#                                 not what GHC would produce as syntax error message during Compilation.
+\#   disableSemantics            - Skip the semantics phase, accepting submissions after passing the syntax phase;
+\#                                 defaults to no.
+\#   provideSampleSolution       - Display the sample solution after semantics phase (which must not be disabled);
+\#                                 defaults to no.
+\#   messageOnCloningSampleSolution
+\#                               - Potential message for when the submission contains the sample solution
+\#                                 (the sample solution is then not provided to clone-detected submissions);
+\#                                 defaults to not doing this check.
+|]
+
 defaultCode :: String
 defaultCode =
   [SI.i|
@@ -181,87 +262,6 @@ Also available are the following modules (only some of their API given here):
       (Detailed output of correct/incorrect Tests in case of failure,
       with the option to allow a fixed number of tests to fail.)
  -}|]
-
-configExplanation :: String
-configExplanation =
-  [SI.i|
-\#\#\#\#\# parameter description:
-\# Configuration options are grouped below using the same structure as the
-\# YAML configuration above. Fields marked "required" must be specified.
-\#
-\# rigorousValidation            - Also run (at least) all submission tests on the sample solution; required.
-\#                                 Enable while configuring a task and disable afterwards to reduce
-\#                                 student wait times.
-\#
-\# templateConfig:
-\#   allowAdding                 - Allow adding program parts; defaults to yes.
-\#   allowModifying              - Allow modifying program parts; defaults to no.
-\#   allowRemoving               - Allow removing program parts; defaults to no.
-\#
-\# runnerConfig:
-\#   addRunButton                - Add a button to transfer student visible code
-\#                                 into the runner on the CodeWorld server; required.
-\#   addCodeWorldEditButton      - Add a button to transfer student visible code
-\#                                 into the editor on the CodeWorld server; defaults to no.
-\#   addCodeWorldPartialRenderButton - Adds a button to transfer student visible code
-\#                                     into the CodeWorld runner with preview for
-\#                                     code containing 'undefined'; defaults to no.
-\#
-\# languageExtensions            - Language extensions available in code and during grading;
-\#                                 defaults to [NPlusKPatterns, ScopedTypeVariables].
-\# maxLineLength                 - Reject submissions with longer lines; defaults to no limit.
-\#
-\# codeAnalysisConfig:
-\#   ghcAnalysisConfig:
-\#     ghcErrors                 - GHC warnings to enforce; required.
-\#     ghcWarnings               - GHC warnings to provide as hints; required.
-\#     ghcLimit                  - Cap amount of GHC warnings/errors to display; defaults to no cap;
-\#                                 applies to warnings/errors individually.
-\#   hlintAnalysisConfig:
-\#     hlintGroups               - Extra HLint hint groups to use; defaults to none.
-\#     hlintRules                - Extra HLint hint rules to use; defaults to none.
-\#     hlintErrors               - HLint hints to enforce; only the first one encountered is displayed;
-\#                                 required.
-\#     hlintSuggestions          - HLint hints to provide as suggestions; required.
-\#     hlintSuggestionsLimit     - Cap amount of HLint suggestions to display; defaults to no cap.
-\#   detectOpportunitiesToUseCaseOfWithMaybe:
-\#     Detect opportunities to use case-of expressions with Maybe values (instead
-\#     of using if-expressions); this is part of the phases including linter checks.
-\#     status                    - Status of the checker; required and one of:
-\#                                   Ignore: disable the detection
-\#                                   Hint: display opportunities after HLint suggestions but don't reject
-\#                                   Reject: reject the submission and show the first detection, but only
-\#                                           if HLint reported no errors, and then at that point
-\#     offerReplacement          - Whether to offer the replacement expression; defaults to no
-\#                                 for Ignore and yes otherwise; when status is Ignore, it can
-\#                                 only be set to no.
-\#     additionalMessage         - Potential message to show; defaults to no message and cannot be
-\#                                 set to anything when status is Ignore.
-\#   detectOpportunitiesToSimplifyGuards
-\#                               - Status for guard-checker findings; required and one of:
-\#                                   Ignore: disable the detection
-\#                                   Hint: display opportunities after HLint and
-\#                                         detectOpportunitiesToUseCaseOfWithMaybe suggestions but don't reject
-\#                                   Reject: reject the submission and show findings (one per guard), but only
-\#                                           if HLint and detectOpportunitiesToUseCaseOfWithMaybe reported no
-\#                                           errors, and then at that point
-\#
-\# feedbackConfig:
-\#   syntaxCutoff                - Last step in the syntax phase (later steps are considered semantics).
-\#                                 Possible steps, in order: CodeWidth, Parsing, TemplateMatch,
-\#                                 Compilation, GhcErrors, LinterErrors, TestSuite. Defaults to
-\#                                 LinterErrors; after TestSuite come GhcWarnings and LinterSuggestions.
-\#                                 Parsing uses haskell-src-exts and shows a generic syntax error,
-\#                                 not what GHC would produce as syntax error message during Compilation.
-\#   disableSemantics            - Skip the semantics phase, accepting submissions after passing the syntax phase;
-\#                                 defaults to no.
-\#   provideSampleSolution       - Display the sample solution after semantics phase (which must not be disabled);
-\#                                 defaults to no.
-\#   messageOnCloningSampleSolution
-\#                               - Potential message for when the submission contains the sample solution
-\#                                 (the sample solution is then not provided to clone-detected submissions);
-\#                                 defaults to not doing this check.
-|]
 
 data FeedbackPhase
   = CodeWidth
