@@ -24,8 +24,8 @@ parse
   -> [Extension]
   -> String
   -> m (Module SrcSpanInfo)
-parse reject' exts' m = case readExtensions m of
-  Nothing -> reject' "cannot parse LANGUAGE pragmas at top of file"
+parse reject exts' m = case readExtensions m of
+  Nothing -> reject "cannot parse LANGUAGE pragmas at top of file"
   Just (_, exts) ->
     let parseMode =
           defaultParseMode {
@@ -34,16 +34,16 @@ parse reject' exts' m = case readExtensions m of
     in case parseModuleWithMode parseMode m of
          ParseOk a -> return a
          ParseFailed loc _ ->
-           rejectParse reject' m loc
+           rejectParse reject m loc
 
 rejectParse :: (Doc -> t) -> String -> SrcLoc -> t
-rejectParse reject' m loc =
+rejectParse reject m loc =
   let
     (lPre, _) = splitAt (srcLine loc) $ lines m
     lPre' = takeEnd 3 lPre
     tag = replicate (srcColumn loc - 1) '.' ++ "^"
   in
-    reject' $
+    reject $
       vcat
         [ "Syntax error (your submission is no Haskell program):"
         , bloc $ lPre' ++ [tag]
