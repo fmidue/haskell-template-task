@@ -2,10 +2,13 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes #-}
 {-# LANGUAGE Rank2Types #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE StandaloneDeriving #-}
+{-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeApplications #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
@@ -23,15 +26,22 @@ module Haskell.Template.Config (
   getCodeWorldEditButtonOption,
   getRunButtonOption,
   getCodeWorldPartialRenderButtonOption,
-  unsafeTemplateSegment,
   CodeAnalysisConfig (..),
   GhcAnalysisConfig (..),
   HlintAnalysisConfig (..),
   FeedbackConfig (..),
   TemplateConfig (..),
+  HaskellInstance (..),
+  toInstance,
+  HaskellConfig (..),
+  encodeToYaml,
+  defaultHaskellConfig,
 ) where
 
-import Control.Monad (guard, unless)
+import Autolib.Reader (Reader (..), getInput, reading, setInput)
+import Autolib.ToDoc (ToDoc (..))
+import qualified Autolib.ToDoc as ToDoc (text, vcat)
+import Control.Monad (unless)
 import Data.Aeson (
   FromJSON (..),
   Options (omitNothingFields),
@@ -47,16 +57,22 @@ import Data.Aeson (
 import Data.Aeson.Key (Key, toString)
 import qualified Data.Aeson.KeyMap as KM (keys)
 import Data.Aeson.Types (GToJSON, Object, Zero, emptyObject, parseMaybe)
-import Data.Bifunctor (first)
 import qualified Data.ByteString.Char8 as BS
-import Data.List (groupBy, intercalate, isPrefixOf)
+import Data.Functor.Barbie (FunctorB, Rec (..), bmap)
+import Data.Functor.Identity (Identity (..), runIdentity)
+import Data.List (groupBy, intercalate, intersperse, isPrefixOf)
 import Data.List.Extra (replace)
-import Data.Maybe (fromJust, fromMaybe)
+import Data.List.HT (removeEach)
+import Data.Maybe (fromJust, isJust)
 import qualified Data.String.Interpolate as SI (i)
 import qualified Data.Text as T (pack, unpack)
+import Data.Text.Encoding (decodeUtf8Lenient)
 import Data.Text.Lazy (pack)
 import Data.Yaml (Parser, decodeEither')
+import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import GHC.Generics (Generic, Rep)
+import Haskell.Template.Instances (deriveConfigInstances)
+import Haskell.Template.ParseHelper (parse)
 import Haskell.Template.TypeHelper (recordFieldNames)
 import Language.Haskell.Exts (
   Extension (..),
@@ -69,28 +85,13 @@ import Language.Haskell.Exts (
   parseFileContentsWithExts,
   prettyExtension,
  )
+import qualified Language.Haskell.Exts as E (Module, SrcSpanInfo)
 import Numeric.Natural (Natural)
 import Text.PrettyPrint.Leijen.Text (Doc, text)
 
-defaultCode :: String
-defaultCode =
+configExplanation :: String
+configExplanation =
   [SI.i|
-rigorousValidation: yes
-
-runnerConfig:
-  addRunButton: no
-
-codeAnalysisConfig:
-  ghcAnalysisConfig:
-    ghcErrors: []
-    ghcWarnings: []
-  hlintAnalysisConfig:
-    hlintErrors: []
-    hlintSuggestions: []
-  detectOpportunitiesToUseCaseOfWithMaybe:
-    status: Ignore
-  detectOpportunitiesToSimplifyGuards: Ignore
-
 \#\#\#\#\# parameter description:
 \# Configuration options are grouped below using the same structure as the
 \# YAML configuration above. Fields marked "required" must be specified.
@@ -167,8 +168,28 @@ codeAnalysisConfig:
 \#                               - Potential message for when the submission contains the sample solution
 \#                                 (the sample solution is then not provided to clone-detected submissions);
 \#                                 defaults to not doing this check.
+|]
+
+defaultCode :: String
+defaultCode =
+  [SI.i|
+rigorousValidation: yes
+
+runnerConfig:
+  addRunButton: no
+
+codeAnalysisConfig:
+  ghcAnalysisConfig:
+    ghcErrors: []
+    ghcWarnings: []
+  hlintAnalysisConfig:
+    hlintErrors: []
+    hlintSuggestions: []
+  detectOpportunitiesToUseCaseOfWithMaybe:
+    status: Ignore
+  detectOpportunitiesToSimplifyGuards: Ignore
 ----------
-module Solution where
+module Solution where -- must be the first module; can be named arbitrarily or not at all (in which case it is interpreted as Main)
 import Prelude
 
 r :: [a] -> [a]
@@ -180,17 +201,17 @@ module Test (test) where
 import Prelude
 {-
 If this module is present, Test.test is used to check the submission.
-Otherwise, Solution.test is used.
+Otherwise, Solution.test (subject to module naming above) is used.
 
-'test' has to be Test.HUnit.Testable, so assertions build with (@?=) will work,
+'test' has to be Test.HUnit.Testable, so assertions built with (@?=) will work,
 as do plain 'Bool's.
 If your test suite comprises more than a single assertion, you should use a list
 of named test cases (see (~:)) to provide better feedback.
 
-Example:
+Example (see further below for descriptions of TestHelper and TestHarness):
 -}
 import TestHelper (qc)
-import TestHarness
+import TestHarness -- not actually used in this example
 import Test.HUnit (Test, (@?=), (~:))
 
 import qualified Solution
@@ -202,7 +223,7 @@ test =
        Solution.r xs == Prelude.reverse xs
   ]
 ----------
-module SampleSolution where
+module SampleSolution where -- must be named thus; can appear anywhere after the first module
 import Prelude
 
 {-
@@ -216,25 +237,26 @@ r = reverse
 ----------
 module SomeHiddenModule where
 import Prelude
-{- This module is also not shown to the student but is available to the code -}
+{- This module is also not shown (like Test and SampleSolution) to the student but is available to
+all modules specified in the task config and also to student submissions. -}
 {-
-Also available are the following modules:
+Also available are the following modules (only some of their API given here):
 
-  TestHelper   (Import this in Solution or Test)
-    (Use either of the following instead of 'quickCheck' to turn a property into a HUnit assertion.)
+  TestHelper   (Import this in Test and possibly in Solution.)
+    (Use either of the following instead of 'quickCheck' to turn a property into an HUnit assertion.)
     qcWithArgs :: Testable prop => Int -> Args -> prop -> Assertion
-      (Provide a timeout (in ms) and Arbitrary QuickCheck Args)
+      (Provide a timeout (in ms) and arbitrary QuickCheck Args.)
     qc'        :: Testable prop => Int -> Int -> prop -> Assertion
-      (Provide a timeout (in ms) and a number for 'maxSuccess')
+      (Provide a timeout (in ms) and a number for 'maxSuccess'.)
     qc         :: Testable prop => Int -> prop -> Assertion
-      (Provide a timeout (in ms))
+      (Provide a timeout (in ms).)
 
-  TestHarness  (Import this in Test)
+  TestHarness  (Import this in Test.)
     syntaxCheck :: (Module SrcSpanInfo -> Assertion) -> Assertion
     findTopLevelDeclsOf :: String -> Module SrcSpanInfo -> [Decl SrcSpanInfo]
-    contains
+    contains :: (Data a, Typeable b) => (b -> Bool) -> a -> Bool
     ident :: String -> Name SrcSpanInfo -> Bool
-      (Used to implement syntax checks. Example usage: see above)
+      (Used to implement syntax checks.)
 
     allowFailures :: Int -> [Test] -> Assertion
       (Detailed output of correct/incorrect Tests in case of failure,
@@ -249,70 +271,70 @@ data FeedbackPhase
   | GhcErrors
   | LinterErrors
   | TestSuite
-  deriving (Enum, Eq, FromJSON, Generic, Ord, Show, ToJSON)
+  deriving (Enum, Eq, FromJSON, Generic, Ord, Reader, Show, ToDoc, ToJSON)
 
 data Status = Ignore | Hint | Reject
-  deriving (Eq, FromJSON, Generic, Show, ToJSON)
+  deriving (Eq, FromJSON, Generic, Reader, Show, ToDoc, ToJSON)
 
 data ConfigSetting a = ConfigSetting {
   isInjected :: Bool
   , value :: a
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON a => ToJSON (ConfigSetting a) where
   toJSON = toJSON . value
   omitField = isInjected
 
-data TemplateConfig = TemplateConfig {
-  allowAdding :: ConfigSetting Bool
-  , allowModifying :: ConfigSetting Bool
-  , allowRemoving :: ConfigSetting Bool
+data TemplateConfig m = TemplateConfig {
+  allowAdding :: m Bool
+  , allowModifying :: m Bool
+  , allowRemoving :: m Bool
   }
-  deriving (Generic, Show)
+  deriving (FunctorB, Generic)
 
-instance ToJSON TemplateConfig where
+instance ToJSON (TemplateConfig ConfigSetting) where
   toJSON = configToJSON
 
-instance FromJSON TemplateConfig where
+instance FromJSON (TemplateConfig ConfigSetting) where
   parseJSON = withObject "TemplateConfig" $ \v -> do
-    rejectUnknownFields (recordFieldNames @TemplateConfig) v
+    rejectUnknownFields (recordFieldNames @(TemplateConfig ConfigSetting)) v
     TemplateConfig
       <$> withDefault v "allowAdding" True
       <*> withDefault v "allowModifying" False
       <*> withDefault v "allowRemoving" False
 
-data RunnerConfig = RunnerConfig {
-  addRunButton :: ConfigSetting Bool
-  , addCodeWorldEditButton :: ConfigSetting Bool
-  , addCodeWorldPartialRenderButton :: ConfigSetting Bool
+data RunnerConfig m = RunnerConfig {
+  addRunButton :: m Bool
+  , addCodeWorldEditButton :: m Bool
+  , addCodeWorldPartialRenderButton :: m Bool
   }
-  deriving (Generic, Show)
+  deriving (FunctorB, Generic)
 
-instance ToJSON RunnerConfig where
+instance ToJSON (RunnerConfig ConfigSetting) where
   toJSON = configToJSON
 
-instance FromJSON RunnerConfig where
+instance FromJSON (RunnerConfig ConfigSetting) where
   parseJSON = withObject "RunnerConfig" $ \v -> do
-    rejectUnknownFields (recordFieldNames @RunnerConfig) v
+    rejectUnknownFields (recordFieldNames @(RunnerConfig ConfigSetting)) v
     RunnerConfig
       <$> withoutDefault v "addRunButton"
       <*> withDefault v "addCodeWorldEditButton" False
       <*> withDefault v "addCodeWorldPartialRenderButton" False
 
-data GhcAnalysisConfig = GhcAnalysisConfig {
-  ghcErrors :: ConfigSetting [String]
-  , ghcWarnings :: ConfigSetting [String]
-  , ghcLimit :: ConfigSetting (Maybe Natural)
+data GhcAnalysisConfig m = GhcAnalysisConfig {
+  ghcErrors :: m [String]
+  , ghcWarnings :: m [String]
+  , ghcLimit :: m (Maybe Natural)
   }
-  deriving (Generic, Show)
+  deriving (FunctorB, Generic)
 
-instance ToJSON GhcAnalysisConfig where
+instance ToJSON (GhcAnalysisConfig ConfigSetting) where
   toJSON = configToJSON
 
-instance FromJSON GhcAnalysisConfig where
+instance FromJSON (GhcAnalysisConfig ConfigSetting) where
   parseJSON = withObject "GhcAnalysisConfig" $ \v -> do
-    rejectUnknownFields (recordFieldNames @GhcAnalysisConfig) v
+    rejectUnknownFields (recordFieldNames @(GhcAnalysisConfig ConfigSetting)) v
     GhcAnalysisConfig
       <$> withoutDefault v "ghcErrors"
       <*> withoutDefault v "ghcWarnings"
@@ -320,21 +342,21 @@ instance FromJSON GhcAnalysisConfig where
               >>= enforceMinValue 1 "ghcLimit must be greater than zero."
           )
 
-data HlintAnalysisConfig = HlintAnalysisConfig {
-  hlintGroups :: ConfigSetting [String]
-  , hlintRules :: ConfigSetting [String]
-  , hlintErrors :: ConfigSetting [String]
-  , hlintSuggestions :: ConfigSetting [String]
-  , hlintSuggestionsLimit :: ConfigSetting (Maybe Natural)
+data HlintAnalysisConfig m = HlintAnalysisConfig {
+  hlintGroups :: m [String]
+  , hlintRules :: m [String]
+  , hlintErrors :: m [String]
+  , hlintSuggestions :: m [String]
+  , hlintSuggestionsLimit :: m (Maybe Natural)
   }
-  deriving (Generic, Show)
+  deriving (FunctorB, Generic)
 
-instance ToJSON HlintAnalysisConfig where
+instance ToJSON (HlintAnalysisConfig ConfigSetting) where
   toJSON = configToJSON
 
-instance FromJSON HlintAnalysisConfig where
+instance FromJSON (HlintAnalysisConfig ConfigSetting) where
   parseJSON = withObject "HlintAnalysisConfig" $ \v -> do
-    rejectUnknownFields (recordFieldNames @HlintAnalysisConfig) v
+    rejectUnknownFields (recordFieldNames @(HlintAnalysisConfig ConfigSetting)) v
     HlintAnalysisConfig
       <$> withDefault v "hlintGroups" []
       <*> withDefault v "hlintRules" []
@@ -344,19 +366,19 @@ instance FromJSON HlintAnalysisConfig where
               >>= enforceMinValue 1 "hlintSuggestionsLimit must be greater than zero."
           )
 
-data CaseOfWithMaybeConfig = CaseOfWithMaybeConfig {
-  status :: ConfigSetting Status
-  , offerReplacement :: ConfigSetting Bool
-  , additionalMessage :: ConfigSetting (Maybe String)
+data CaseOfWithMaybeConfig m = CaseOfWithMaybeConfig {
+  status :: m Status
+  , offerReplacement :: m Bool
+  , additionalMessage :: m (Maybe String)
   }
-  deriving (Generic, Show)
+  deriving (FunctorB, Generic)
 
-instance ToJSON CaseOfWithMaybeConfig where
+instance ToJSON (CaseOfWithMaybeConfig ConfigSetting) where
   toJSON = configToJSON
 
-instance FromJSON CaseOfWithMaybeConfig where
+instance FromJSON (CaseOfWithMaybeConfig ConfigSetting) where
   parseJSON = withObject "CaseOfWithMaybeConfig" $ \v -> do
-    rejectUnknownFields (recordFieldNames @CaseOfWithMaybeConfig) v
+    rejectUnknownFields (recordFieldNames @(CaseOfWithMaybeConfig ConfigSetting)) v
     status <- withoutDefault v "status"
 
     let defaultOfferReplacement =
@@ -367,20 +389,20 @@ instance FromJSON CaseOfWithMaybeConfig where
       <$> withDefault v "offerReplacement" defaultOfferReplacement
       <*> withDefault v "additionalMessage" Nothing
 
-data CodeAnalysisConfig = CodeAnalysisConfig {
-  ghcAnalysisConfig :: GhcAnalysisConfig
-  , hlintAnalysisConfig :: HlintAnalysisConfig
-  , detectOpportunitiesToUseCaseOfWithMaybe :: CaseOfWithMaybeConfig
-  , detectOpportunitiesToSimplifyGuards :: ConfigSetting Status
+data CodeAnalysisConfig m = CodeAnalysisConfig {
+  ghcAnalysisConfig :: GhcAnalysisConfig m
+  , hlintAnalysisConfig :: HlintAnalysisConfig m
+  , detectOpportunitiesToUseCaseOfWithMaybe :: CaseOfWithMaybeConfig m
+  , detectOpportunitiesToSimplifyGuards :: m Status
   }
-  deriving (Generic, Show)
+  deriving (FunctorB, Generic)
 
-instance ToJSON CodeAnalysisConfig where
+instance ToJSON (CodeAnalysisConfig ConfigSetting) where
   toJSON = configToJSON
 
-instance FromJSON CodeAnalysisConfig where
+instance FromJSON (CodeAnalysisConfig ConfigSetting) where
   parseJSON = withObject "CodeAnalysisConfig" $ \v -> do
-    rejectUnknownFields (recordFieldNames @CodeAnalysisConfig) v
+    rejectUnknownFields (recordFieldNames @(CodeAnalysisConfig ConfigSetting)) v
     CodeAnalysisConfig
       <$> v .: "ghcAnalysisConfig"
       <*> v .: "hlintAnalysisConfig"
@@ -393,7 +415,7 @@ data FeedbackConfig = FeedbackConfig {
   , provideSampleSolution :: ConfigSetting Bool
   , messageOnCloningSampleSolution :: ConfigSetting (Maybe String)
   }
-  deriving (Generic, Show)
+  deriving (Generic, Reader, Show, ToDoc)
 
 instance ToJSON FeedbackConfig where
   toJSON = configToJSON
@@ -409,14 +431,14 @@ instance FromJSON FeedbackConfig where
 
 data TaskConfig = TaskConfig {
   rigorousValidation :: ConfigSetting Bool
-  , templateConfig :: TemplateConfig
-  , runnerConfig :: RunnerConfig
+  , templateConfig :: TemplateConfig ConfigSetting
+  , runnerConfig :: RunnerConfig ConfigSetting
   , languageExtensions :: ConfigSetting [Extension]
   , maxLineLength :: ConfigSetting (Maybe Natural)
-  , codeAnalysisConfig :: CodeAnalysisConfig
+  , codeAnalysisConfig :: CodeAnalysisConfig ConfigSetting
   , feedbackConfig :: FeedbackConfig
   }
-  deriving (Generic, Show)
+  deriving Generic
 
 instance ToJSON TaskConfig where
   toJSON = configToJSON
@@ -474,6 +496,43 @@ enforceMinValue minimumValue errorMsg setting = do
     fail errorMsg
   pure setting
 
+data HaskellInstance = HaskellInstance {
+  templateConfiguration :: TemplateConfig Identity
+  , codeAnalysisConfiguration :: CodeAnalysisConfig Identity
+  , runnerConfiguration :: RunnerConfig Identity
+  , extensions :: [Extension]
+  , maxAllowedLineLength :: Maybe Natural
+  , semanticsAfter :: FeedbackPhase
+  , semanticsDisabled :: Bool
+  , remainingModules :: [(String, String)]
+  , taskName :: String
+  , template :: String
+  , templateMatchAst :: Maybe (E.Module E.SrcSpanInfo)
+  , sampleSolutionToProvide :: Maybe String
+  , sampleSolutionCloneDetails :: Maybe (E.Module E.SrcSpanInfo, String)
+  }
+  deriving Generic
+
+$( deriveConfigInstances
+     [ ''TemplateConfig
+     , ''RunnerConfig
+     , ''GhcAnalysisConfig
+     , ''HlintAnalysisConfig
+     , ''CaseOfWithMaybeConfig
+     , ''CodeAnalysisConfig
+     ]
+     [''ConfigSetting, ''Identity]
+ )
+
+deriving instance Show TaskConfig
+deriving instance Show HaskellInstance
+
+deriving instance Reader TaskConfig
+deriving instance Reader HaskellInstance
+
+deriving instance ToDoc TaskConfig
+deriving instance ToDoc HaskellInstance
+
 string :: String -> Doc
 string = text . pack
 
@@ -482,18 +541,17 @@ splitConfigAndModules
   => (forall a. Doc -> m a)
   -> String
   -> m (TaskConfig, [String])
-splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
+splitConfigAndModules reject configAndModules = case splitModules configAndModules of
   configJson : rawModules ->
     either
       (reject . string . ("Error while parsing config:\n" <>) . show)
       (return . (,rawModules))
       (decodeEither' $ BS.pack configJson)
-  _ -> error "Failed to split task config (invalid config)"
+  _ -> reject "Failed to split task config (invalid config)"
 
-splitModules :: Bool -> String -> [String]
-splitModules dropFirst =
+splitModules :: String -> [String]
+splitModules =
   map unlines
-    . (if dropFirst then drop 1 else id)
     . splitBy (isPrefixOf "---")
     . lines
 
@@ -503,16 +561,6 @@ splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
     dropOdd [] = []
     dropOdd [x] = [x]
     dropOdd (x : _ : xs) = x : dropOdd xs
-
--- should become obsolete soon
-unsafeTemplateSegment :: String -> String
-unsafeTemplateSegment task = either id id $ do
-  let (exts, modules) =
-        maybe
-          ([EnableExtension NPlusKPatterns, EnableExtension ScopedTypeVariables], [])
-          (first $ value . languageExtensions)
-          (splitConfigAndModules (const Nothing) task)
-  snd . fst <$> nameModules Left exts modules
 
 nameModules
   :: Monad m
@@ -528,13 +576,14 @@ nameModules reject exts modules =
     ParseOk (m : ms) -> return (m, ms)
 
 withNames :: [Extension] -> [String] -> ParseResult [(String, String)]
-withNames exts mods =
-  (`zip` mods) <$> mapM (fmap moduleName . parseFileContentsWithExts exts) mods
+withNames exts = mapM $ \source -> do
+  parsed <- parseFileContentsWithExts exts source
+  pure (parsedModuleName parsed, source)
 
-moduleName :: Module l -> String
-moduleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
-moduleName (Module _ Nothing _ _ _) = "Main"
-moduleName _ = error "unsupported module type"
+parsedModuleName :: Module l -> String
+parsedModuleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
+parsedModuleName (Module _ Nothing _ _ _) = "Main"
+parsedModuleName _ = error "unsupported module type"
 
 processConfig
   :: Monad m
@@ -544,68 +593,114 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (TaskConfig, (String, String), [(String, String)])
+  -> m HaskellConfig
 processConfig reject inform rawConfig = do
   (completedConfig, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
   let exts = value $ languageExtensions completedConfig
-  ((m, s), ms) <- nameModules (reject . string) exts modules
-  return (completedConfig, (m, s), ms)
+  ((moduleName, initialCode), otherModules) <- nameModules (reject . string) exts modules
+  pure HaskellConfig {taskConfig = completedConfig, ..}
 
-{- |
-Extract the sample solution if 'provideSampleSolution' is enabled
-and 'disableSemantics' is not enabled.
-
-Function should become obsolete or replaced soon.
+{- | Returns the sample solution to be shown to students.
+Uses 'Nothing' when the config didn't configure it to be shown.
 -}
-maybeSampleSolution :: String -> Maybe Doc
-maybeSampleSolution task = do
-  ( TaskConfig {
-      feedbackConfig = FeedbackConfig {..}
-      , languageExtensions = configExtensions
-      }
-    , modules
-    ) <-
-    splitConfigAndModules abort task
-  guard $ value provideSampleSolution && not (value disableSemantics)
-  ((taskName, _), otherModules) <- nameModules abort (value configExtensions) modules
-  sampleSolution <- lookup "SampleSolution" otherModules
-  pure $ string $ replace "SampleSolution" taskName sampleSolution
+maybeSampleSolution :: HaskellInstance -> Maybe Doc
+maybeSampleSolution = fmap string . sampleSolutionToProvide
+
+-- | Checks whether the edit in CodeWorld button should be shown.
+getCodeWorldEditButtonOption :: HaskellInstance -> Bool
+getCodeWorldEditButtonOption = runIdentity . addCodeWorldEditButton . runnerConfiguration
+
+-- | Checks whether the run in CodeWorld button should be shown.
+getRunButtonOption :: HaskellInstance -> Bool
+getRunButtonOption = runIdentity . addRunButton . runnerConfiguration
+
+-- | Checks whether the partial render in CodeWorld button should be shown.
+getCodeWorldPartialRenderButtonOption :: HaskellInstance -> Bool
+getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderButton . runnerConfiguration
+
+-- | Turns a valid config into an instance
+toInstance :: HaskellConfig -> HaskellInstance
+toInstance HaskellConfig {moduleName = taskName, initialCode = template, ..} =
+  HaskellInstance {
+    templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
+    , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
+    , runnerConfiguration = bmap (Identity . value) $ runnerConfig taskConfig
+    , extensions = value $ languageExtensions taskConfig
+    , maxAllowedLineLength = value $ maxLineLength taskConfig
+    , semanticsAfter = value $ syntaxCutoff feedback
+    , semanticsDisabled = value $ disableSemantics feedback
+    , remainingModules
+    , taskName
+    , template
+    , templateMatchAst =
+        if shouldKeepTemplateAst
+          then Just parsedTemplateMatchAst
+          else Nothing
+    , sampleSolutionToProvide =
+        if shouldProvideSampleSolution
+          then Just renamedSampleSolution
+          else Nothing
+    , sampleSolutionCloneDetails =
+        if shouldDetectSampleSolutionClone
+          then Just (parsedSampleSolutionAst, fromJust $ value $ messageOnCloningSampleSolution feedback)
+          else Nothing
+    }
   where
-    abort = const Nothing
+    (sampleSolution, remainingModules) =
+      fromJust $
+        lookup
+          "SampleSolution"
+          [(name, (m, ms)) | ((name, m), ms) <- removeEach otherModules]
+    renamedSampleSolution = replace "SampleSolution" taskName sampleSolution
+    parsedSampleSolutionAst =
+      fromJust $
+        parse
+          (fail . show)
+          (value $ languageExtensions taskConfig)
+          renamedSampleSolution
+    parsedTemplateMatchAst =
+      fromJust $
+        parse
+          (fail . show)
+          (value $ languageExtensions taskConfig)
+          template
+    shouldProvideSampleSolution =
+      value (provideSampleSolution feedback)
+        && not (value $ disableSemantics feedback)
+    shouldDetectSampleSolutionClone =
+      isJust (value $ messageOnCloningSampleSolution feedback)
+        && not (value $ disableSemantics feedback)
+    shouldKeepTemplateAst =
+      value (syntaxCutoff feedback) >= TemplateMatch
+        || not (value $ disableSemantics feedback)
+    feedback = feedbackConfig taskConfig
 
--- should become obsolete soon
-getCodeWorldOption :: (RunnerConfig -> Bool) -> String -> Bool
-getCodeWorldOption option s = fromMaybe False mOption
-  where
-    mOption = option . runnerConfig . fst <$> splitConfigAndModules (const Nothing) s
+data HaskellConfig = HaskellConfig {
+  moduleName :: String
+  , initialCode :: String
+  , taskConfig :: TaskConfig
+  , otherModules :: [(String, String)]
+  }
+  deriving (Generic, Show)
 
-{- |
-Extract the value of the `addCodeWorldEditButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
+instance Reader HaskellConfig where
+  atomic_readerPrec _ = do
+    cs <- getInput
+    setInput ""
+    processConfig (fail . show) (const $ pure ()) cs
 
-Function should become obsolete or replaced soon.
--}
-getCodeWorldEditButtonOption :: String -> Bool
-getCodeWorldEditButtonOption = getCodeWorldOption (value . addCodeWorldEditButton)
+instance ToDoc HaskellConfig where
+  toDocPrec _ HaskellConfig {..} =
+    ToDoc.vcat
+      $ intersperse (ToDoc.text $ replicate 3 '-')
+      $ [ ToDoc.text (encodeToYaml taskConfig) <> ToDoc.text configExplanation
+        , ToDoc.text initialCode
+        ]
+        ++ map (ToDoc.text . snd) otherModules
 
-{- |
-Extract the value of the `addRunButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
+encodeToYaml :: ToJSON a => a -> String
+encodeToYaml = T.unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
 
-Function should become obsolete or replaced soon.
--}
-getRunButtonOption :: String -> Bool
-getRunButtonOption = getCodeWorldOption (value . addRunButton)
-
-{- |
-Extract the value of the `addCodeWorldPartialRenderButton` option.
-Defaults to `False` if not specified.
-Also returns `False` in case the config cannot be read.
-
-Function should become obsolete or replaced soon.
--}
-getCodeWorldPartialRenderButtonOption :: String -> Bool
-getCodeWorldPartialRenderButtonOption = getCodeWorldOption (value . addCodeWorldPartialRenderButton)
+defaultHaskellConfig :: HaskellConfig
+defaultHaskellConfig = reading defaultCode

@@ -6,10 +6,13 @@ import qualified Data.String.Interpolate as SI (i)
 import qualified Text.PrettyPrint.Leijen.Text as PP
 
 import Haskell.Template.Match (Result (..), test)
-import Haskell.Template.Task (matchTemplate, parse, rejectMatch)
+import Haskell.Template.ParseHelper (parse)
+import Haskell.Template.Task (matchTemplate, rejectMatch)
 
 import Control.Monad.State.Lazy (State, execState, modify)
 import Data.Either (isLeft)
+import Data.Functor.Barbie (bmap)
+import Data.Functor.Identity (Identity (..))
 import Data.List (isInfixOf, isPrefixOf)
 import Data.Text.Lazy (unpack)
 import Haskell.Template.Config (
@@ -20,18 +23,18 @@ import Haskell.Template.Config (
 import Haskell.Template.Helper (adjustedDefaultConfig)
 import Test.Hspec
 
-withAll :: TemplateConfig
+withAll :: TemplateConfig Identity
 withAll =
-  (templateConfig adjustedDefaultConfig) {
-    allowModifying = ConfigSetting undefined True
-    , allowRemoving = ConfigSetting undefined True
+  withAdding {
+    allowModifying = Identity True
+    , allowRemoving = Identity True
     }
 
-withAdding :: TemplateConfig
-withAdding = templateConfig adjustedDefaultConfig
+withAdding :: TemplateConfig Identity
+withAdding = bmap (Identity . value) $ templateConfig adjustedDefaultConfig
 
-noEdits :: TemplateConfig
-noEdits = withAdding {allowAdding = ConfigSetting undefined False}
+noEdits :: TemplateConfig Identity
+noEdits = withAdding {allowAdding = Identity False}
 
 spec :: Spec
 spec =
@@ -39,7 +42,7 @@ spec =
     it "accepts identical code" $
       do
         modUndefinedAST <- parse errorP [] modUndefined
-        matchTemplate errorP withAdding 0 [] modUndefined modUndefined modUndefinedAST
+        matchTemplate errorP withAdding 0 modUndefined modUndefinedAST modUndefined modUndefinedAST
         `shouldBe` Right ()
     it "accepts identical code without comment" $
       getComment withAdding modUndefined modUndefined
@@ -79,8 +82,9 @@ spec =
         `shouldBe` Right []
     it "rejects code where parts beside undefined are changed" $
       do
+        mod42AST <- parse errorP [] mod42
         mod43AST <- parse errorP [] mod43
-        matchTemplate errorP withAdding 0 [] mod42 mod43 mod43AST
+        matchTemplate errorP withAdding 0 mod42 mod42AST mod43 mod43AST
         `shouldSatisfy` isLeft
     it "marks not matching parts within functions" $
       getComment withAdding mod42 mod43
@@ -177,7 +181,7 @@ retrieve :: State [a] b -> [a]
 retrieve = reverse . flip execState []
 
 getComment
-  :: TemplateConfig
+  :: TemplateConfig Identity
   -> String
   -> String
   -> Either String [MatchKind [String]]

@@ -5,6 +5,7 @@ module Haskell.Template.Detection.MaybeSpec where
 
 -- jscpd:ignore-start
 import Data.Either (isRight)
+import Data.Functor.Identity (Identity (..))
 import Data.List (isInfixOf)
 import qualified Data.String.Interpolate as SI (i)
 import Haskell.Template.Config (
@@ -13,9 +14,11 @@ import Haskell.Template.Config (
   ConfigSetting (..),
   Status (..),
   TaskConfig (..),
+  encodeToYaml,
  )
-import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
-import Haskell.Template.Task (getMaybeFeedback, parse)
+import Haskell.Template.Helper (adjustedDefaultConfig, evaluateGrade)
+import Haskell.Template.ParseHelper (parse)
+import Haskell.Template.Task (getMaybeFeedback)
 import Language.Haskell.Exts (Extension (..), KnownExtension (..))
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
@@ -24,7 +27,7 @@ import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
 maybeTaskConfig :: Status -> String
 maybeTaskConfig maybeStatus =
-  encodeConfig (maybeConfig maybeStatus)
+  encodeToYaml (maybeConfig maybeStatus)
     ++ [SI.i|
 ---
 module Solution where
@@ -84,9 +87,9 @@ maybeCheckIO asError offerReplacement additionalMessage code = do
   codeAST <- parse (fail . show) [] code
   let config =
         CaseOfWithMaybeConfig {
-          status = ConfigSetting undefined $ if asError then Reject else Hint
-          , offerReplacement = ConfigSetting undefined offerReplacement
-          , additionalMessage = ConfigSetting undefined additionalMessage
+          status = Identity $ if asError then Reject else Hint
+          , offerReplacement = Identity offerReplacement
+          , additionalMessage = Identity additionalMessage
           }
   baseEnv <- loadBase
   getMaybeFeedback (pure . show) config (annotate baseEnv codeAST)
@@ -130,7 +133,7 @@ spec = do
         Right _ -> False
     it "respects default language extensions" $ do
       let settings =
-            encodeConfig
+            encodeToYaml
               ((maybeConfig Hint) {languageExtensions = ConfigSetting False [DisableExtension ImplicitPrelude]})
       let taskConfig =
             [SI.i|#{settings}

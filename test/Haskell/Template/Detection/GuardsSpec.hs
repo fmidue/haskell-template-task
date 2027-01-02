@@ -12,12 +12,13 @@ import Haskell.Template.Config (
   ConfigSetting (..),
   Status (..),
   TaskConfig (..),
+  encodeToYaml,
  )
 import Haskell.Template.Detection.Guards (
   Reason (..),
   detectRedundantGuardCondition,
  )
-import Haskell.Template.Helper (adjustedDefaultConfig, encodeConfig, evaluateGrade)
+import Haskell.Template.Helper (adjustedDefaultConfig, evaluateGrade)
 import Language.Haskell.Exts (ParseResult (..), parse, prettyPrint)
 import Language.Haskell.Names (annotate, loadBase)
 import Test.Hspec (Spec, describe, it, shouldReturn, shouldSatisfy)
@@ -41,7 +42,7 @@ guardConfig statusValue =
 
 guardTaskConfig :: Status -> String
 guardTaskConfig statusValue =
-  encodeConfig (guardConfig statusValue)
+  encodeToYaml (guardConfig statusValue)
     ++ [SI.i|
 ---
 module Solution where

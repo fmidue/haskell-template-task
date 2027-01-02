@@ -4,26 +4,31 @@
 
 module Haskell.Template.ConfigSpec where
 
+import Autolib.Reader (reading)
+import Autolib.ToDoc (render, toDoc)
 import Control.Exception (IOException, try)
 import Data.Either (isRight)
 import Data.IORef (modifyIORef, newIORef, readIORef)
-import Data.List (isInfixOf)
+import Data.List (dropWhileEnd, isInfixOf)
 import Haskell.Template.Config (
   CaseOfWithMaybeConfig (..),
   CodeAnalysisConfig (..),
   ConfigSetting (..),
   FeedbackConfig (..),
   GhcAnalysisConfig (..),
+  HaskellConfig (..),
   HlintAnalysisConfig (..),
   RunnerConfig (..),
   Status (..),
   TaskConfig (..),
   TemplateConfig (..),
   defaultCode,
+  defaultHaskellConfig,
+  encodeToYaml,
   processConfig,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encode)
-import Haskell.Template.Task (check)
+import Haskell.Template.Task (checkConfig)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec (Spec, describe, it, shouldBe, shouldSatisfy)
 
@@ -41,29 +46,70 @@ evaluateCheck configString = withSystemTempDirectory "haskell-template-task" $ \
 
   let updateInform doc = modifyIORef ref (\is -> is . (show doc :))
 
-  result <- try (check (fail . show) updateInform dir configString) :: IO (Either IOException ())
+  result <-
+    ( try $ do
+        configWithModules <- processConfig (fail . show) updateInform configString
+        checkConfig (fail . show) updateInform dir configWithModules
+    )
+      :: IO (Either IOException ())
 
   infos <- readIORef ref
 
   pure (mapLeft show result, infos [])
 
+normalizeHaskellConfig :: HaskellConfig -> HaskellConfig
+normalizeHaskellConfig config =
+  config {
+    initialCode = normalizeTrailingNewlines (initialCode config)
+    , otherModules = [(name, normalizeTrailingNewlines source) | (name, source) <- otherModules config]
+    }
+  where
+    normalizeTrailingNewlines = dropWhileEnd (== '\n')
+
 spec :: Spec
 spec = describe "Task config" $ do
+  describe "HaskellConfig" $ do
+    it "round-trips through ToDoc and Reader" $ do
+      let
+        config = defaultHaskellConfig
+        rendered = render $ toDoc config
+        roundTripped = reading rendered :: HaskellConfig
+
+      show (normalizeHaskellConfig roundTripped)
+        `shouldBe` show (normalizeHaskellConfig config)
+
   describe "fromEmptyObject" $ do
     it "accepts an empty object as TemplateConfig" $
-      (parseEither parseJSON emptyObject :: Either String TemplateConfig)
+      (parseEither parseJSON emptyObject :: Either String (TemplateConfig ConfigSetting))
         `shouldSatisfy` isRight
     it "accepts an empty object as FeedbackConfig" $
       (parseEither parseJSON emptyObject :: Either String FeedbackConfig)
         `shouldSatisfy` isRight
 
+  describe "processConfig" $ do
+    it "separates the initial module from the other modules in order" $ do
+      let code =
+            unlines
+              [ encodeToYaml adjustedDefaultConfig
+              , "---"
+              , "module Task where"
+              , "---"
+              , "module A where"
+              , "---"
+              , "module B where"
+              ]
+      config <- processConfig (fail . show) (const $ pure ()) code
+      moduleName config `shouldBe` "Task"
+      initialCode config `shouldBe` "module Task where\n"
+      otherModules config `shouldBe` [("A", "module A where\n"), ("B", "module B where\n")]
+
   describe "defaultCode" $ do
     it "should have rigorousValidation enabled" $ do
-      (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
+      HaskellConfig {taskConfig = config} <- processConfig (fail . show) (const $ pure ()) defaultCode
 
       value (rigorousValidation config) `shouldBe` True
     it "tracks every configured default" $ do
-      (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
+      HaskellConfig {taskConfig = config} <- processConfig (fail . show) (const $ pure ()) defaultCode
 
       let
         template = templateConfig config
@@ -93,7 +139,7 @@ spec = describe "Task config" $ do
         ]
         `shouldBe` replicate 17 True
     it "omits defaulted values when encoding config" $ do
-      (config, _, _) <- processConfig (fail . show) (const $ pure ()) defaultCode
+      HaskellConfig {taskConfig = config} <- processConfig (fail . show) (const $ pure ()) defaultCode
 
       toJSON config `shouldSatisfy` \case
         Object fields ->
@@ -139,13 +185,13 @@ spec = describe "Task config" $ do
     additionalMessage: null
 |]
 
-      (configWithNull, _, _) <- processConfig (fail . show) (const $ pure ()) explicitNullConfig
+      HaskellConfig {taskConfig = configWithNull} <- processConfig (fail . show) (const $ pure ()) explicitNullConfig
       let encodedWithNull = toJSON configWithNull
       additionalMessageFromJSON encodedWithNull `shouldBe` Just Null
       (toJSON <$> (parseEither parseJSON encodedWithNull :: Either String TaskConfig))
         `shouldBe` Right encodedWithNull
 
-      (configWithoutSetting, _, _) <-
+      HaskellConfig {taskConfig = configWithoutSetting} <-
         processConfig
           (fail . show)
           (const $ pure ())
@@ -159,7 +205,7 @@ spec = describe "Task config" $ do
 
       result `shouldSatisfy` \(mRejection, _) -> isRight mRejection
     it "marks explicit values as not defaulted" $ do
-      (config, _, _) <-
+      HaskellConfig {taskConfig = config} <-
         processConfig
           (fail . show)
           (const $ pure ())

@@ -40,6 +40,13 @@ dependencies:
   - witherable
   - transformers
   - z3
+  - autolib-reader
+  - autolib-todoc
+  - autolib-data
+  - template-haskell
+  - th-reify-many
+  - barbies
+  - utility-ht
 
 ghc-options:
   - -Wall
@@ -52,6 +59,7 @@ library:
     - Haskell.Template.Match
     - Haskell.Template.Config
     - Haskell.Template.Detection.Guards
+    - Haskell.Template.ParseHelper
 
 tests:
   haskell-template-task-test:

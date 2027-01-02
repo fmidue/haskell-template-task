@@ -31,9 +31,11 @@ library
       Haskell.Template.Match
       Haskell.Template.Config
       Haskell.Template.Detection.Guards
+      Haskell.Template.ParseHelper
   other-modules:
       Haskell.Template.Detection.Helper
       Haskell.Template.Detection.Maybe
+      Haskell.Template.Instances
       Haskell.Template.TypeHelper
       Paths_haskell_template_task
   hs-source-dirs:
@@ -42,6 +44,10 @@ library
   build-depends:
       HUnit
     , aeson >=2.2
+    , autolib-data
+    , autolib-reader
+    , autolib-todoc
+    , barbies
     , base >=4.18 && <5
     , bytestring
     , containers
@@ -57,8 +63,11 @@ library
     , pcre-heavy
     , string-interpolate
     , syb
+    , template-haskell
     , text
+    , th-reify-many
     , transformers
+    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml
@@ -85,6 +94,10 @@ test-suite haskell-template-task-test
     , IOTasks
     , QuickCheck
     , aeson >=2.2
+    , autolib-data
+    , autolib-reader
+    , autolib-todoc
+    , barbies
     , base >=4.18 && <5
     , bytestring
     , containers
@@ -106,9 +119,12 @@ test-suite haskell-template-task-test
     , random
     , string-interpolate
     , syb
+    , template-haskell
     , temporary
     , text
+    , th-reify-many
     , transformers
+    , utility-ht
     , witherable
     , wl-pprint-text
     , yaml

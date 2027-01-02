@@ -2,7 +2,6 @@ module Haskell.Template.Helper (
   adjustedDefaultConfig,
   evaluateGrade,
   encode,
-  encodeConfig,
 ) where
 
 import Control.Exception (IOException, try)
@@ -12,14 +11,14 @@ import Data.Functor.Identity (Identity (..), runIdentity)
 import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
-import Data.Text (unpack)
-import Data.Text.Encoding (decodeUtf8Lenient)
-import Data.Yaml.Pretty (defConfig, encodePretty, setConfCompare)
 import Haskell.Template.Config (
   ConfigSetting (..),
+  HaskellConfig (..),
   TaskConfig (..),
   defaultCode,
+  encodeToYaml,
   processConfig,
+  toInstance,
  )
 import Haskell.Template.Task (
   grade,
@@ -28,7 +27,7 @@ import System.IO.Temp (withSystemTempDirectory)
 
 adjustedDefaultConfig :: TaskConfig
 adjustedDefaultConfig =
-  let (config, _, _) =
+  let HaskellConfig {taskConfig = config} =
         runIdentity $
           processConfig
             (Identity . error . show)
@@ -42,7 +41,19 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
 
   let updateInform doc = modifyIORef ref (\is -> is . (show doc :))
 
-  result <- try (grade id id (fail . show) updateInform dir configString submission) :: IO (Either IOException Bool)
+  configWithModules <- processConfig (fail . show) (const $ pure ()) configString
+  result <-
+    try
+      ( grade
+          id
+          id
+          (fail . show)
+          updateInform
+          dir
+          (toInstance configWithModules)
+          submission
+      )
+      :: IO (Either IOException Bool)
 
   infos <- readIORef ref
 
@@ -50,9 +61,6 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
 
 encode :: ToJSON a => a -> Maybe String -> String
 encode doc override =
-  encodeConfig doc ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
+  encodeToYaml doc ++ "\n" ++ fromMaybe "" override ++ "\n" ++ defaultCodeModules
   where
     defaultCodeModules = unlines $ dropWhile (not . isPrefixOf "---") (lines defaultCode)
-
-encodeConfig :: ToJSON a => a -> String
-encodeConfig = unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)
