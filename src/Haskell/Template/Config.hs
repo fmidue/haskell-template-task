@@ -573,8 +573,9 @@ nameModules reject exts modules =
     ParseOk (m : ms) -> return (m, ms)
 
 withNames :: [Extension] -> [String] -> ParseResult [(String, String)]
-withNames exts mods =
-  (`zip` mods) <$> mapM (fmap parsedModuleName . parseFileContentsWithExts exts) mods
+withNames exts = mapM $ \source -> do
+  parsed <- parseFileContentsWithExts exts source
+  pure (parsedModuleName parsed, source)
 
 parsedModuleName :: Module l -> String
 parsedModuleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
