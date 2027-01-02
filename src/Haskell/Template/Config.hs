@@ -602,7 +602,7 @@ processConfig reject inform rawConfig = do
 Uses 'Nothing' when the config didn't configure it to be shown.
 -}
 maybeSampleSolution :: HaskellInstance -> Maybe Doc
-maybeSampleSolution HaskellInstance {sampleSolutionToProvide} = string <$> sampleSolutionToProvide
+maybeSampleSolution = fmap string . sampleSolutionToProvide
 
 -- | Checks whether the edit in CodeWorld button should be shown.
 getCodeWorldEditButtonOption :: HaskellInstance -> Bool
