@@ -27,7 +27,7 @@ import System.IO.Temp (withSystemTempDirectory)
 
 adjustedDefaultConfig :: TaskConfig
 adjustedDefaultConfig =
-  let (config, _, _) =
+  let HaskellConfig {taskConfig = config} =
         runIdentity $
           processConfig
             (Identity . error . show)
@@ -50,7 +50,7 @@ evaluateGrade configString submission = withSystemTempDirectory "haskell-templat
           (fail . show)
           updateInform
           dir
-          (toInstance $ HaskellConfig configWithModules)
+          (toInstance configWithModules)
           submission
       )
       :: IO (Either IOException Bool)

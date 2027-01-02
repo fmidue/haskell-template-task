@@ -28,11 +28,11 @@ import Haskell.Template.Config (
   FeedbackConfig (..),
   FeedbackPhase (..),
   GhcAnalysisConfig (..),
-  HaskellConfig (..),
+  HaskellConfig,
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
-  TaskInstance (..),
+  HaskellInstance (..),
   defaultCode,
   encodeToYaml,
   processConfig,
@@ -107,7 +107,7 @@ baseConfigString =
 
 spec :: Spec
 spec = do
-  describe "TaskInstance optional values" $ do
+  describe "HaskellInstance optional values" $ do
     it "stores the template AST only when template matching runs" $ do
       let
         feedback = feedbackConfig baseConfig
@@ -362,8 +362,7 @@ toCode config programs = intercalate "\n----\n" $ encodeToYaml config : programs
 
 taskConfigWithModules :: String -> HaskellConfig
 taskConfigWithModules configString =
-  HaskellConfig
-    $ runIdentity
+  runIdentity
     $ processConfig
       (Identity . error . show)
       (const $ pure ())

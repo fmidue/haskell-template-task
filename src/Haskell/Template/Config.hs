@@ -31,7 +31,7 @@ module Haskell.Template.Config (
   HlintAnalysisConfig (..),
   FeedbackConfig (..),
   TemplateConfig (..),
-  TaskInstance (..),
+  HaskellInstance (..),
   toInstance,
   HaskellConfig (..),
   encodeToYaml,
@@ -496,7 +496,7 @@ enforceMinValue minimumValue errorMsg setting = do
     fail errorMsg
   pure setting
 
-data TaskInstance = TaskInstance {
+data HaskellInstance = HaskellInstance {
   templateConfiguration :: TemplateConfig Identity
   , codeAnalysisConfiguration :: CodeAnalysisConfig Identity
   , runnerConfiguration :: RunnerConfig Identity
@@ -504,9 +504,9 @@ data TaskInstance = TaskInstance {
   , maxAllowedLineLength :: Maybe Natural
   , semanticsAfter :: FeedbackPhase
   , semanticsDisabled :: Bool
-  , otherModules :: [(String, String)]
+  , remainingModules :: [(String, String)]
   , taskName :: String
-  , initialTask :: String
+  , template :: String
   , templateMatchAst :: Maybe (E.Module E.SrcSpanInfo)
   , sampleSolutionToProvide :: Maybe String
   , sampleSolutionCloneDetails :: Maybe (E.Module E.SrcSpanInfo, String)
@@ -525,13 +525,13 @@ $( deriveConfigInstances
  )
 
 deriving instance Show TaskConfig
-deriving instance Show TaskInstance
+deriving instance Show HaskellInstance
 
 deriving instance Reader TaskConfig
-deriving instance Reader TaskInstance
+deriving instance Reader HaskellInstance
 
 deriving instance ToDoc TaskConfig
-deriving instance ToDoc TaskInstance
+deriving instance ToDoc HaskellInstance
 
 string :: String -> Doc
 string = text . pack
@@ -541,7 +541,7 @@ splitConfigAndModules
   => (forall a. Doc -> m a)
   -> String
   -> m (TaskConfig, [String])
-splitConfigAndModules reject configAndModules = case splitModules False configAndModules of
+splitConfigAndModules reject configAndModules = case splitModules configAndModules of
   configJson : rawModules ->
     either
       (reject . string . ("Error while parsing config:\n" <>) . show)
@@ -549,10 +549,9 @@ splitConfigAndModules reject configAndModules = case splitModules False configAn
       (decodeEither' $ BS.pack configJson)
   _ -> reject "Failed to split task config (invalid config)"
 
-splitModules :: Bool -> String -> [String]
-splitModules dropFirst =
+splitModules :: String -> [String]
+splitModules =
   map unlines
-    . (if dropFirst then drop 1 else id)
     . splitBy (isPrefixOf "---")
     . lines
 
@@ -577,13 +576,14 @@ nameModules reject exts modules =
     ParseOk (m : ms) -> return (m, ms)
 
 withNames :: [Extension] -> [String] -> ParseResult [(String, String)]
-withNames exts mods =
-  (`zip` mods) <$> mapM (fmap moduleName . parseFileContentsWithExts exts) mods
+withNames exts = mapM $ \source -> do
+  parsed <- parseFileContentsWithExts exts source
+  pure (parsedModuleName parsed, source)
 
-moduleName :: Module l -> String
-moduleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
-moduleName (Module _ Nothing _ _ _) = "Main"
-moduleName _ = error "unsupported module type"
+parsedModuleName :: Module l -> String
+parsedModuleName (Module _ (Just (ModuleHead _ (ModuleName _ n) _ _)) _ _ _) = n
+parsedModuleName (Module _ Nothing _ _ _) = "Main"
+parsedModuleName _ = error "unsupported module type"
 
 processConfig
   :: Monad m
@@ -593,36 +593,36 @@ processConfig
   -- ^ display a message and continue
   -> String
   -- ^ raw configuration
-  -> m (TaskConfig, (String, String), [(String, String)])
+  -> m HaskellConfig
 processConfig reject inform rawConfig = do
   (completedConfig, modules) <- splitConfigAndModules reject rawConfig
   inform $ string $ "Effective configuration (including injected defaults):\n" ++ show completedConfig
   let exts = value $ languageExtensions completedConfig
-  ((m, s), ms) <- nameModules (reject . string) exts modules
-  return (completedConfig, (m, s), ms)
+  ((moduleName, initialCode), otherModules) <- nameModules (reject . string) exts modules
+  pure HaskellConfig {taskConfig = completedConfig, ..}
 
 {- | Returns the sample solution to be shown to students.
 Uses 'Nothing' when the config didn't configure it to be shown.
 -}
-maybeSampleSolution :: TaskInstance -> Maybe Doc
-maybeSampleSolution TaskInstance {sampleSolutionToProvide} = string <$> sampleSolutionToProvide
+maybeSampleSolution :: HaskellInstance -> Maybe Doc
+maybeSampleSolution = fmap string . sampleSolutionToProvide
 
 -- | Checks whether the edit in CodeWorld button should be shown.
-getCodeWorldEditButtonOption :: TaskInstance -> Bool
+getCodeWorldEditButtonOption :: HaskellInstance -> Bool
 getCodeWorldEditButtonOption = runIdentity . addCodeWorldEditButton . runnerConfiguration
 
 -- | Checks whether the run in CodeWorld button should be shown.
-getRunButtonOption :: TaskInstance -> Bool
+getRunButtonOption :: HaskellInstance -> Bool
 getRunButtonOption = runIdentity . addRunButton . runnerConfiguration
 
 -- | Checks whether the partial render in CodeWorld button should be shown.
-getCodeWorldPartialRenderButtonOption :: TaskInstance -> Bool
+getCodeWorldPartialRenderButtonOption :: HaskellInstance -> Bool
 getCodeWorldPartialRenderButtonOption = runIdentity . addCodeWorldPartialRenderButton . runnerConfiguration
 
 -- | Turns a valid config into an instance
-toInstance :: HaskellConfig -> TaskInstance
-toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
-  TaskInstance {
+toInstance :: HaskellConfig -> HaskellInstance
+toInstance HaskellConfig {moduleName = taskName, initialCode = template, ..} =
+  HaskellInstance {
     templateConfiguration = bmap (Identity . value) $ templateConfig taskConfig
     , codeAnalysisConfiguration = bmap (Identity . value) $ codeAnalysisConfig taskConfig
     , runnerConfiguration = bmap (Identity . value) $ runnerConfig taskConfig
@@ -630,9 +630,9 @@ toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
     , maxAllowedLineLength = value $ maxLineLength taskConfig
     , semanticsAfter = value $ syntaxCutoff feedback
     , semanticsDisabled = value $ disableSemantics feedback
-    , otherModules = remainingModules
+    , remainingModules
     , taskName
-    , initialTask
+    , template
     , templateMatchAst =
         if shouldKeepTemplateAst
           then Just parsedTemplateMatchAst
@@ -664,7 +664,7 @@ toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
         parse
           (fail . show)
           (value $ languageExtensions taskConfig)
-          initialTask
+          template
     shouldProvideSampleSolution =
       value (provideSampleSolution feedback)
         && not (value $ disableSemantics feedback)
@@ -676,24 +676,28 @@ toInstance (HaskellConfig (taskConfig, (taskName, initialTask), otherModules)) =
         || not (value $ disableSemantics feedback)
     feedback = feedbackConfig taskConfig
 
-newtype HaskellConfig = HaskellConfig (TaskConfig, (String, String), [(String, String)])
+data HaskellConfig = HaskellConfig {
+  moduleName :: String
+  , initialCode :: String
+  , taskConfig :: TaskConfig
+  , otherModules :: [(String, String)]
+  }
   deriving (Generic, Show)
 
 instance Reader HaskellConfig where
   atomic_readerPrec _ = do
     cs <- getInput
     setInput ""
-    configWithModules <- processConfig (fail . show) (const $ pure ()) cs
-    return $ HaskellConfig configWithModules
+    processConfig (fail . show) (const $ pure ()) cs
 
 instance ToDoc HaskellConfig where
-  toDocPrec _ (HaskellConfig (config, (_, template), modules)) =
+  toDocPrec _ HaskellConfig {..} =
     ToDoc.vcat
       $ intersperse (ToDoc.text $ replicate 3 '-')
-      $ [ ToDoc.text (encodeToYaml config) <> ToDoc.text configExplanation
-        , ToDoc.text template
+      $ [ ToDoc.text (encodeToYaml taskConfig) <> ToDoc.text configExplanation
+        , ToDoc.text initialCode
         ]
-        ++ map (ToDoc.text . snd) modules
+        ++ map (ToDoc.text . snd) otherModules
 
 encodeToYaml :: ToJSON a => a -> String
 encodeToYaml = T.unpack . decodeUtf8Lenient . encodePretty (setConfCompare compare defConfig)

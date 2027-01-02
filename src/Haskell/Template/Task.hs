@@ -7,7 +7,7 @@
 {-# LANGUAGE TupleSections #-}
 
 module Haskell.Template.Task (
-  check,
+  checkConfig,
   getHlintFeedback,
   grade,
   matchTemplate,
@@ -51,6 +51,7 @@ import Data.List.Extra (
   replace,
   takeWhileEnd,
  )
+import Data.List.HT (removeEach)
 import qualified Data.List.NonEmpty as NE (head, toList)
 import Data.Maybe (fromJust, fromMaybe, isJust, mapMaybe)
 import Data.Text.Lazy (pack)
@@ -65,7 +66,7 @@ import Haskell.Template.Config (
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
-  TaskInstance (..),
+  HaskellInstance (..),
   TemplateConfig (..),
  )
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
@@ -175,16 +176,16 @@ rejectForbiddenPragmas reject (E.Module _ _ pragmas _ _) = do
     usedForbidden = exts `intersect` forbiddenLanguageExtensions
 rejectForbiddenPragmas reject _ = reject "Unexpected module type at rejectForbiddenPragmas"
 
-check
+checkConfig
   :: MonadIO m
   => (forall a. Doc -> m a)
   -> (Doc -> m ())
   -> FilePath
   -> HaskellConfig
   -> m ()
-check reject inform path (HaskellConfig configWithModules) = do
-  let (taskConfig, (m, s), ms) = configWithModules
-  checkUnsafe reject `mapM_` (s : map snd ms)
+checkConfig reject inform path HaskellConfig {..} = do
+  checkUnsafe reject initialCode
+  mapM_ (checkUnsafe reject . snd) otherModules
   let TaskConfig {
         maxLineLength
         , codeAnalysisConfig =
@@ -225,15 +226,15 @@ check reject inform path (HaskellConfig configWithModules) = do
     $ "You may not enable these forbidden language extensions: "
       ++ intercalate ", " (map E.prettyExtension usedForbiddenExtensions)
 
-  checkUniqueness (m : map fst ms)
-  inform $ string $ "Parsing template module " <> m
-  templateAst <- parse reject exts s
+  checkUniqueness (moduleName : map fst otherModules)
+  inform $ string $ "Parsing template module " <> moduleName
+  templateAst <- parse reject exts initialCode
   rejectForbiddenPragmas reject templateAst
-  mapM_ (checkLineLength reject s . subtract 1) $ value maxLineLength
-  void $ parseModule exts `mapM` ms
-  case lookup "SampleSolution" ms of
+  mapM_ (checkLineLength reject initialCode . subtract 1) $ value maxLineLength
+  parseModule exts `mapM_` otherModules
+  case lookup "SampleSolution" [(name, (src, rest)) | ((name, src), rest) <- removeEach otherModules] of
     Nothing -> reject "It is mandatory to provide a sample solution."
-    Just sampleSolution -> when (value rigorousValidation) $ do
+    Just (sampleSolution, others) -> when (value rigorousValidation) $ do
       let stricterCodeAnalysisConfig =
             CodeAnalysisConfig {
               ghcAnalysisConfig =
@@ -258,16 +259,15 @@ check reject inform path (HaskellConfig configWithModules) = do
                     }
               , detectOpportunitiesToSimplifyGuards = Identity Reject
               }
-      let others = filter ((/= "SampleSolution") . fst) ms
-      let content = replace "SampleSolution" m sampleSolution
+      let content = replace "SampleSolution" moduleName sampleSolution
       mapM_ (checkLineLength reject content . subtract 3) $ value maxLineLength
-      (modules, solutionFile) <- writeModules (m, content) others path
+      (modules, solutionFile) <- writeModules (moduleName, content) others path
       evalStateT
         ( sequence_ $
             verificationPhases
               reject
               inform
-              s
+              initialCode
               templateAst
               solutionFile
               modules
@@ -328,13 +328,13 @@ grade
   -- ^ display a message and continue
   -> FilePath
   -- ^ parent directory to use for file operations
-  -> TaskInstance
+  -> HaskellInstance
   -- ^ the task instance
   -> String
   -- ^ the submission
   -> m Bool
   -- ^ whether the conditions outlined in the description apply or not
-grade withSyntax withSemantics reject inform dirname TaskInstance {..} submission = do
+grade withSyntax withSemantics reject inform dirname HaskellInstance {..} submission = do
   withSyntax $ checkUnsafe reject submission
   withSyntax $ mapM_ (checkLineLength reject submission) maxAllowedLineLength
   (modules, submissionFile) <-
@@ -343,13 +343,13 @@ grade withSyntax withSemantics reject inform dirname TaskInstance {..} submissio
       -- Completely skip file writing if compilation is in semantics phase
       -- and semantics phase is disabled.
       then pure (undefined, undefined)
-      else writeModules (taskName, submission) otherModules dirname
+      else writeModules (taskName, submission) remainingModules dirname
   let (syntax, semantics) =
         splitAt (fromEnum semanticsAfter) $
           verificationPhases
             reject
             inform
-            initialTask
+            template
             (fromJust templateMatchAst)
             submissionFile
             modules
