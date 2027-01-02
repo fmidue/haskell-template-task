@@ -550,7 +550,10 @@ splitConfigAndModules reject configAndModules = case splitModules configAndModul
   _ -> error "Failed to split task config (invalid config)"
 
 splitModules :: String -> [String]
-splitModules = map unlines . splitBy (isPrefixOf "---") . lines
+splitModules =
+  map unlines
+    . splitBy (isPrefixOf "---")
+    . lines
 
 splitBy :: (t -> Bool) -> [t] -> [[t]]
 splitBy p = dropOdd . groupBy (\l r -> not (p l) && not (p r))
