@@ -23,8 +23,8 @@ import Haskell.Template.Config (
   TaskConfig (..),
   TemplateConfig (..),
   defaultCode,
-  encodeToYaml,
   defaultHaskellConfig,
+  encodeToYaml,
   processConfig,
  )
 import Haskell.Template.Helper (adjustedDefaultConfig, encode)

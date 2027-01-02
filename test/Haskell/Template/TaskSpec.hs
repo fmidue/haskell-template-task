@@ -29,10 +29,10 @@ import Haskell.Template.Config (
   FeedbackPhase (..),
   GhcAnalysisConfig (..),
   HaskellConfig,
+  HaskellInstance (..),
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
-  HaskellInstance (..),
   defaultCode,
   encodeToYaml,
   processConfig,
@@ -362,8 +362,8 @@ toCode config programs = intercalate "\n----\n" $ encodeToYaml config : programs
 
 taskConfigWithModules :: String -> HaskellConfig
 taskConfigWithModules configString =
-  runIdentity
-    $ processConfig
+  runIdentity $
+    processConfig
       (Identity . error . show)
       (const $ pure ())
       configString

@@ -63,10 +63,10 @@ import Haskell.Template.Config (
   FeedbackPhase (..),
   GhcAnalysisConfig (..),
   HaskellConfig (..),
+  HaskellInstance (..),
   HlintAnalysisConfig (..),
   Status (..),
   TaskConfig (..),
-  HaskellInstance (..),
   TemplateConfig (..),
  )
 import Haskell.Template.Detection.Guards (Reason (..), detectRedundantGuardCondition)
