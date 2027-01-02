@@ -184,7 +184,8 @@ checkConfig
   -> HaskellConfig
   -> m ()
 checkConfig reject inform path HaskellConfig {..} = do
-  checkUnsafe reject `mapM_` (initialCode : map snd otherModules)
+  checkUnsafe reject initialCode
+  mapM_ (checkUnsafe reject . snd) otherModules
   let TaskConfig {
         maxLineLength
         , codeAnalysisConfig =
@@ -230,7 +231,7 @@ checkConfig reject inform path HaskellConfig {..} = do
   templateAst <- parse reject exts initialCode
   rejectForbiddenPragmas reject templateAst
   mapM_ (checkLineLength reject initialCode . subtract 1) $ value maxLineLength
-  void $ parseModule exts `mapM` otherModules
+  parseModule exts `mapM_` otherModules
   case lookup "SampleSolution" [(name, (src, rest)) | ((name, src), rest) <- removeEach otherModules] of
     Nothing -> reject "It is mandatory to provide a sample solution."
     Just (sampleSolution, others) -> when (value rigorousValidation) $ do
