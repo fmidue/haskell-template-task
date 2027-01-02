@@ -108,7 +108,7 @@ codeAnalysisConfig:
     status: Ignore
   detectOpportunitiesToSimplifyGuards: Ignore
 ----------
-module Solution where -- must be the first module; can be named arbitrarily or not at all
+module Solution where -- must be the first module; can be named arbitrarily or not at all (in which case it is interpreted as Main)
 import Prelude
 
 r :: [a] -> [a]
